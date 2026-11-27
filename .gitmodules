@@ -6,3 +6,7 @@
 	path = ros_ws/src/canopy
 	url = https://github.com/Adyansh04/canopy-sighthound.git
 	branch = sighthound
+[submodule "ros_ws/src/nervros"]
+	path = ros_ws/src/nervros
+	url = https://github.com/Adyansh04/nervros-sighthound.git
+	branch = sighthound
