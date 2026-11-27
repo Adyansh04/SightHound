@@ -1,0 +1,44 @@
+# The B2's sensors: which, where (URDF frames) and what they publish, as the real drivers do. The
+# simulator (sim/simulator.py) and the stack read this file, so a topic, frame, intrinsic or mount
+# changes here and nowhere else. Defaults until the organisers confirm the hardware (a B2 sheet
+# lists an RS-Helios lidar and two RealSense D435i). Lengths in metres, angles in degrees.
+sensors:
+  lidar:
+    enabled: true
+    frame: lidar_link
+    # rs_helios_5515 or livox_mid360. Both are drawn on Isaac's Hesai XT32 RTX profile (32 beams,
+    # 10 Hz) with their beams spread evenly over their datasheet's vertical field, top first
+    # (elevation_deg), until a per-beam table is in hand; the Mid-360's non-repeating pattern and
+    # its own IMU are not simulated. For the Mid-360: topic /livox/lidar, frame_id livox_frame,
+    # elevation_deg [52.0, -7.0].
+    model: rs_helios_5515
+    elevation_deg: [15.0, -55.0]
+    # The RTX profile, local (scripts/fetch_assets.py); without it Isaac fetches it at start-up.
+    usd: isaac/Isaac/Sensors/HESAI/XT32_SD10/HESAI_XT32_SD10.usd
+    topic: /rslidar_points
+    frame_id: rslidar
+    rate_hz: 10.0
+    # The simulated emitter's offset from lidar_link: the B2 mesh models the lidar's housing (7.5 cm
+    # radius, up to 6.5 cm above lidar_link), which would block the beams from inside.
+    mount_offset_m: [0.0, 0.0, 0.09]
+  # Front and rear depth cameras (f_dc_link and r_dc_link, 45 degrees down) and optical cameras
+  # (f_oc_link and r_oc_link, level), as realsense2_camera names them. Depth goes out as 16UC1 in
+  # millimetres with a D435-like stereo error: sigma = z^2 * subpixel_px / (fx_px * baseline_m),
+  # holes at depth edges and outside [min_m, max_m].
+  cameras:
+    - {name: front_depth, frame: f_dc_link, namespace: /camera/front, depth: true,
+       width_px: 848, height_px: 480, fx_px: 425.0, near_m: 0.1, far_m: 10.0, rate_hz: 15.0}
+    - {name: rear_depth, frame: r_dc_link, namespace: /camera/rear, depth: true,
+       width_px: 848, height_px: 480, fx_px: 425.0, near_m: 0.1, far_m: 10.0, rate_hz: 15.0}
+    - {name: front_optical, frame: f_oc_link, namespace: /camera/front_optical, depth: false,
+       width_px: 1280, height_px: 720, fx_px: 910.0, near_m: 0.05, far_m: 100.0, rate_hz: 15.0}
+    - {name: rear_optical, frame: r_oc_link, namespace: /camera/rear_optical, depth: false,
+       width_px: 1280, height_px: 720, fx_px: 910.0, near_m: 0.05, far_m: 100.0, rate_hz: 15.0}
+  depth_noise: {baseline_m: 0.050, subpixel_px: 0.08, min_m: 0.28, max_m: 6.0,
+                # A pixel whose neighbours differ by more than this share of its depth is a hole.
+                edge_ratio: 0.08}
+  # Colour cameras: sensor grain and motion blur (RTX post-processing, all cameras).
+  colour: {grain_amount: 0.03, motion_blur: true}
+  # The trunk IMU in /lowstate and /sportmodestate: white noise per sample at 200 Hz and a constant
+  # gyro bias drawn per run (a BMI088-class MEMS IMU).
+  imu: {frame: imu_link, gyro_noise_rad_s: 0.0035, gyro_bias_rad_s: 0.002, accel_noise_m_s2: 0.025}

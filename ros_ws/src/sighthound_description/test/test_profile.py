@@ -1,0 +1,32 @@
+"""Every sensor of the profile sits on a frame of the URDF, and the URDF is the B2's."""
+
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import yaml
+
+PACKAGE = Path(__file__).resolve().parents[1]
+URDF = ET.parse(PACKAGE / 'urdf' / 'b2.urdf').getroot()
+SENSORS = yaml.safe_load((PACKAGE / 'config' / 'sensors.yaml').read_text())['sensors']
+LINKS = {link.get('name') for link in URDF.findall('link')}
+
+
+def test_every_sensor_frame_is_in_the_urdf():
+    frames = [SENSORS['lidar']['frame'], SENSORS['imu']['frame']]
+    frames += [camera['frame'] for camera in SENSORS['cameras']]
+    assert [f for f in frames if f not in LINKS] == []
+
+
+def test_the_urdf_has_the_b2s_twelve_motors_and_mass():
+    revolute = [j for j in URDF.findall('joint') if j.get('type') == 'revolute']
+    mass = sum(float(link.find('inertial/mass').get('value'))
+               for link in URDF.findall('link') if link.find('inertial') is not None)
+    assert len(revolute) == 12
+    assert abs(mass - 74.58) < 0.05
+
+
+def test_camera_names_and_lidar_beams_are_consistent():
+    names = [camera['name'] for camera in SENSORS['cameras']]
+    assert len(names) == len(set(names))
+    top, bottom = SENSORS['lidar']['elevation_deg']
+    assert top > bottom
