@@ -1,0 +1,72 @@
+# Every third-party asset the simulation uses: where it comes from, its licence and the credit it
+# needs. scripts/fetch_assets.py downloads them into data/assets/ (not committed) and checks them
+# against the source's checksums. Poly Haven assets are CC0 (https://polyhaven.com/license): no
+# credit required, credited anyway.
+
+polyhaven:
+  # Texture sets at 2k: diffuse, roughness, normal (OpenGL) and, where they exist, metallic.
+  textures:
+    resolution: 2k
+    ids:
+      - concrete_floor_worn_001   # slab floor, 3 m tile
+      - concrete_slab_wall        # formwork concrete walls and columns, 2.3 m tile
+      - concrete_wall_008         # rough exterior concrete, 2.71 m tile
+      - concrete_block_wall       # block walls (sand-lime brick look)
+      - brushed_concrete          # ceiling slab
+      - bicolour_gravel           # yard gravel, 1.9 m tile
+      - brown_mud_dry             # compacted soil, 1.3 m tile
+      - brown_mud_rocks_01        # rutted soil
+      - gravel_embedded_concrete  # concrete path
+      - brown_planks_05           # timber, 1 m tile
+      - container_side            # site container, 1.94 m tile
+  # Sky and light, at 4k.
+  hdris:
+    resolution: 4k
+    ids:
+      - abandoned_construction    # inside a shell building, overcast through openings
+      - construction_yard         # outdoor construction yard
+  # Props and ladders, USD at 2k textures.
+  models:
+    resolution: 2k
+    ids:
+      - cement_bag
+      - Barrel_01
+      - barrel_03
+      - concrete_road_barrier
+      - concrete_road_barrier_02
+      - flood_lights
+      - portable_generator
+      - propane_tank
+      - hand_truck
+      - metal_jerrycan
+      - plastic_crate_01
+      - wooden_crate_01
+      - modular_chainlink_fence
+      - old_tyre
+      - metal_toolbox
+      - cardboard_box_01
+      - ladder_sectioned_01       # 3-section aluminium ladder (Mehrzweckleiter stand-in)
+      - wooden_ladder             # wooden lean-to ladders
+      - wooden_ladder_02
+
+# Isaac Sim's own sensor assets, from NVIDIA's asset server (licensed with Isaac Sim), kept in
+# data/assets/isaac/ so the simulator starts without a network. Paths below the asset root.
+isaac:
+  asset_root: https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.2
+  files:
+    - Isaac/Sensors/HESAI/XT32_SD10/HESAI_XT32_SD10.usd
+    - Isaac/Sensors/HESAI/XT32_SD10/Hesai_XT32_SD10.usda
+    - Isaac/Sensors/HESAI/XT32_SD10/materials/materials.usd
+    - Isaac/Sensors/HESAI/configurations/xt32_ROS.usd
+
+# Downloaded by hand once (needs a Sketchfab account), kept in data/assets/sketchfab/.
+sketchfab:
+  - id: fiberglass_step_ladder_6ft_new
+    title: "Fiberglass Step Ladder 6' (New)"
+    author: Oliver Triplett
+    url: https://sketchfab.com/3d-models/fiberglass-step-ladder-6-new-4f0a875a047d451cb65316f590bbcdc2
+    licence: CC-BY-4.0
+    credit: >-
+      This work is based on "Fiberglass Step Ladder 6' (New)"
+      (https://sketchfab.com/3d-models/fiberglass-step-ladder-6-new-4f0a875a047d451cb65316f590bbcdc2)
+      by Oliver Triplett (https://sketchfab.com/OliverTriplett), licensed under CC-BY-4.0.
