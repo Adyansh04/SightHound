@@ -1,0 +1,22 @@
+# sighthound_description
+
+The Unitree B2's description and its sensor profile, shared by the simulator and the stack.
+
+- `urdf/b2.urdf`: the B2 from Unitree's [unitree_ros](https://github.com/unitreerobotics/unitree_ros)
+  (`robots/b2_description`), as [robot_lab](https://github.com/fan-ziqi/robot_lab)
+  ships it for the walking policy: the two have identical joints, limits and masses. Its meshes
+  (`meshes/`, not committed) come from `scripts/fetch_robot.sh`. One frame is ours:
+  `top_dc_link`, the RealSense D455 on top of the lidar, its pose estimated from photos until the
+  organisers' URDF.
+- `config/sensors.yaml`: the one sensor profile: lidar model, beams, topics, frames, intrinsics,
+  mounts and noise. The simulator builds its sensors from it; the stack reads topics and frames
+  from it.
+- `launch/description.launch.py`: `robot_state_publisher` with the URDF (`use_sim_time`), the
+  lidar driver's frame on `lidar_link` at the profile's mount offset, and each camera's
+  `<name>_color_optical_frame`, the frame its images are stamped in, on the camera's URDF
+  frame (already an optical frame: z forward, x right, y down).
+
+Tests (`colcon test --packages-select sighthound_description`): every sensor frame exists in the
+URDF, the URDF has the B2's 12 motors and 74.6 kg, the profile is consistent.
+
+No nodes of its own; no Python outside launch and tests.
