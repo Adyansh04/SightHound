@@ -1,0 +1,412 @@
+/**
+ * @file image_index.cpp
+ * @brief The image index of a ladder from its sidecars and its box.
+ */
+
+#include "sighthound_inspection/image_index.hpp"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <cstddef>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <ios>
+#include <iostream>
+#include <nlohmann/json.hpp>
+#include <numbers>
+#include <opencv2/core/matx.hpp>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+namespace sighthound_inspection
+{
+namespace
+{
+
+using Box = std::array<double, 4>;
+
+/// A camera's pose both ways.
+struct CameraPose
+{
+    cv::Matx44d map_from_camera;
+    cv::Matx44d camera_from_map;
+};
+
+/// The pose in a sidecar's `camera_pose_map` (position and quaternion of the camera in the map).
+std::optional<CameraPose> cameraPose(const nlohmann::json & pose)
+{
+    if (!pose.is_object() || !pose.contains("position") || !pose.contains("orientation_xyzw"))
+    {
+        return std::nullopt;
+    }
+    const auto p = pose["position"].get<std::array<double, 3>>();
+    const auto [x, y, z, w] = pose["orientation_xyzw"].get<std::array<double, 4>>();
+    const cv::Matx33d r(
+        1 - (2 * (y * y + z * z)),
+        2 * (x * y - z * w),
+        2 * (x * z + y * w),
+        2 * (x * y + z * w),
+        1 - (2 * (x * x + z * z)),
+        2 * (y * z - x * w),
+        2 * (x * z - y * w),
+        2 * (y * z + x * w),
+        1 - (2 * (x * x + y * y)));
+    const cv::Matx33d rt = r.t();
+    const cv::Vec3d t = -(rt * cv::Vec3d(p[0], p[1], p[2]));
+    // clang-format off
+    return CameraPose{
+        .map_from_camera = cv::Matx44d(
+            r(0, 0), r(0, 1), r(0, 2), p[0],
+            r(1, 0), r(1, 1), r(1, 2), p[1],
+            r(2, 0), r(2, 1), r(2, 2), p[2],
+            0, 0, 0, 1),
+        .camera_from_map = cv::Matx44d(
+            rt(0, 0), rt(0, 1), rt(0, 2), t[0],
+            rt(1, 0), rt(1, 1), rt(1, 2), t[1],
+            rt(2, 0), rt(2, 1), rt(2, 2), t[2],
+            0, 0, 0, 1)};
+    // clang-format on
+}
+
+nlohmann::json rowsJson(const cv::Matx44d & m)
+{
+    nlohmann::json rows = nlohmann::json::array();
+    for (int r = 0; r < 4; ++r)
+    {
+        rows.push_back({m(r, 0), m(r, 1), m(r, 2), m(r, 3)});
+    }
+    return rows;
+}
+
+std::optional<Box> clipped(const std::optional<Box> & box, int width, int height)
+{
+    if (!box)
+    {
+        return std::nullopt;
+    }
+    const Box in{
+        std::max((*box)[0], 0.0),
+        std::max((*box)[1], 0.0),
+        std::min((*box)[2], static_cast<double>(width)),
+        std::min((*box)[3], static_cast<double>(height))};
+    if (in[2] <= in[0] || in[3] <= in[1])
+    {
+        return std::nullopt;
+    }
+    return in;
+}
+
+double area(const Box & box)
+{
+    return (box[2] - box[0]) * (box[3] - box[1]);
+}
+
+/// The share of a projected box that lies inside the image, 0 to 1.
+double inside(const std::optional<Box> & box, int width, int height)
+{
+    const auto in = clipped(box, width, height);
+    if (!box || !in || area(*box) <= 0.0)
+    {
+        return 0.0;
+    }
+    return area(*in) / area(*box);
+}
+
+/// The sidecars of a folder (`<nnn>.json`), by number.
+std::vector<std::filesystem::path> sidecars(const std::filesystem::path & folder)
+{
+    std::vector<std::pair<int, std::filesystem::path>> found;
+    for (const auto & entry : std::filesystem::directory_iterator(folder))
+    {
+        const std::string stem = entry.path().stem().string();
+        int number = 0;
+        const auto [end, error] = std::from_chars(stem.data(), stem.data() + stem.size(), number);
+        if (entry.path().extension() == ".json" && error == std::errc()
+            && end == stem.data() + stem.size())
+        {
+            found.emplace_back(number, entry.path());
+        }
+    }
+    std::ranges::sort(found);
+    std::vector<std::filesystem::path> paths;
+    paths.reserve(found.size());
+    for (auto & [number, path] : found)
+    {
+        paths.push_back(std::move(path));
+    }
+    return paths;
+}
+
+nlohmann::json boxJson(const std::optional<Box> & box)
+{
+    return box ? nlohmann::json{(*box)[0], (*box)[1], (*box)[2], (*box)[3]}
+               : nlohmann::json(nullptr);
+}
+
+}  // namespace
+
+std::string_view nameOf(Side side)
+{
+    switch (side)
+    {
+        case Side::kFront:
+            return "front";
+        case Side::kLeft:
+            return "left";
+        case Side::kBack:
+            return "back";
+        case Side::kRight:
+            return "right";
+    }
+    return "front";
+}
+
+Side sideOf(const LadderBox & ladder, double x_m, double y_m)
+{
+    double bearing =
+        std::atan2(y_m - ladder.centre_m[1], x_m - ladder.centre_m[0]) - ladder.yaw_rad;
+    bearing = std::remainder(bearing, 2.0 * std::numbers::pi);
+    constexpr double kQuarter = std::numbers::pi / 4.0;
+    if (std::abs(bearing) <= kQuarter)
+    {
+        return Side::kFront;
+    }
+    if (std::abs(bearing) >= 3.0 * kQuarter)
+    {
+        return Side::kBack;
+    }
+    return bearing > 0.0 ? Side::kLeft : Side::kRight;
+}
+
+std::optional<std::array<double, 4>> projectedBox(
+    const LadderBox & ladder,
+    double z0_m,
+    double z1_m,
+    const Intrinsics & k,
+    const cv::Matx44d & camera_from_map)
+{
+    if (z1_m <= z0_m || k.fx <= 0.0 || k.fy <= 0.0)
+    {
+        return std::nullopt;
+    }
+    const double c = std::cos(ladder.yaw_rad);
+    const double s = std::sin(ladder.yaw_rad);
+    const double half_l = ladder.size_m[0] / 2.0;
+    const double half_w = ladder.size_m[1] / 2.0;
+    Box box{1e18, 1e18, -1e18, -1e18};
+    for (const double a : {-half_l, half_l})
+    {
+        for (const double b : {-half_w, half_w})
+        {
+            for (const double z : {z0_m, z1_m})
+            {
+                const cv::Vec4d point(
+                    ladder.centre_m[0] + (a * c) - (b * s),
+                    ladder.centre_m[1] + (a * s) + (b * c),
+                    z,
+                    1.0);
+                const cv::Vec4d p = camera_from_map * point;
+                // A corner behind the camera would project mirrored, and a partial box would
+                // overstate a band's share: report none, so the band reads 0.
+                if (p[2] <= 0.05)
+                {
+                    return std::nullopt;
+                }
+                const double u = (k.fx * p[0] / p[2]) + k.cx;
+                const double v = (k.fy * p[1] / p[2]) + k.cy;
+                box = {
+                    std::min(box[0], u),
+                    std::min(box[1], v),
+                    std::max(box[2], u),
+                    std::max(box[3], v)};
+            }
+        }
+    }
+    return box;
+}
+
+bool boxMoved(const LadderBox & before, const LadderBox & after, double max_m, double max_rad)
+{
+    const double shift = std::hypot(
+        after.centre_m[0] - before.centre_m[0],
+        after.centre_m[1] - before.centre_m[1],
+        after.centre_m[2] - before.centre_m[2]);
+    double resized = 0.0;
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        resized = std::max(resized, std::abs(after.size_m.at(i) - before.size_m.at(i)));
+    }
+    // A box turned half round is the same box.
+    const double turned =
+        std::abs(std::remainder(after.yaw_rad - before.yaw_rad, std::numbers::pi));
+    return shift > max_m || resized > max_m || turned > max_rad;
+}
+
+nlohmann::json imageIndex(
+    const std::filesystem::path & folder,
+    const std::string & ladder_id,
+    const LadderBox & ladder,
+    const IndexRule & rule)
+{
+    const double z0 = ladder.centre_m[2] - (ladder.size_m[2] / 2.0);
+    const double z1 = ladder.centre_m[2] + (ladder.size_m[2] / 2.0);
+    const std::array<std::pair<double, double>, 3> bands{
+        {{z0, z0 + rule.bottom_m}, {z0 + rule.bottom_m, z1 - rule.top_m}, {z1 - rule.top_m, z1}}};
+    nlohmann::json frames = nlohmann::json::array();
+    nlohmann::json codes = nlohmann::json::array();
+    std::optional<std::size_t> overview;
+    std::pair<double, double> overview_score{-1.0, -1.0};
+    for (const auto & path : sidecars(folder))
+    {
+        std::ifstream in(path);
+        const nlohmann::json s = nlohmann::json::parse(in, nullptr, false);
+        if (s.is_discarded())
+        {
+            std::cerr << std::format("skipping unparsable sidecar {}\n", path.string());
+            continue;
+        }
+        const auto add_codes = [&codes, &s] {
+            for (const auto & code : s.value("codes", nlohmann::json::array()))
+            {
+                codes.push_back(
+                    {{"type", code.value("type", "")},
+                     {"id", code.value("id", -1)},
+                     {"payload", code.value("payload", "")},
+                     {"readable", code.value("readable", false)},
+                     {"frame", s.value("id", "")},
+                     {"corners_px", code.value("corners_px", nlohmann::json(nullptr))},
+                     {"position_map", code.value("position_map", nlohmann::json(nullptr))}});
+            }
+        };
+        const auto pose = cameraPose(s.value("camera_pose_map", nlohmann::json()));
+        if (!pose || !s.contains("intrinsics"))
+        {
+            // Taken for this ladder but not placeable (TF failed): its label was still read.
+            add_codes();
+            continue;
+        }
+        const auto & placed = *pose;
+        const nlohmann::json & ki = s["intrinsics"];
+        const Intrinsics k{
+            .fx = ki.value("fx", 0.0),
+            .fy = ki.value("fy", 0.0),
+            .cx = ki.value("cx", 0.0),
+            .cy = ki.value("cy", 0.0),
+            .width = ki.value("width", 0),
+            .height = ki.value("height", 0)};
+        if (k.width <= 0 || k.height <= 0)
+        {
+            add_codes();
+            continue;
+        }
+        const auto whole =
+            clipped(projectedBox(ladder, z0, z1, k, placed.camera_from_map), k.width, k.height);
+        const double image_share =
+            whole ? area(*whole) / (static_cast<double>(k.width) * k.height) : 0.0;
+        if (image_share < rule.min_box_share)
+        {
+            // Codes too: with the ladder this small in view, a label is likely another object's.
+            continue;
+        }
+        std::array<double, 3> shares{};
+        for (std::size_t b = 0; b < bands.size(); ++b)
+        {
+            shares.at(b) = inside(
+                projectedBox(
+                    ladder, bands.at(b).first, bands.at(b).second, k, placed.camera_from_map),
+                k.width,
+                k.height);
+        }
+        const std::string camera = s.value("camera", "");
+        nlohmann::json frame{
+            {"id", s.value("id", "")},
+            {"file", path.stem().string() + ".jpg"},
+            {"camera", camera},
+            {"station", s.value("station", 0)},
+            {"posture", s.value("posture", "")},
+            {"side",
+             nameOf(sideOf(ladder, placed.map_from_camera(0, 3), placed.map_from_camera(1, 3)))},
+            {"box_px", boxJson(whole)},
+            {"bands", {{"bottom", shares[0]}, {"middle", shares[1]}, {"top", shares[2]}}},
+            {"sharpness", s.value("sharpness", 0.0)},
+            {"intrinsics",
+             {{"fx", k.fx},
+              {"fy", k.fy},
+              {"cx", k.cx},
+              {"cy", k.cy},
+              {"width", k.width},
+              {"height", k.height}}},
+            {"camera_pose_map", rowsJson(placed.map_from_camera)},
+            {"depth", s.value("depth", nlohmann::json(nullptr))},
+            {"depth_scale", s.value("depth_scale", nlohmann::json(nullptr))},
+            {"overview", false}};
+        // The overview shows the whole ladder, as large as possible.
+        const std::pair<double, double> score{
+            std::round((shares[0] + shares[1] + shares[2]) * 100.0), image_share};
+        if (camera == "front_optical" && score > overview_score)
+        {
+            overview_score = score;
+            overview = frames.size();
+        }
+        add_codes();
+        frames.push_back(std::move(frame));
+    }
+    if (overview)
+    {
+        frames.at(*overview)["overview"] = true;
+    }
+    return {
+        {"object", ladder_id},
+        {"type_hint", ""},
+        {"pose", {ladder.centre_m[0], ladder.centre_m[1], ladder.centre_m[2], ladder.yaw_rad}},
+        {"size", {ladder.size_m[0], ladder.size_m[1], ladder.size_m[2]}},
+        {"flags", ladder.flags},
+        {"model", nullptr},
+        {"frames", frames},
+        {"codes", codes},
+        {"gaps", gapsJson(ladder.gaps)}};
+}
+
+nlohmann::json gapsJson(const std::vector<ViewGap> & gaps)
+{
+    nlohmann::json out = nlohmann::json::array();
+    for (const ViewGap & gap : gaps)
+    {
+        out.push_back(
+            {{"side", gap.side}, {"top_in_view", gap.top_in_view}, {"reason", gap.reason}});
+    }
+    return out;
+}
+
+void writeImageIndex(const std::filesystem::path & folder, const nlohmann::json & index)
+{
+    const std::filesystem::path path = folder / "index.json";
+    const std::filesystem::path partial = folder / "index.json.partial";
+    {
+        std::ofstream out(partial, std::ios::trunc);
+        // A QR payload is raw bytes: replace what is not UTF-8 instead of throwing.
+        out << index.dump(1, ' ', false, nlohmann::json::error_handler_t::replace);
+        out.close();
+        if (!out)
+        {
+            throw std::runtime_error(std::format("could not write {}", partial.string()));
+        }
+    }
+    std::error_code error;
+    std::filesystem::rename(partial, path, error);
+    if (error)
+    {
+        throw std::runtime_error(
+            std::format("could not replace {}: {}", path.string(), error.message()));
+    }
+}
+
+}  // namespace sighthound_inspection
