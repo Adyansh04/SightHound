@@ -1,0 +1,47 @@
+# Low obstacles from the depth cameras (floor_obstacles): what the lidar's 0.15 m marking floor
+# misses, such as a timber pile or a ladder lying flat. floor_obstacles.launch.py sets each camera's
+# namespace from the sensor profile (sighthound_description's config/sensors.yaml).
+floor_obstacles:
+  ros__parameters:
+    # The depth layer's cameras (sighthound_navigation's nav2_params.yaml reads their topics): the
+    # RealSenses 45 deg down, which the ranges below are tuned for. The level D455 (top_depth)
+    # sees the floor only from about 1.4 m ahead.
+    cameras: ["front_depth", "rear_depth"]
+    depth_topic: "aligned_depth_to_color/image_raw"
+    info_topic: "color/camera_info"
+    base_frame: "base_footprint"
+    # Persistence counts voxels in this frame, which holds still while the robot walks.
+    fixed_frame: "odom"
+    # s between a camera's images taken in: every third of a 15 Hz stream.
+    period_s: 0.2
+    # s to wait for TF at an image's stamp (the listener's own thread fills the buffer meanwhile).
+    tf_timeout_s: 0.05
+    # Every 4th pixel of every 4th row: 212 x 120 points of an 848 x 480 image.
+    stride_px: 4
+    min_range_m: 0.28
+    # m: the stereo error is z^2 * 0.08 px / (425 px * 0.05 m), 1.5 cm at 2 m: three of it stay
+    # under the 5 cm an obstacle starts at. The depth cameras look 45 deg down from about 0.6 m,
+    # so 2 m reaches past the middle of their view.
+    max_range_m: 2.0
+    # Half the robot's footprint (x, y), m: Nav2's 1.2 x 0.6 m plus 5 cm, so its own legs in view
+    # are no obstacle.
+    body_m: [0.65, 0.35]
+    # m: floor candidates within this of base_footprint's z = 0; a step's shake moves the floor
+    # under the trunk by a few cm, and the fit takes the rest.
+    floor_band_m: 0.12
+    # m: a point this near the fitted floor is floor (twice the stereo error at 1.5 m).
+    inlier_m: 0.02
+    iterations: 64
+    min_inlier_share: 0.3
+    min_floor_points: 200
+    # rad: a fitted floor tilted more than 11 deg from base_footprint is no floor (a ramp or a wall).
+    max_tilt_rad: 0.2
+    # m: an obstacle stands 5 cm to 60 cm above the fitted floor; above that the lidar sees it.
+    min_height_m: 0.05
+    max_height_m: 0.6
+    # Kept once a 5 cm voxel holds a point in 3 of the last 5 images (1 s): one image's noise
+    # does not mark the costmap. Tuned on synthetic clouds (test_floor_obstacles); retune in the
+    # simulator on site_flat's timber pile and the open floor of the 6-goal benchmark.
+    voxel_m: 0.05
+    window_images: 5
+    min_images: 3

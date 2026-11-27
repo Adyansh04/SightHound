@@ -1,0 +1,194 @@
+# The semantic map as tests/sim/record.py records it: canopy's canopy.rviz (map, floor
+# plan, camera coverage, rooms, objects and viewpoints) at 1920 x 1080 without panels,
+# with SAM 3.1's masks on each mapped camera's keyframes (the detectors' ~/overlay:
+# the level front and rear cameras, then both RealSense) in a column on the right.
+Panels: []
+Visualization Manager:
+  Class: ''
+  Name: root
+  Displays:
+  - Class: rviz_default_plugins/Map
+    Name: Map as SLAM builds it
+    Enabled: false
+    Topic:
+      Value: /map
+      Depth: 1
+      Durability Policy: Transient Local
+      Reliability Policy: Reliable
+    Alpha: 0.9
+    Color Scheme: map
+    Draw Behind: true
+  - Class: rviz_default_plugins/Map
+    Name: Floor plan (walls closed, furniture solid)
+    Enabled: true
+    Topic:
+      Value: /canopy/floor_plan
+      Depth: 1
+      Durability Policy: Transient Local
+      Reliability Policy: Reliable
+    Alpha: 0.9
+    Color Scheme: map
+    Draw Behind: true
+  - Class: rviz_common/Group
+    Name: World model
+    Enabled: true
+    Displays:
+    - Class: rviz_default_plugins/Map
+      Name: Camera coverage (red = still to see, cyan = written off)
+      Enabled: true
+      Topic:
+        Value: /canopy/coverage
+        Depth: 1
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+      Alpha: 0.5
+      Color Scheme: costmap
+      Draw Behind: false
+    - Class: rviz_default_plugins/Map
+      Name: Walls the rooms are cut on
+      Enabled: false
+      Topic:
+        Value: /canopy/walls
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Alpha: 0.7
+      Color Scheme: map
+      Draw Behind: false
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Rooms, objects, next viewpoint
+      Enabled: true
+      Namespaces:
+        room_areas: true
+        room_outlines: true
+        room_names: true
+        doorways: true
+        objects: true
+        object_names: true
+        viewpoint: true
+        visited: true
+        visit_numbers: true
+        glimpses: true
+        camera_view: true
+      Topic:
+        Value: /canopy/markers
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+  - Class: rviz_default_plugins/RobotModel
+    Name: Robot
+    Enabled: true
+    Description Topic:
+      Value: /robot_description
+      Depth: 1
+      Durability Policy: Transient Local
+      Reliability Policy: Reliable
+    Alpha: 1
+  - Class: rviz_default_plugins/Path
+    Name: Robot's trail
+    Enabled: true
+    Topic:
+      Value: /canopy/trail
+      Depth: 1
+      Durability Policy: Transient Local
+      Reliability Policy: Reliable
+    Color: 80; 200; 255
+    Line Style: Lines
+    Line Width: 0.03
+  - Class: rviz_default_plugins/Path
+    Name: Planned path
+    Enabled: true
+    Topic:
+      Value: /plan
+      Depth: 5
+      Durability Policy: Volatile
+      Reliability Policy: Reliable
+    Color: 255; 220; 60
+    Line Style: Billboards
+    Line Width: 0.04
+  - Class: rviz_default_plugins/LaserScan
+    Name: Scan
+    Enabled: false
+    Topic:
+      Value: /scan
+      Depth: 5
+      Durability Policy: Volatile
+      Reliability Policy: Best Effort
+    Color: 25; 255; 0
+    Size (m): 0.05
+  - Class: rviz_default_plugins/TF
+    Name: TF
+    Enabled: false
+  - Class: rviz_default_plugins/Image
+    Name: Front camera, SAM 3.1
+    Enabled: true
+    Topic:
+      Value: /detector_front_optical/overlay
+      Depth: 5
+      Durability Policy: Volatile
+      Reliability Policy: Best Effort
+    Normalize Range: true
+  - Class: rviz_default_plugins/Image
+    Name: Rear camera, SAM 3.1
+    Enabled: true
+    Topic:
+      Value: /detector_rear_optical/overlay
+      Depth: 5
+      Durability Policy: Volatile
+      Reliability Policy: Best Effort
+    Normalize Range: true
+  - Class: rviz_default_plugins/Image
+    Name: Front RealSense, SAM 3.1
+    Enabled: true
+    Topic:
+      Value: /detector_front_depth/overlay
+      Depth: 5
+      Durability Policy: Volatile
+      Reliability Policy: Best Effort
+    Normalize Range: true
+  - Class: rviz_default_plugins/Image
+    Name: Rear RealSense, SAM 3.1
+    Enabled: true
+    Topic:
+      Value: /detector_rear_depth/overlay
+      Depth: 5
+      Durability Policy: Volatile
+      Reliability Policy: Best Effort
+    Normalize Range: true
+  Global Options:
+    Background Color: 38; 38; 42
+    Fixed Frame: map
+    Frame Rate: 15
+  Tools:
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Measure
+  - Class: rviz_default_plugins/SetGoal
+    Topic:
+      Value: /goal_pose
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      Angle: 0
+      Scale: 58
+      X: 9
+      Y: 0
+      Target Frame: <Fixed Frame>
+Window Geometry:
+  Height: 1080
+  Width: 1920
+  X: 0
+  Y: 0
+  Hide Left Dock: true
+  Hide Right Dock: false
+  Front camera, SAM 3.1:
+    collapsed: false
+  Rear camera, SAM 3.1:
+    collapsed: false
+  Front RealSense, SAM 3.1:
+    collapsed: false
+  Rear RealSense, SAM 3.1:
+    collapsed: false
+  QMainWindow State: 000000ff00000000fd0000000100000001000001e0000003edfc0200000004fb0000002a00460072006f006e0074002000630061006d006500720061002c002000530041004d00200033002e0031010000002e000000f70000001a00fffffffb000000280052006500610072002000630061006d006500720061002c002000530041004d00200033002e0031010000012b000000f70000001a00fffffffb0000003000460072006f006e00740020005200650061006c00530065006e00730065002c002000530041004d00200033002e00310100000228000000f60000001a00fffffffb0000002e00520065006100720020005200650061006c00530065006e00730065002c002000530041004d00200033002e00310100000324000000f70000001a00ffffff0000059a000003ed00000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000

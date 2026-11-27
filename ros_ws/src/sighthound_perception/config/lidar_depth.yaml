@@ -1,0 +1,15 @@
+# Depth for a colour camera without its own (lidar_depth, one per camera listed in
+# semantic_map.launch.py's lidar_depth_cameras): each lidar cloud projected into the camera, so
+# canopy lifts the ladders SAM 3.1 finds in the level cameras (88 % of those within 4 m in
+# simulation, against about 50 % in the 45-degree-down RealSense views).
+/**:
+  ros__parameters:
+    # Each point fills a square this far either side of its pixel, px: the lidar's rows are about
+    # 2.3 deg apart (12 cm at 3 m), and a mask's thin rails then still catch points.
+    splat_half_px: 2
+    # A depth image at most this often, s: canopy pairs a keyframe with depth within 0.19 s of it,
+    # and each 1280 x 720 image is 1.8 MB on the robot's network.
+    period_s: 0.3
+    # Nearer points are the robot's own body; farther ones are past canopy's own depth limit, m.
+    min_depth_m: 0.25
+    max_depth_m: 8.0

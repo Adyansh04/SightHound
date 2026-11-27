@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>sighthound_perception</name>
+  <version>0.1.0</version>
+  <description>
+    The B2's semantic map of ladders: canopy's world model and a SAM 3.1 detector per depth
+    camera of the sensor profile, with the B2's values; /ladders under stable ids with the pose to
+    inspect each from; and each ladder's footprint, height and stance fitted from close by.
+  </description>
+  <maintainer email="gupta.adyansh@gmail.com">Adyansh</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>canopy_msgs</depend>
+  <depend>libopencv-dev</depend>
+  <depend>nav_msgs</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>sam3_inference_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>sighthound_msgs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <depend>tf2_ros</depend>
+  <depend>vision_msgs</depend>
+
+  <exec_depend>canopy</exec_depend>
+  <exec_depend>canopy_perception</exec_depend>
+  <exec_depend>sighthound_description</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
