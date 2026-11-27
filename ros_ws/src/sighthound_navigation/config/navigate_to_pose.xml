@@ -1,0 +1,100 @@
+
+<!--
+  Replans at 1 Hz, with planning, control and general recoveries: upstream's tree with a slower
+  back-out instead of BackUp, without Spin, and four attempts, so a goal the B2 cannot reach fails
+  within a minute or two and its caller moves on. A 1.2 m body spinning in place beside the obstacle
+  that stopped it gains nothing. The general goal checker: the robot stops at the goal's position
+  and heading. A goal close behind is backed towards first (IsGoalBehind, this package's plugin).
+-->
+<root main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <Sequence name="BackThenNavigate">
+      <!-- A goal close behind: back straight towards it first, then walk and align as below for
+           what is left (a sideways offset, the heading). The 1.2 m body turns round slowly, and
+           no tuning of the walking and aligning controllers made them back (22 Nov). Backing
+           checks the footprint against the local costmap as it goes; where it cannot back, the
+           walk below turns round as before. -->
+      <ForceSuccess>
+        <Sequence name="BackToAGoalBehind">
+          <!-- m and rad: within 1.2 m, at least 0.25 m away, over 2.0 rad (115 deg) off the
+               heading. -->
+          <IsGoalBehind goal="{goal}" max_distance="1.2" min_distance="0.25" min_bearing="2.0"
+                        back_distance="{back_distance}"/>
+          <!-- m/s: the aligning controller's own backward limit (nav2_params.yaml Align
+               min_vel_x), above the gait's 0.1 m/s floor. -->
+          <DriveOnHeading name="BackTowardsTheGoal" dist_to_travel="{back_distance}" speed="-0.2"
+                          time_allowance="15"/>
+        </Sequence>
+      </ForceSuccess>
+      <RecoveryNode number_of_retries="4" name="NavigateRecovery">
+        <PipelineSequence name="NavigateWithReplanning">
+          <RateController hz="1.0">
+            <Sequence name="PlanAndShorten">
+              <RecoveryNode number_of_retries="1" name="ComputePathToPose">
+                <!-- The error codes are what bt_navigator puts in its result (error_code_names),
+                     and what the WouldA...RecoveryHelp guards read. -->
+                <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"
+                                   error_code_id="{compute_path_error_code}"/>
+                <Sequence>
+                  <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}"/>
+                  <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
+                </Sequence>
+              </RecoveryNode>
+              <!-- The walk ends 1 m short: there the alignment controller takes over. Renewed with
+                   every plan, so the walking controller always follows the newest path. -->
+              <TruncatePath distance="1.0" input_path="{path}" output_path="{travel_path}"/>
+            </Sequence>
+          </RateController>
+          <RecoveryNode number_of_retries="1" name="FollowPath">
+            <!-- Walk forward with RPP, then align position and heading, sideways too, with DWB:
+                 only controllers keep a speed floor the gait can walk (nav2_params.yaml). -->
+            <Sequence name="WalkThenAlign">
+              <!-- RPP turns on the spot before it walks, which the 1.2 m body cannot do boxed in on
+                   two sides (it sweeps 0.67 m round its centre): DWB then walks it out sideways. -->
+              <Fallback name="Walk">
+                <!-- m, as TruncatePath's distance: a nearer goal leaves the walk a stub pointing at
+                     it, which turned the walking controller round to face it; DWB steps there. -->
+                <IsGoalNear goal="{goal}" max_distance="1.0"/>
+                <FollowPath path="{travel_path}" controller_id="FollowPath"
+                            goal_checker_id="position_goal_checker" error_code_id="{follow_path_error_code}"/>
+                <FollowPath name="WalkOutSideways" path="{travel_path}" controller_id="Align"
+                            goal_checker_id="position_goal_checker" error_code_id="{follow_path_error_code}"/>
+              </Fallback>
+              <FollowPath path="{path}" controller_id="Align" goal_checker_id="general_goal_checker"
+                          error_code_id="{follow_path_error_code}"/>
+            </Sequence>
+            <Sequence>
+              <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
+              <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
+            </Sequence>
+          </RecoveryNode>
+        </PipelineSequence>
+        <!-- No recovery for what none can fix, such as a goal off the map: without these guards the
+             robot spun and waited a minute before giving up. -->
+        <Sequence>
+          <Fallback>
+            <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
+            <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}"/>
+          </Fallback>
+          <ReactiveFallback name="RecoveryFallback">
+            <GoalUpdated/>
+            <RoundRobin name="RecoveryActions">
+              <!-- First back out 0.3 m, slowly: the walk failed with the robot boxed in (a low
+                   obstacle ahead), where turning or going on cannot help. -->
+              <DriveOnHeading name="BackOut" dist_to_travel="-0.3" speed="-0.15" time_allowance="10"/>
+              <Sequence name="ClearingActions">
+                <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
+                <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
+              </Sequence>
+              <Wait wait_duration="3"/>
+              <!--
+                Upstream's BackUp (0.05 m/s) sits inside the gait's deadband and produces no motion:
+                BackOut above backs out with drive_on_heading at 0.15 m/s instead.
+              -->
+            </RoundRobin>
+          </ReactiveFallback>
+        </Sequence>
+      </RecoveryNode>
+    </Sequence>
+  </BehaviorTree>
+</root>
