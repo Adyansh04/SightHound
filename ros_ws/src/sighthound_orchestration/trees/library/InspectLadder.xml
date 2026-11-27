@@ -1,0 +1,221 @@
+<?xml version="1.0"?>
+<!--
+  Inspect a ladder of /ladders and record the evidence. `full`: walk the stations the ladder index
+  gives for its stance (NextStation: free in the costmap with a clear view; upright or unknown, the
+  front, a side, the top-in-view one, the back and the other side; lying, both long sides, along
+  them and its ends; then a second choice for each view whose station could not be reached), and at
+  each turn to face the part of the ladder the station looks at from wherever the walk stopped
+  (TurnTo's ladder and along_m), refine the fit with one view and face the refined fit, then take a
+  view in every posture the station lists (neutral, look down, look up near an upright one): the
+  evidence recorder saves every camera's sharpest frame and searches it for the label's code
+  (CaptureEvidence). Every view also refines the ladder's fit (ObserveLadder). `log_only`: walk to
+  the approach pose, save one view and log the ladder as not inspected. A station that cannot be
+  reached is skipped, and so is one where the robot cannot turn to face the ladder; a view that
+  fails is skipped too.
+
+  Hands on how many views were saved and whether a readable label code was among them. Where no
+  station is free round it (a ladder lying by a pile, one in a corner) or none saved a view, it
+  saves a level and a look-down view from where it stands, facing the ladder; it fails when even
+  those cannot be saved. It levels
+  the body first and before each walk: the adapter refuses to walk or turn while a posture is held.
+  Limits: 12 minutes in all.
+-->
+<root BTCPP_format="4">
+  <BehaviorTree ID="InspectLadder">
+    <Timeout name="give_up_after_the_limit" msec="720000">
+      <Sequence name="level_then_inspect">
+        <Fallback name="level_first">
+          <SetPosture name="level_now" preset="neutral"/>
+          <RetryUntilSuccessful name="level_once_still" num_attempts="5">
+            <Sequence name="settle_then_level">
+              <Wait name="let_the_gait_settle_before_levelling" seconds="1.0"/>
+              <SetPosture name="level_the_body" preset="neutral"/>
+            </Sequence>
+          </RetryUntilSuccessful>
+        </Fallback>
+        <Script name="nothing_saved_yet"
+                code="views := 0; label_found := false; outcome := 'none'; reached := false"/>
+        <Fallback name="log_only_or_full">
+          <Sequence name="log_only">
+            <ScriptCondition name="only_log_it" code="mode == 'log_only'"/>
+            <LadderApproach name="find_a_pose_facing_it" ladder="{ladder}" standoff="0.0"
+                            goal="{goal}" yaw="{yaw}"/>
+            <RetryUntilSuccessful name="walk_with_retries" num_attempts="3">
+              <Sequence name="clear_then_walk">
+                <ClearCostmaps name="forget_before_walking"/>
+                <NavigateToPose name="walk_there" goal="{goal}"/>
+              </Sequence>
+            </RetryUntilSuccessful>
+            <ForceSuccess name="turn_even_if_short">
+              <TurnTo name="face_the_ladder" yaw="{yaw}" ladder="{ladder}"/>
+            </ForceSuccess>
+            <CaptureEvidence name="log_the_ladder" ladder="{ladder}" station="0" posture="neutral"
+                             purpose="approach" log_only="true" code_found="{label_found}"/>
+            <Script name="one_view_saved" code="views := 1"/>
+          </Sequence>
+          <Sequence name="full">
+            <ScriptCondition name="inspect_it_fully" code="mode == 'full'"/>
+            <!-- Stale marks (a keepout box the fit has since moved) would block stations. -->
+            <ForceSuccess name="forget_before_choosing_stations">
+              <ClearCostmaps name="clear_before_the_ring"/>
+            </ForceSuccess>
+            <Wait name="let_the_costmap_mark_again" seconds="2.0"/>
+            <ForceSuccess name="the_ring_ends_when_the_stations_do">
+              <KeepRunningUntilFailure name="ring">
+                <Sequence name="one_station">
+                  <NextStation name="next_station" ladder="{ladder}" stations_max="{stations_max}"
+                               goal="{goal}" yaw="{yaw}" along_m="{along_m}" postures="{postures}"
+                               station="{station}" outcome="{outcome}" reached="{reached}"
+                               finished="{finished}"/>
+                  <!-- Back to true below; a pause halts the step before that, and NextStation then
+                       hands this station on again when the step starts afresh. -->
+                  <Script name="station_started" code="finished := false"/>
+                  <!-- A station that cannot be reached is skipped. -->
+                  <ForceSuccess name="skip_a_station_that_fails">
+                    <Sequence name="level_walk_and_look">
+                      <RetryUntilSuccessful name="level_once_still_before_walking" num_attempts="5">
+                        <Sequence name="settle_then_level_before_walking">
+                          <Wait name="let_the_gait_settle_before_walking" seconds="1.0"/>
+                          <SetPosture name="level_before_walking" preset="neutral"/>
+                        </Sequence>
+                      </RetryUntilSuccessful>
+                      <!-- NextStation hands on a second choice later for a view not reached. -->
+                      <Script name="not_there_yet" code="reached := false"/>
+                      <RetryUntilSuccessful name="walk_to_station_with_retries" num_attempts="2">
+                        <Sequence name="clear_then_walk_to_station">
+                          <ClearCostmaps name="forget_before_walking_to_station"/>
+                          <NavigateToPose name="walk_to_station" goal="{goal}" arrived_within_m="0.3"
+                                          behavior_tree="package://sighthound_navigation/config/navigate_to_position.xml"/>
+                        </Sequence>
+                      </RetryUntilSuccessful>
+                      <Script name="got_there" code="reached := true"/>
+                      <ForceSuccess name="turn_even_if_short_at_station">
+                        <TurnTo name="face_it_from_station" yaw="{yaw}" ladder="{ladder}"
+                                along_m="{along_m}"/>
+                      </ForceSuccess>
+                      <ForceSuccess name="correct_the_turn_at_station">
+                        <TurnTo name="face_it_again_from_station" yaw="{yaw}" ladder="{ladder}"
+                                along_m="{along_m}"/>
+                      </ForceSuccess>
+                      <!-- A view from here refines the fit the turns aimed at (early fits are
+                           off by up to 0.3 m); the robot faces the refined one before the views. -->
+                      <ForceSuccess name="refit_before_the_views">
+                        <ObserveLadder name="refit_from_station" ladder="{ladder}" stance="{stance}"
+                                       converged="{converged}"/>
+                      </ForceSuccess>
+                      <ForceSuccess name="face_the_refit">
+                        <TurnTo name="face_the_refit_from_station" yaw="{yaw}" ladder="{ladder}"
+                                along_m="{along_m}"/>
+                      </ForceSuccess>
+                      <!-- Nav2's spin ends a few degrees off: once more, which does nothing within
+                           3 deg. A turn the robot cannot make (the collision monitor stops a spin
+                           where the walk ended short of the station's room to turn) takes no views:
+                           views that face away from the ladder are no evidence. -->
+                      <Fallback name="views_only_when_facing">
+                        <Sequence name="face_then_view">
+                          <TurnTo name="face_the_refit_again" yaw="{yaw}" ladder="{ladder}"
+                                  along_m="{along_m}"/>
+                          <ForceSuccess name="whatever_the_views_do">
+                            <LoopString name="each_posture" queue="{postures}" value="{posture}">
+                              <ForceSuccess name="skip_a_view_that_fails">
+                                <Sequence name="tilt_and_save">
+                                  <!-- Level, facing the ladder again before each view: SLAM's
+                                       corrections and each posture change move the heading, and the
+                                       robot turns only level. -->
+                                  <RetryUntilSuccessful name="level_once_still" num_attempts="6">
+                                    <Sequence name="settle_then_level">
+                                      <Wait name="let_the_gait_settle_level" seconds="1.0"/>
+                                      <SetPosture name="level" preset="neutral"/>
+                                    </Sequence>
+                                  </RetryUntilSuccessful>
+                                  <ForceSuccess name="face_before_each_view">
+                                    <TurnTo name="face_before_the_view" yaw="{yaw}" ladder="{ladder}"
+                                            along_m="{along_m}"/>
+                                  </ForceSuccess>
+                                  <RetryUntilSuccessful name="tilt_once_still" num_attempts="6">
+                                    <Sequence name="settle_then_tilt">
+                                      <Wait name="let_the_gait_settle_tilt" seconds="1.0"/>
+                                      <SetPosture name="tilt" preset="{posture}"/>
+                                    </Sequence>
+                                  </RetryUntilSuccessful>
+                                  <CaptureEvidence name="save_the_view" ladder="{ladder}" station="{station}"
+                                                   posture="{posture}" purpose="ring" code_found="{seen}"/>
+                                  <Script name="count_the_view" code="views := views + 1; label_found := label_found || seen"/>
+                                  <ForceSuccess name="a_refit_that_fails_changes_nothing">
+                                    <ObserveLadder name="refit" ladder="{ladder}" stance="{stance}"
+                                                   converged="{converged}"/>
+                                  </ForceSuccess>
+                                </Sequence>
+                              </ForceSuccess>
+                            </LoopString>
+                          </ForceSuccess>
+                        </Sequence>
+                        <AlwaysSuccess name="no_views_where_it_cannot_turn"/>
+                      </Fallback>
+                      <RetryUntilSuccessful name="back_to_neutral_once_still" num_attempts="6">
+                        <Sequence name="settle_then_back_to_neutral">
+                          <Wait name="let_the_gait_settle_back_to_neutral" seconds="1.0"/>
+                          <SetPosture name="back_to_neutral" preset="neutral"/>
+                        </Sequence>
+                      </RetryUntilSuccessful>
+                    </Sequence>
+                  </ForceSuccess>
+                  <Script name="station_finished" code="finished := true"/>
+                </Sequence>
+              </KeepRunningUntilFailure>
+            </ForceSuccess>
+            <ScriptCondition name="the_ring_had_stations" code="outcome == 'done'"/>
+            <ScriptCondition name="some_view_was_saved" code="views &gt; 0"/>
+          </Sequence>
+          <!-- No station free round it (a ladder lying by a pile, one in a corner) or none saved a
+               view: the views from where the robot stands, facing it, so the ladder keeps its
+               photos and its review; the image index names the sides not seen. -->
+          <Sequence name="from_where_it_stands">
+            <ScriptCondition name="nothing_saved_in_full" code="mode == 'full' &amp;&amp; views == 0"/>
+            <RetryUntilSuccessful name="level_once_still_here" num_attempts="6">
+              <Sequence name="settle_then_level_here">
+                <Wait name="let_the_gait_settle_level_here" seconds="1.0"/>
+                <SetPosture name="level_here" preset="neutral"/>
+              </Sequence>
+            </RetryUntilSuccessful>
+            <ForceSuccess name="turn_even_if_short_here">
+              <TurnTo name="face_it_from_here" ladder="{ladder}"/>
+            </ForceSuccess>
+            <CaptureEvidence name="save_the_view_from_here" ladder="{ladder}" station="0"
+                             posture="neutral" purpose="here" code_found="{seen}"/>
+            <Script name="count_the_view_from_here" code="views := views + 1; label_found := label_found || seen"/>
+            <ForceSuccess name="the_down_view_only_adds">
+              <Sequence name="look_down_and_save_here">
+                <RetryUntilSuccessful name="look_down_once_still_here" num_attempts="6">
+                  <Sequence name="settle_then_look_down_here">
+                    <Wait name="let_the_gait_settle_look_down_here" seconds="1.0"/>
+                    <SetPosture name="look_down_here" preset="look_down"/>
+                  </Sequence>
+                </RetryUntilSuccessful>
+                <CaptureEvidence name="save_the_down_view_from_here" ladder="{ladder}" station="0"
+                                 posture="look_down" purpose="here" code_found="{seen}"/>
+                <Script name="count_the_down_view_from_here" code="views := views + 1; label_found := label_found || seen"/>
+              </Sequence>
+            </ForceSuccess>
+            <RetryUntilSuccessful name="back_to_neutral_once_still_here" num_attempts="6">
+              <Sequence name="settle_then_back_to_neutral_here">
+                <Wait name="let_the_gait_settle_back_to_neutral_here" seconds="1.0"/>
+                <SetPosture name="back_to_neutral_here" preset="neutral"/>
+              </Sequence>
+            </RetryUntilSuccessful>
+          </Sequence>
+        </Fallback>
+      </Sequence>
+    </Timeout>
+  </BehaviorTree>
+
+  <TreeNodesModel>
+    <SubTree ID="InspectLadder">
+      <input_port name="ladder">The ladder's id on /ladders, such as L3.</input_port>
+      <input_port name="mode" default="full">'full' walks the stations round it and saves views there; 'log_only' saves one view from the approach pose and logs it as not inspected.</input_port>
+      <input_port name="stations_max" default="0">At most this many stations; 0 for all its stance needs (5 upright or unknown; lying, 4 and more along its length).</input_port>
+      <output_port name="views" default="{views}">How many views were saved.</output_port>
+      <output_port name="label_found" default="{label_found}">Whether a readable label code was among them.</output_port>
+    </SubTree>
+  </TreeNodesModel>
+</root>

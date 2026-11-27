@@ -1,0 +1,245 @@
+# The skills a NervROS mission may use. Each one is a macro subtree in trees/library, and
+# test_catalog_drift keeps the two in step: same arguments, same time limit.
+#
+# GetCatalog serves this file as JSON, and catalog_version is the first 12 hex digits of the
+# SHA-256 of this text and the palette served beside it (every leaf's ports and the skills'), so
+# any edit here, or to a leaf's ports, changes what a planner sees. Write descriptions for a
+# language model: what the skill does, what it needs, what it leaves behind.
+#
+# Fields:
+#   name            What a planner calls the skill.
+#   template        ID of the macro subtree; what a mission's <SubTree ID="..."> says. It differs
+#                   from the name only where a leaf already has the name (SetPosture).
+#   args[].type     string, or world_id for an id from the world model (canopy: O17), which a
+#                   planner checks against the live world model. The executor checks its shape.
+#   args[].names    For a world_id: object or room, the one kind it takes; either when left out.
+#   args[].format   How the executor checks a string beyond its type: id (letters, digits and
+#                   underscores), phrase (plain words), station (x;y;yaw), number (a decimal from
+#                   min to max). A world_id with phrase also takes plain words the world model
+#                   searches for (ladder).
+#   args[].enum     The only values allowed.
+#   outputs         What the skill hands on, each a port of its macro, typed like an argument. A
+#                   mission gives a step's output a key named after the step, {s2_target_id}, and a
+#                   later step takes that key as an argument: the executor checks the two match.
+#   requires        What must hold before the skill runs.
+#   effects         What holds after it succeeds.
+#   resources       Authority the executor takes before the mission starts; base is a name only.
+#   risk            observe, world_edit or motion (the base or the body moves).
+#   max_duration_s  The macro's own Timeout. A step's worst case is at most this.
+#
+# Predicates in requires and effects (quoted, since the commas would split a flow list):
+#   at(x)            the robot stands at place x, and near(x) within reach of object or room x
+# Anything that names an argument refers to its value in the step.
+
+skills:
+  - name: ExploreSite
+    description: >-
+      Explore the site so the world model learns its rooms and objects, ladders included: walk to
+      where the map is still open, then to camera viewpoints until every part has been seen,
+      looking at each heading at the postures given, then wait for the detectors to finish and
+      save. Explores for up to 45 minutes and saves what it found; run it again to carry on. Use
+      it when ladders or areas are missing from the world model. Send it as a mission of its own.
+    args:
+      - name: postures
+        type: string
+        description: >-
+          Body postures to hold at each heading of a viewpoint, from neutral, look_up and
+          look_down, separated by ';', such as look_up;look_down. The B2's RealSense pair looks
+          45 deg down, one forward and one back: nose up lifts the front camera's view, nose down
+          the rear one's. Leave out the camera tilt (an empty value) only for a robot whose cameras
+          look straight ahead.
+      - name: keyframe_s
+        type: string
+        format: number
+        min: 0.2
+        max: 10
+        description: How long to hold each posture, in seconds, for the detector to take a keyframe; 1.3 is usual.
+    requires: []
+    effects: []
+    resources: [base]
+    idempotent: true
+    risk: motion
+    max_duration_s: 3120
+    template: ExploreSite
+
+  - name: LookAround
+    description: >-
+      Turn on the spot to each of the given headings and, at each, hold the given body postures
+      for a moment so the cameras take keyframes at every height, then stand neutral again. Use it
+      to look closely at where the robot stands, for example after GoToLadder. The robot must
+      stand still and have nothing within 0.45 m of its centre.
+    args:
+      - name: headings
+        type: string
+        description: Map-frame yaws to face in turn, in radians, separated by ';', such as 0.0;1.57;3.14.
+      - name: postures
+        type: string
+        description: >-
+          Body postures to hold at each heading, from neutral, look_up and look_down, separated by
+          ';', such as look_up;look_down (nose up lifts the front camera's view, nose down the
+          rear one's).
+      - name: keyframe_s
+        type: string
+        format: number
+        min: 0.2
+        max: 10
+        description: How long to hold each posture, in seconds, for the detector to take a keyframe; 1.3 is usual.
+    requires: []
+    effects: []
+    resources: [base]
+    idempotent: true
+    risk: motion
+    max_duration_s: 300
+    template: LookAround
+
+  - name: GoToLadder
+    description: >-
+      Walk to a ladder of /ladders and stop facing it, far enough back that its top fits the
+      look-up posture's view, or at the given distance from its footprint. Give the ladder's id,
+      such as L3. Fails at once when there is no such ladder.
+    args:
+      - name: ladder
+        type: string
+        format: phrase
+        description: The ladder's id on /ladders, such as L3.
+      - name: standoff
+        type: string
+        format: number
+        min: 0
+        max: 6
+        description: How far from the ladder's footprint to stand, in metres; 0 sets it from the ladder's height.
+    requires: []
+    effects: ["near(ladder)"]
+    resources: [base]
+    idempotent: true
+    risk: motion
+    max_duration_s: 240
+    template: GoToLadder
+
+  - name: LocalizeLadder
+    description: >-
+      Walk to a ladder of /ladders and fit its footprint, heading, height and stance from close
+      by: a view from the approach pose, then one from each of two stations 0.8 m from it on
+      different sides, with the body tilted nose up so the cameras see its feet and its top. Use
+      it to tell a fallen ladder from a standing one when its stance is unknown, and before
+      InspectLadder for a better footprint. Hands on the stance (upright, lying or unknown) and
+      whether the fit converged; a station it cannot reach is skipped.
+    args:
+      - name: ladder
+        type: string
+        format: phrase
+        description: The ladder's id on /ladders, such as L3.
+    outputs:
+      - name: stance
+        type: string
+        description: What the fit says, upright, lying or unknown.
+      - name: converged
+        type: string
+        description: true when the last view left the fit nearly unchanged.
+    requires: []
+    effects: ["near(ladder)"]
+    resources: [base]
+    idempotent: true
+    risk: motion
+    max_duration_s: 420
+    template: LocalizeLadder
+
+  - name: InspectLadder
+    description: >-
+      Inspect a ladder of /ladders and record the evidence. Mode full walks the stations round it
+      that its stance needs (an upright or unknown ladder: front, side, top in view, back and
+      other side; a lying one: both long sides, along them and its ends; then a second choice for
+      a view whose station could not be reached), turns to face the ladder from where it stopped,
+      takes a view in each posture there, saves every
+      camera's sharpest frame and searches it for the label's code; mode log_only saves one view
+      from the approach pose and logs the ladder as not inspected. Takes about 1.5 minutes a
+      station. Hands on how many views were saved and whether a readable label code was among
+      them. Fails when no station round the ladder is free or no view was saved.
+    args:
+      - name: ladder
+        type: string
+        format: phrase
+        description: The ladder's id on /ladders, such as L3.
+      - name: mode
+        type: string
+        enum: [full, log_only]
+        description: full inspects it from every station; log_only only logs it.
+      - name: stations_max
+        type: string
+        format: number
+        min: 0
+        max: 5
+        description: At most this many stations; 0 for all its stance needs, 3 for a short inspection.
+    outputs:
+      - name: views
+        type: string
+        description: How many views were saved.
+      - name: label_found
+        type: string
+        description: true when a readable label code was among the views.
+    requires: []
+    effects: ["near(ladder)"]
+    resources: [base]
+    idempotent: true
+    risk: motion
+    max_duration_s: 720
+    template: InspectLadder
+
+  - name: GoToPose
+    description: >-
+      Walk to a fixed place given as coordinates in the map frame, then turn to face the given
+      heading. Use it for a named place whose coordinates are known.
+    args:
+      - name: station
+        type: string
+        format: station
+        description: Where to stand and face, as x;y;yaw in the map frame, metres and radians, such as 4.30;-5.60;1.5708.
+    requires: []
+    effects: ["at(station)"]
+    resources: [base]
+    idempotent: true
+    risk: motion
+    max_duration_s: 240
+    template: GoToPose
+
+  - name: TurnInPlace
+    description: >-
+      Turn on the spot by an angle from where the robot faces now, and stop: positive turns left
+      (counter-clockwise seen from above), negative turns right, up to half a turn either way. Use
+      it for "turn right 90 degrees" or "turn around" (180); to face a place use GoToPose. It ends
+      within about 5 degrees of the angle. It fails at once, before turning, when something is
+      within 0.45 m of the robot's centre.
+    args:
+      - name: degrees
+        type: string
+        format: number
+        min: -180
+        max: 180
+        description: How far to turn, in degrees, from -180 to 180; positive is left.
+    requires: []
+    effects: []
+    resources: [base]
+    idempotent: false
+    risk: motion
+    max_duration_s: 30
+    template: TurnInPlace
+
+  - name: SetPosture
+    description: >-
+      Tilt the standing robot's body so the cameras look higher or lower, and wait until it has
+      settled: look_up and look_down, or neutral to stand level again. Only while the robot stands
+      still. The robot neither walks nor turns while a posture other than neutral is held, so set
+      neutral before any step that moves it. Fails with the robot's own reason when it cannot hold
+      the posture.
+    args:
+      - name: preset
+        type: string
+        enum: [neutral, look_up, look_down]
+        description: The posture to hold.
+    requires: []
+    effects: []
+    resources: [base]
+    idempotent: true
+    risk: motion
+    max_duration_s: 20
+    template: HoldPosture
