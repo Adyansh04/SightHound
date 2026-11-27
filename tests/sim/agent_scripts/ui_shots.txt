@@ -1,0 +1,18 @@
+:tab world
+:follow off
+:wait 40
+:shot world
+:follow on
+:wait 10
+:shot world-follow
+:tab review
+:wait 5
+:shot review
+:click Open the site report
+:wait 5
+:shot site-report
+:click Back to the 3D view
+:wait 3
+:click L1
+:wait 5
+:shot ladder-l1
