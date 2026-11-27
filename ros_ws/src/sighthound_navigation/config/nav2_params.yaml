@@ -1,0 +1,627 @@
+# Nav2 for the B2 (Jazzy), from nav2_bringup's params/nav2_params.yaml in upstream order.
+# smoother_server, waypoint_follower and velocity_smoother are not launched (one velocity source,
+# the controller; the sport mode smooths its own gait). use_sim_time comes from the launch file.
+bt_navigator:
+  ros__parameters:
+    use_sim_time: false
+    global_frame: map
+    robot_base_frame: base_footprint
+    # Matches AMCL. A mismatch surfaces as an intermittent TF flake rather than an error.
+    transform_tolerance: 1.0
+    # controller_server gets its odometry through a remap in nav2.launch.py instead.
+    odom_topic: /odom
+    # Through poses: NervROS's route walk, one goal through several places.
+    navigators: ["navigate_to_pose", "navigate_through_poses"]
+    # Our tree nodes, loaded beside Nav2's own: IsGoalBehind (navigate_to_pose.xml).
+    plugin_lib_names: ["sighthound_is_goal_behind_bt_node"]
+    navigate_to_pose:
+      plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
+    navigate_through_poses:
+      plugin: "nav2_bt_navigator::NavigateThroughPosesNavigator"
+    # The tree paths are set by nav2.launch.py. Never write a find-pkg-share substitution in
+    # this file, even in a comment: ParameterFile(allow_substs=True) expands comments too.
+    bt_loop_duration: 10
+    default_server_timeout: 20
+    wait_for_service_timeout: 1000
+
+bt_navigator_navigate_through_poses_rclcpp_node:
+  ros__parameters:
+    use_sim_time: false
+
+bt_navigator_navigate_to_pose_rclcpp_node:
+  ros__parameters:
+    use_sim_time: false
+
+controller_server:
+  ros__parameters:
+    use_sim_time: false
+    controller_frequency: 20.0
+    min_x_velocity_threshold: 0.001
+    # Align samples sideways speeds around the measured one: zeroed below 0.5 m/s, it never
+    # reached a strafe the gait walks.
+    min_y_velocity_threshold: 0.001
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.3
+    progress_checker_plugins: ["progress_checker"]
+    # general: position and heading; position: the position alone, for stops whose headings the
+    # caller turns to itself (navigate_to_position.xml). Every tree names its checker.
+    goal_checker_plugins: ["general_goal_checker", "position_goal_checker"]
+    # FollowPath walks the path forward and Align closes its last metre (the trees switch with
+    # controller_id): a 6-goal benchmark gave RPP the cheapest walk (5 % of a core) and DWB the
+    # best end heading, and only these two keep a floor under every command they send.
+    controller_plugins: ["FollowPath", "Align"]
+
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      # Turns in place and the gait's start make stationary spells normal, and upstream's 10 s
+      # aborts healthy goals. 20 s still catches a frozen gait.
+      required_movement_radius: 0.5
+      movement_time_allowance: 20.0
+    general_goal_checker:
+      stateful: True
+      # Done only once the robot has stopped inside the tolerances: declared while it still
+      # turned through the goal's heading, a walk ended up to 25 deg past it as the gait coasted.
+      plugin: "nav2_controller::StoppedGoalChecker"
+      # m and rad: the robot slows into the goal (approach scaling) and slows its last turn
+      # (max_angular_accel), so it stops inside these rather than coasting through them. At
+      # 0.15 rad the gait's turn lag (the floor of 0.15 rad/s) swung it left and right about the
+      # heading for seconds before it settled.
+      xy_goal_tolerance: 0.2
+      yaw_goal_tolerance: 0.25
+      # m/s and rad/s: stopped (the standing trunk's own motion is well below these).
+      trans_stopped_velocity: 0.1
+      rot_stopped_velocity: 0.1
+    position_goal_checker:
+      stateful: True
+      plugin: "nav2_controller::StoppedGoalChecker"
+      # m: a viewpoint this near sees what it was planned for (the look-around drifts 0.26 m on
+      # average); closer, on rough ground the gait's small corrections failed on progress.
+      xy_goal_tolerance: 0.4
+      # rad: any heading.
+      yaw_goal_tolerance: 3.15
+      trans_stopped_velocity: 0.1
+      rot_stopped_velocity: 0.1
+    # RotationShim around Regulated Pure Pursuit: turn in place for large heading errors, then
+    # steer along the path, forward only.
+    FollowPath:
+      plugin: "nav2_rotation_shim_controller::RotationShimController"
+      primary_controller: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
+      # rad: turn in place when the path leaves the heading by more than 1.2 (69 deg), until
+      # within 0.3 (17 deg); smaller errors are steered out while walking. A disengage band of
+      # 0.15 rad sat inside the gait's coast on a turn, so the shim turned back and forth; at 0.8,
+      # most of a run's quick turn reversals came as a walk turned onto its path (16 Nov).
+      angular_dist_threshold: 1.2
+      angular_disengage_threshold: 0.3
+      forward_sampling_distance: 0.6
+      # At the goal the shim turns to its heading too, slowing on sqrt(2 accel error).
+      rotate_to_goal_heading: true
+      # The ramp starts from the last command: the trot's sway makes the measured yaw rate
+      # wobble by about 0.08 rad/s.
+      closed_loop: false
+      # rad/s, under the adapter's vyaw_max_rps (0.6): switching from walking to a turn on the
+      # spot, the simulated gait yawed at 1.3 rad/s for a 0.5 command and the controller reversed
+      # within 0.5 s (site_flat, 16 Nov). Slower turns overshoot less.
+      rotate_to_heading_angular_vel: 0.4
+      # rad/s^2, for the shim's and RPP's turns: a turn slows over its last 0.13 rad. At 10 (no
+      # slowing) a walk ended 12 to 29 deg past its goal heading, as the gait lags the stop; at
+      # 1.0 a turn's start still whipped the gait.
+      max_angular_accel: 0.6
+      simulate_ahead_time: 1.0
+
+      desired_linear_vel: 0.35            # m/s: under the adapter's 0.4 and FAST-LIO's limit
+      # Slowing for the goal, tight curves and nearby obstacles, m and m/s. The adapter lifts
+      # 0.02 to 0.1 m/s to 0.1 (the gait's deadband), so no floor below 0.1 is meaningful.
+      approach_velocity_scaling_dist: 0.6
+      min_approach_linear_velocity: 0.1
+      use_regulated_linear_velocity_scaling: true
+      regulated_linear_scaling_min_radius: 0.9
+      regulated_linear_scaling_min_speed: 0.15
+      use_cost_regulated_linear_velocity_scaling: true
+      cost_scaling_dist: 0.6
+      cost_scaling_gain: 1.0
+      # The costmaps' cost_scaling_factor.
+      inflation_cost_scaling_factor: 4.0
+      use_rotate_to_heading: true
+      # RPP rejects this and use_rotate_to_heading both true; the gait does not reverse anyway.
+      allow_reversing: false
+      rotate_to_heading_min_angle: 1.2
+      # Lookahead from speed: 2 s ahead, 0.6 to 1.2 m (inside the local costmap's 2 m).
+      use_velocity_scaled_lookahead_dist: true
+      lookahead_time: 2.0
+      min_lookahead_dist: 0.6
+      max_lookahead_dist: 1.2
+      lookahead_dist: 0.9
+      use_collision_detection: true
+      max_allowed_time_to_collision_up_to_carrot: 1.5
+      # The controller's pose-transform tolerance, separate from the costmaps' 0.3.
+      transform_tolerance: 1.0
+
+    # The last metre: RotationShim around holonomic DWB, which steps sideways where the path
+    # does. Tuned on the 6-goal benchmark (tests/sim/nav_gate.py, static map, 19 Nov) where this
+    # pair alone ended within 0.3 to 4.6 deg of the goal heading; RPP ended up to 11 deg off.
+    Align:
+      plugin: "nav2_rotation_shim_controller::RotationShimController"
+      primary_controller: "dwb_core::DWBLocalPlanner"
+      # rad: past pi, so the shim never turns toward the path: DWB steps sideways to a goal off
+      # the heading instead. At 1.2 it turned 90-120 deg to face the 0.2 m left after a backing
+      # and turned back (18-20 s for a goal 0.6-1.0 m behind, 22 Nov); past pi the 6-goal
+      # benchmark took 288.6 s against 301.1 s, heading error max 9.0 against 13.4 deg.
+      angular_dist_threshold: 3.2
+      angular_disengage_threshold: 0.3
+      forward_sampling_distance: 0.6
+      # DWB's own RotateToGoal (stateful) makes the last turn: the shim's took over only inside the
+      # goal's 0.2 m, the gait crept out of it turning in place, DWB pulled it back, and they swapped
+      # for 40-70 s (22 Nov benches); without it the benches had no such hunt, ending within the
+      # goal checker's heading tolerance rather than on the heading.
+      rotate_to_goal_heading: false
+      closed_loop: false
+      rotate_to_heading_angular_vel: 0.4
+      max_angular_accel: 0.6
+      simulate_ahead_time: 1.0
+
+      debug_trajectory_details: false
+      # m/s and rad/s: the adapter's caps; backward slowly, and only where it pays (PreferForward):
+      # DWB turns or steps sideways rather than back; a goal close behind is backed to by the
+      # tree's own stage (navigate_to_pose.xml).
+      min_vel_x: -0.2
+      max_vel_x: 0.4
+      min_vel_y: -0.4
+      max_vel_y: 0.4
+      max_vel_theta: 0.6
+      max_speed_xy: 0.4
+      # The gait's floors (adapter.yaml vx_min_mps, vyaw_min_rps): DWB drops a command slower
+      # than both, so it never asks for a step the gait cannot take and stalls short of the goal.
+      min_speed_xy: 0.1
+      min_speed_theta: 0.15
+      # m/s^2 and rad/s^2: DWB samples within acceleration x control period of the measured
+      # speed; the gait's own 1 m/s^2 shrank that window until a goal timed out.
+      acc_lim_x: 2.5
+      acc_lim_y: 2.5
+      acc_lim_theta: 3.2
+      decel_lim_x: -2.5
+      decel_lim_y: -2.5
+      decel_lim_theta: -3.2
+      vx_samples: 12
+      vy_samples: 9
+      vtheta_samples: 15
+      # s: 1.7 s at 0.4 m/s looks 0.7 m ahead, inside the 2 m local costmap.
+      sim_time: 1.7
+      linear_granularity: 0.05
+      angular_granularity: 0.025
+      transform_tolerance: 1.0
+      # m and m/s: where the goal critics take over, as the general goal checker.
+      xy_goal_tolerance: 0.2
+      trans_stopped_velocity: 0.1
+      short_circuit_trajectory_evaluation: true
+      stateful: true
+      critics: ["RotateToGoal", "Oscillation", "BaseObstacle", "GoalAlign", "PathAlign",
+                "PathDist", "GoalDist", "PreferForward"]
+      # A backward trajectory costs 300, as much as ending about 0.47 m (9 cells at PathDist's 32
+      # a cell) further from the path: no backing for a small correction. Strafing and turning
+      # cost nothing here (strafe_x, strafe_theta, theta_scale 0).
+      PreferForward.penalty: 1.0
+      PreferForward.strafe_x: 0.0
+      PreferForward.strafe_theta: 0.0
+      PreferForward.theta_scale: 0.0
+      PreferForward.scale: 300.0
+      # Path and goal over obstacles: the costmap's inflation already keeps the body clear.
+      BaseObstacle.scale: 0.02
+      PathAlign.scale: 32.0
+      PathAlign.forward_point_distance: 0.1
+      GoalAlign.scale: 24.0
+      GoalAlign.forward_point_distance: 0.1
+      PathDist.scale: 32.0
+      GoalDist.scale: 24.0
+      RotateToGoal.scale: 32.0
+      RotateToGoal.slowing_factor: 5.0
+      RotateToGoal.lookahead_time: -1.0
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      global_frame: odom
+      robot_base_frame: base_footprint
+      # Under one gait cycle, so a cloud never takes the body tilt of the other phase of the
+      # step, which at range lifts floor returns over min_obstacle_height.
+      transform_tolerance: 0.3
+      use_sim_time: false
+      rolling_window: true
+      # m: RPP checks for collisions up to its carrot, 1.2 m ahead plus the body's 0.6 m nose.
+      width: 4
+      height: 4
+      resolution: 0.05
+      # The B2's body, 1.1 x 0.5 m, with 5 cm to spare, m.
+      footprint: "[[0.60, 0.30], [0.60, -0.30], [-0.60, -0.30], [-0.60, 0.30]]"
+      plugins: ["voxel_layer", "keepout_layer", "depth_layer", "inflation_layer"]
+      # The site's boundary and the operator's keep-out zones, as NervROS publishes them on
+      # /keepout_filter_mask ([nav2] keepout_mask); an empty mask until a zone is set.
+      filters: ["keepout_filter"]
+      keepout_filter:
+        plugin: "nav2_costmap_2d::KeepoutFilter"
+        enabled: True
+        filter_info_topic: "/costmap_filter_info"
+      # Low obstacles the lidar's 0.15 m marking floor misses (timber, a ladder lying flat), from
+      # the depth cameras over the floor fitted in each image (sighthound_perception's
+      # floor_obstacles): marked once seen in 3 of 5 images, cleared along the rays to the floor
+      # each image sees.
+      depth_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: front_obstacles front_floor rear_obstacles rear_floor
+        front_obstacles:
+          topic: /floor_obstacles/front_depth/obstacles
+          data_type: "PointCloud2"
+          marking: True
+          clearing: False
+          # Heights were taken over the fitted floor: none are filtered again here.
+          min_obstacle_height: -1.0
+          max_obstacle_height: 2.0
+          obstacle_max_range: 2.5
+        front_floor:
+          topic: /floor_obstacles/front_depth/floor
+          data_type: "PointCloud2"
+          marking: False
+          clearing: True
+          min_obstacle_height: -1.0
+          max_obstacle_height: 2.0
+          raytrace_min_range: 0.0
+          raytrace_max_range: 2.5
+        rear_obstacles:
+          topic: /floor_obstacles/rear_depth/obstacles
+          data_type: "PointCloud2"
+          marking: True
+          clearing: False
+          # Heights were taken over the fitted floor: none are filtered again here.
+          min_obstacle_height: -1.0
+          max_obstacle_height: 2.0
+          obstacle_max_range: 2.5
+        rear_floor:
+          topic: /floor_obstacles/rear_depth/floor
+          data_type: "PointCloud2"
+          marking: False
+          clearing: True
+          min_obstacle_height: -1.0
+          max_obstacle_height: 2.0
+          raytrace_min_range: 0.0
+          raytrace_max_range: 2.5
+      # The floor lying ladders cover (sighthound_perception's ladder_index: points at 0.5 m on
+      # /ladders/keepout): a ladder lying flat is under the obstacle layers' 0.15 m marking floor.
+      # A layer of its own with no clearing source, so the lidar's clearing rays never erase it.
+      keepout_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: keepout
+        keepout:
+          topic: /ladders/keepout
+          data_type: "PointCloud2"
+          marking: True
+          clearing: False
+          min_obstacle_height: 0.0
+          max_obstacle_height: 2.0
+          obstacle_max_range: 50.0
+          # s: kept between the 1 Hz publications, gone 3 s after a ladder stops lying.
+          observation_persistence: 3.0
+          expected_update_rate: 0.0
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 4.0
+        # m: past the footprint's circumscribed radius (0.67 m).
+        inflation_radius: 0.75
+      voxel_layer:
+        plugin: "nav2_costmap_2d::VoxelLayer"
+        enabled: True
+        publish_voxel_map: True
+        origin_z: 0.0
+        # The column must contain the lidar (about 0.85 m standing, 0.9 m at the highest posture)
+        # or VoxelLayer rejects every cloud.
+        # z_voxels caps at 16, so the height comes from z_resolution: 16 x 0.125 = 2.0 m.
+        z_resolution: 0.125
+        z_voxels: 16
+        max_obstacle_height: 2.0
+        mark_threshold: 0
+        # The 3D cloud (/lidar/points, the robot's body already removed), not /scan, whose floor
+        # cut hides low obstacles. Height limits apply after the transform into the global frame,
+        # so they are gravity-aligned.
+        observation_sources: lidar lidar_clear
+        lidar:
+          topic: /lidar/points
+          data_type: "PointCloud2"
+          # s: no cloud for this long makes the costmap stale, and the controller stops on a
+          # stale costmap (as the collision monitor does on its source_timeout).
+          expected_update_rate: 0.5
+          clearing: True
+          marking: True
+          # Above the floor: the heights are above base_footprint, on the floor under the trunk,
+          # so they follow a crouch or a tilt. In simulation the trunk's height in TF holds within
+          # 3 mm and its tilt within 0.6 deg in every posture (tests/sim/posture_gate.py); 0.15 m
+          # leaves room for that tilt times obstacle_max_range on the real robot.
+          min_obstacle_height: 0.15
+          # m: the B2 stands 0.8 m tall with its lidar; higher returns are not in its way.
+          max_obstacle_height: 1.0
+          # Above obstacle_max_range so anything marked can be cleared. Far beams are too sparse
+          # to clear without spoke gaps.
+          raytrace_max_range: 6.0
+          raytrace_min_range: 0.0
+          # Attitude error times range is height error; past 3 m floor returns start crossing
+          # min_obstacle_height. See the README.
+          obstacle_max_range: 3.0
+          # m from the lidar: the robot's own head and legs stay off the costmap if the body box
+          # misses them. Nearer obstacles, up to 0.34 m beyond the front edge, are the collision
+          # monitor's (no minimum range).
+          obstacle_min_range: 0.6
+        # Clearing only, with the floor: a source raytraces only to its own points inside its height
+        # band, so with `lidar` alone no ray reached the floor and marks near the robot below the
+        # LiDAR never cleared.
+        lidar_clear:
+          topic: /lidar/points
+          data_type: "PointCloud2"
+          # s: no cloud for this long makes the costmap stale, and the controller stops on a
+          # stale costmap (as the collision monitor does on its source_timeout).
+          expected_update_rate: 0.5
+          clearing: True
+          marking: False
+          min_obstacle_height: -0.50
+          max_obstacle_height: 2.0
+          raytrace_max_range: 6.0
+          raytrace_min_range: 0.0
+      always_send_full_costmap: True
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      update_frequency: 1.0
+      publish_frequency: 1.0
+      global_frame: map
+      robot_base_frame: base_footprint
+      # Same as local_costmap.
+      transform_tolerance: 0.3
+      use_sim_time: false
+      # The B2's body, 1.1 x 0.5 m, with 5 cm to spare, m.
+      footprint: "[[0.60, 0.30], [0.60, -0.30], [-0.60, -0.30], [-0.60, 0.30]]"
+      resolution: 0.05
+      track_unknown_space: true
+      plugins: ["static_layer", "obstacle_layer", "keepout_layer", "depth_layer", "inflation_layer"]
+      # The site's boundary and the operator's keep-out zones, as NervROS publishes them on
+      # /keepout_filter_mask ([nav2] keepout_mask); an empty mask until a zone is set.
+      filters: ["keepout_filter"]
+      keepout_filter:
+        plugin: "nav2_costmap_2d::KeepoutFilter"
+        enabled: True
+        filter_info_topic: "/costmap_filter_info"
+      # Low obstacles the lidar's 0.15 m marking floor misses (timber, a ladder lying flat), from
+      # the depth cameras over the floor fitted in each image (sighthound_perception's
+      # floor_obstacles): marked once seen in 3 of 5 images, cleared along the rays to the floor
+      # each image sees.
+      depth_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: front_obstacles front_floor rear_obstacles rear_floor
+        front_obstacles:
+          topic: /floor_obstacles/front_depth/obstacles
+          data_type: "PointCloud2"
+          marking: True
+          clearing: False
+          # Heights were taken over the fitted floor: none are filtered again here.
+          min_obstacle_height: -1.0
+          max_obstacle_height: 2.0
+          obstacle_max_range: 2.5
+        front_floor:
+          topic: /floor_obstacles/front_depth/floor
+          data_type: "PointCloud2"
+          marking: False
+          clearing: True
+          min_obstacle_height: -1.0
+          max_obstacle_height: 2.0
+          raytrace_min_range: 0.0
+          raytrace_max_range: 2.5
+        rear_obstacles:
+          topic: /floor_obstacles/rear_depth/obstacles
+          data_type: "PointCloud2"
+          marking: True
+          clearing: False
+          # Heights were taken over the fitted floor: none are filtered again here.
+          min_obstacle_height: -1.0
+          max_obstacle_height: 2.0
+          obstacle_max_range: 2.5
+        rear_floor:
+          topic: /floor_obstacles/rear_depth/floor
+          data_type: "PointCloud2"
+          marking: False
+          clearing: True
+          min_obstacle_height: -1.0
+          max_obstacle_height: 2.0
+          raytrace_min_range: 0.0
+          raytrace_max_range: 2.5
+      # The floor lying ladders cover (sighthound_perception's ladder_index: points at 0.5 m on
+      # /ladders/keepout): a ladder lying flat is under the obstacle layers' 0.15 m marking floor.
+      # A layer of its own with no clearing source, so the lidar's clearing rays never erase it.
+      keepout_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: keepout
+        keepout:
+          topic: /ladders/keepout
+          data_type: "PointCloud2"
+          marking: True
+          clearing: False
+          min_obstacle_height: 0.0
+          max_obstacle_height: 2.0
+          obstacle_max_range: 50.0
+          # s: kept between the 1 Hz publications, gone 3 s after a ladder stops lying.
+          observation_persistence: 3.0
+          expected_update_rate: 0.0
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        # The observation sources match local_costmap's; see the comments there.
+        observation_sources: lidar lidar_clear
+        lidar:
+          topic: /lidar/points
+          data_type: "PointCloud2"
+          # s: no cloud for this long makes the costmap stale, and the controller stops on a
+          # stale costmap (as the collision monitor does on its source_timeout).
+          expected_update_rate: 0.5
+          clearing: True
+          marking: True
+          min_obstacle_height: 0.15
+          # m: the B2 stands 0.8 m tall with its lidar; higher returns are not in its way.
+          max_obstacle_height: 1.0
+          raytrace_max_range: 6.0
+          raytrace_min_range: 0.0
+          obstacle_max_range: 3.0
+          obstacle_min_range: 0.6
+        lidar_clear:
+          topic: /lidar/points
+          data_type: "PointCloud2"
+          # s: no cloud for this long makes the costmap stale, and the controller stops on a
+          # stale costmap (as the collision monitor does on its source_timeout).
+          expected_update_rate: 0.5
+          clearing: True
+          marking: False
+          min_obstacle_height: -0.50
+          max_obstacle_height: 2.0
+          raytrace_max_range: 6.0
+          raytrace_min_range: 0.0
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: True
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        # Gentler and wider than the local costmap's, so the planner keeps the 1.2 m body centred
+        # between obstacles: paths that brushed ladders at the inflation's edge had the controller
+        # stop on "collision ahead" for minutes between two of them (site_flat, 15 Nov).
+        cost_scaling_factor: 2.5
+        # m: past the footprint's circumscribed radius (0.67 m).
+        inflation_radius: 1.1
+      always_send_full_costmap: True
+
+planner_server:
+  ros__parameters:
+    # Matches the BT's 1 Hz replan; upstream's 20.0 logs a missed-rate warning every cycle.
+    expected_planner_frequency: 1.0
+    use_sim_time: false
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_navfn_planner::NavfnPlanner"
+      tolerance: 0.5
+      use_astar: false
+      allow_unknown: true
+
+behavior_server:
+  ros__parameters:
+    # Jazzy's names: Humble's costmap_topic and footprint_topic are ignored.
+    local_costmap_topic: local_costmap/costmap_raw
+    local_footprint_topic: local_costmap/published_footprint
+    cycle_frequency: 10.0
+    # drive_on_heading walks straight a set distance (a negative one backs up), so no backup
+    # plugin; assisted_teleop has no caller.
+    behavior_plugins: ["spin", "drive_on_heading", "wait"]
+    spin:
+      plugin: "nav2_behaviors::Spin"
+    drive_on_heading:
+      plugin: "nav2_behaviors::DriveOnHeading"
+    wait:
+      plugin: "nav2_behaviors::Wait"
+    global_frame: odom
+    robot_base_frame: base_footprint
+    transform_tolerance: 1.0
+    use_sim_time: false
+    simulate_ahead_time: 2.0
+    # rad/s: the adapter's cap (vyaw_max_rps), and the turn-in-place floor it lifts slower
+    # commands to.
+    max_rotational_vel: 0.6
+    min_rotational_vel: 0.15
+    # rad/s^2, as the controller's max_angular_accel: Spin slows over its last 0.18 rad.
+    rotational_acc_lim: 1.0
+
+# The last check between Nav2 and the gait. The controller and the behaviors publish /cmd_vel_raw,
+# and this passes it to /cmd_vel (the adapter) slowed so the body would not reach a return within
+# time_before_collision. It reads the cloud from 0.15 m (above floor returns) to 0.9 m (above the
+# B2's back). The lidar sits about 0.82 m up and looks 55 degrees down, so it sees the band from
+# about 0.5 m ahead of the lidar.
+collision_monitor:
+  ros__parameters:
+    use_sim_time: false
+    base_frame_id: base_footprint
+    odom_frame_id: odom
+    cmd_vel_in_topic: /cmd_vel_raw
+    cmd_vel_out_topic: /cmd_vel
+    state_topic: collision_monitor_state
+    transform_tolerance: 0.3
+    source_timeout: 1.0
+    base_shift_correction: true
+    stop_pub_timeout: 2.0
+    enable_stamped_cmd_vel: false
+    # nervros_slow and nervros_stop take their shapes from NervROS (its collision_monitor tool), off
+    # until it gives them one: a polygon with no shape detects nothing. The body polygon stays fixed.
+    polygons: ["body", "nervros_slow", "nervros_stop"]
+    body:
+      # The costmaps' footprint, m (the B2's 1.1 x 0.5 m body with 5 cm round it). Any larger and
+      # the controllers, which plan with the footprint, park the robot with points inside the
+      # polygon; points inside at rest stop every motion, backing out too (it stood 8 min by the
+      # site_flat timber, 20 Nov).
+      type: polygon
+      points: "[[0.60, 0.30], [0.60, -0.30], [-0.60, -0.30], [-0.60, 0.30]]"
+      action_type: approach
+      time_before_collision: 1.0
+      simulation_time_step: 0.1
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: collision_monitor_body
+      enabled: true
+    nervros_slow:
+      type: polygon
+      polygon_sub_topic: nervros/collision_slow
+      polygon_subscribe_transient_local: true
+      action_type: slowdown
+      slowdown_ratio: 0.4
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: collision_monitor_nervros_slow
+      enabled: false
+    nervros_stop:
+      type: polygon
+      polygon_sub_topic: nervros/collision_stop
+      polygon_subscribe_transient_local: true
+      action_type: stop
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: collision_monitor_nervros_stop
+      enabled: false
+    observation_sources: ["low_cloud", "keepout"]
+    # Lying ladders (ladder_index's /ladders/keepout, points at 0.5 m), below low_cloud's band.
+    keepout:
+      type: pointcloud
+      topic: /ladders/keepout
+      min_height: 0.15
+      max_height: 0.90
+      # 0: no timeout. Stacks without the semantic map have no keepout publisher, and a stale
+      # source would stop the robot; lying ladders do not move, so an old cloud stays right.
+      source_timeout: 0.0
+      enabled: true
+    low_cloud:
+      type: pointcloud
+      topic: /lidar/points
+      # m: above the floor returns, as the costmaps' min_obstacle_height, to above the B2's back.
+      min_height: 0.15
+      max_height: 0.90
+      enabled: true
+
+# Names NervROS's keep-out mask to the costmaps' keepout filters (type 0: keep-out).
+costmap_filter_info_server:
+  ros__parameters:
+    use_sim_time: false
+    type: 0
+    filter_info_topic: "/costmap_filter_info"
+    mask_topic: "/keepout_filter_mask"
+    base: 0.0
+    multiplier: 1.0
+
+lifecycle_manager_navigation:
+  ros__parameters:
+    use_sim_time: false
+    autostart: true
+    node_names: ["costmap_filter_info_server", "controller_server", "planner_server",
+                 "behavior_server", "bt_navigator", "collision_monitor"]

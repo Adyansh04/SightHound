@@ -1,0 +1,83 @@
+
+<!--
+  Replans at 1 Hz, with planning, control and general recoveries: upstream's tree with a slower
+  back-out instead of BackUp, without Spin, as navigate_to_pose.xml. The position goal checker: done
+  once the robot stops at the goal's position, whatever its heading, for stops whose headings the
+  caller turns to itself (canopy's viewpoints): an end alignment there only made the gait swing left
+  and right about the goal's heading. Two attempts, not four: a viewpoint the caller can drop is not
+  worth minutes of retries on ground the B2 cannot cross (one cost 4.5 minutes on site_rough, 16
+  Nov).
+-->
+<root main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <RecoveryNode number_of_retries="2" name="NavigateRecovery">
+      <PipelineSequence name="NavigateWithReplanning">
+        <RateController hz="1.0">
+          <Sequence name="PlanAndShorten">
+            <RecoveryNode number_of_retries="1" name="ComputePathToPose">
+              <!-- The error codes are what bt_navigator puts in its result (error_code_names),
+                   and what the WouldA...RecoveryHelp guards read. -->
+              <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"
+                                 error_code_id="{compute_path_error_code}"/>
+              <Sequence>
+                <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}"/>
+                <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
+              </Sequence>
+            </RecoveryNode>
+            <!-- The walk ends 1 m short: there the alignment controller takes over. Renewed with
+                 every plan, so the walking controller always follows the newest path. -->
+            <TruncatePath distance="1.0" input_path="{path}" output_path="{travel_path}"/>
+          </Sequence>
+        </RateController>
+        <RecoveryNode number_of_retries="1" name="FollowPath">
+          <!-- Walk forward with RPP, then close the last metre, sideways too, with DWB: only
+               controllers keep a speed floor the gait can walk (nav2_params.yaml). -->
+          <Sequence name="WalkThenAlign">
+            <!-- RPP turns on the spot before it walks, which the 1.2 m body cannot do boxed in on
+                 two sides (it sweeps 0.67 m round its centre): DWB then walks it out sideways. -->
+            <Fallback name="Walk">
+              <!-- m, as TruncatePath's distance: a nearer goal leaves the walk a stub pointing at
+                   it, which turned the walking controller round to face it; DWB steps there. -->
+              <IsGoalNear goal="{goal}" max_distance="1.0"/>
+              <FollowPath path="{travel_path}" controller_id="FollowPath"
+                          goal_checker_id="position_goal_checker" error_code_id="{follow_path_error_code}"/>
+              <FollowPath name="WalkOutSideways" path="{travel_path}" controller_id="Align"
+                          goal_checker_id="position_goal_checker" error_code_id="{follow_path_error_code}"/>
+            </Fallback>
+            <FollowPath path="{path}" controller_id="Align" goal_checker_id="position_goal_checker"
+                        error_code_id="{follow_path_error_code}"/>
+          </Sequence>
+          <Sequence>
+            <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
+            <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
+          </Sequence>
+        </RecoveryNode>
+      </PipelineSequence>
+      <!-- No recovery for what none can fix, such as a goal off the map: without these guards the
+           robot spun and waited a minute before giving up. -->
+      <Sequence>
+        <Fallback>
+          <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
+          <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}"/>
+        </Fallback>
+        <ReactiveFallback name="RecoveryFallback">
+          <GoalUpdated/>
+          <RoundRobin name="RecoveryActions">
+            <!-- First back out 0.3 m, slowly: the walk failed with the robot boxed in (a low
+                 obstacle ahead), where turning or going on cannot help. -->
+            <DriveOnHeading name="BackOut" dist_to_travel="-0.3" speed="-0.15" time_allowance="10"/>
+            <Sequence name="ClearingActions">
+              <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
+              <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
+            </Sequence>
+            <Wait wait_duration="3"/>
+            <!--
+              Upstream's BackUp (0.05 m/s) sits inside the gait's deadband and produces no motion:
+              BackOut above backs out with drive_on_heading at 0.15 m/s instead.
+            -->
+          </RoundRobin>
+        </ReactiveFallback>
+      </Sequence>
+    </RecoveryNode>
+  </BehaviorTree>
+</root>
