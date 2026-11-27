@@ -1,0 +1,22 @@
+# The lidar driver's cloud to FAST-LIO's Velodyne layout, without the robot's body. The input
+# layout is rslidar_sdk's XYZIRT, which the simulator publishes too (sim/sensors.py).
+lidar_front_end:
+  ros__parameters:
+    # rslidar_sdk: float64 seconds since the epoch per point (absolute).
+    time_field: "timestamp"
+    time_scale_s: 1.0
+    time_is_absolute: true
+    ring_field: "ring"
+    intensity_field: "intensity"
+    base_frame_id: "base_link"
+    # The body box in base_link, m: the trunk (about 1.0 x 0.3 m) and the legs' whole swing, which
+    # never leaves it, plus 5 cm; from b2.urdf (hips at +-0.33 x, +-0.07 y; feet 0.55 m down).
+    body_box_min_m: [-0.65, -0.35, -0.65]
+    body_box_max_m: [0.65, 0.35, 0.25]
+    # m: the driver's no-echo returns sit at the sensor.
+    min_range_m: 0.1
+    # m: 0 keeps every range.
+    max_range_m: 0.0
+    # s: a cloud stamped further than this from the host's clock is reported (the lidar on a
+    # clock of its own); a scan's own delay is about 0.1 to 0.2 s.
+    max_stamp_lag_s: 0.5

@@ -1,0 +1,71 @@
+# FAST-LIO2 (ros_ws/src/vendor/FAST_LIO, branch sighthound) on the B2 with a RoboSense Helios 5515
+# and the B2's trunk IMU: the lidar has none. The cloud comes from lidar_front_end in the
+# Velodyne layout (x y z intensity ring time, time in seconds after the scan start), without the
+# robot's body. Starting values: upstream's velodyne.yaml and a Go2 + Mid-360 setup
+# (icecream127/go2-mid360-fastlio-nav2), checked against the simulator's truth in the navigation
+# gate (docs/guides/navigation.md); a comment says where a value differs and why.
+/**:
+  ros__parameters:
+    feature_extract_enable: false
+    # Every 2nd point: about 15000 of the Helios' 30000 a scan reach the solver.
+    point_filter_num: 2
+    max_iteration: 3
+    # Voxel sizes, m: an indoor hall and a yard of 10 to 40 m; 0.1 (the Go2 indoors) costs more
+    # CPU than the Orin NX can spare beside Nav2.
+    filter_size_surf: 0.3
+    filter_size_map: 0.3
+    # The local map's cube, m: must exceed 3 x det_range (the map window moves at 1.5 x det_range).
+    cube_side_length: 200.0
+    runtime_pos_log_enable: false
+    map_file_path: ""
+
+    common:
+      lid_topic: "/lidar/points"
+      imu_topic: "/imu"
+      # The adapter stamps LowState's IMU on receipt, on the clock the lidar driver stamps with.
+      time_sync_en: false
+      # Seconds the IMU lags the lidar; fitted from rotation traces on the robot (0 in simulation,
+      # where both share the physics clock).
+      time_offset_lidar_to_imu: 0.0
+
+    preprocess:
+      # 2: Velodyne layout, which lidar_front_end writes for any driver.
+      lidar_type: 2
+      scan_line: 32
+      scan_rate: 10
+      # lidar_front_end writes time in seconds.
+      timestamp_unit: 0
+      # m: a second guard behind lidar_front_end's body box (the trunk's top and the lidar housing).
+      blind: 0.5
+
+    mapping:
+      # IMU noise: upstream's values; raised if the gait's shake breaks the scan match.
+      acc_cov: 0.1
+      gyr_cov: 0.1
+      b_acc_cov: 0.0001
+      b_gyr_cov: 0.0001
+      fov_degree: 360.0
+      # m: the site's extent, well inside the Helios' 150 m.
+      det_range: 60.0
+      # The mount is known (URDF and sensor profile): estimating it online drifts.
+      extrinsic_est_en: false
+      # The lidar (rslidar frame) in the IMU frame (imu_link), m: lidar_link (0.34218, 0, 0.17851)
+      # plus the profile's 0.09 m mount offset, minus imu_link (0, -0.02341, 0.04927), both in
+      # base_link with no rotation (b2.urdf). Kept equal to the URDF by test_fast_lio_extrinsic.
+      extrinsic_T: [0.34218, 0.02341, 0.21924]
+      extrinsic_R: [1.0, 0.0, 0.0,
+                    0.0, 1.0, 0.0,
+                    0.0, 0.0, 1.0]
+
+    publish:
+      path_en: false
+      # Its clouds are in its own camera_init frame, outside our TF tree: off, they only cost CPU.
+      scan_publish_en: false
+      dense_publish_en: false
+      scan_bodyframe_pub_en: false
+      map_en: false
+      effect_map_en: false
+
+    pcd_save:
+      pcd_save_en: false
+      interval: -1
