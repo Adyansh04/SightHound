@@ -1,0 +1,82 @@
+# The models NervROS asks (nervros.toml [models]): OpenAI's, in every role. Key files hold the
+# bare key and are never printed; a provider whose key file is missing is left out with its models.
+
+# The key holds 75 USD of credit for the whole hackathon. NervROS stops at 60 of it, counted in its
+# own file, so tests and anything outside NervROS keep a margin. The key file stays outside the
+# repo. Reasoning models take the reply's cap only as max_completion_tokens, and no temperature
+# (none is set). The API does not train on what it is sent: real site images may go here.
+[[provider]]
+id = "openai"
+kind = "openai_compat"
+base_url = "https://api.openai.com/v1"
+key = { file = "~/api_keys/openai_sighthound_1.key" }
+timeout_s = 120
+budget = { usd = 60.0, spent_file = "~/.config/nervros/sighthound-openai-spend.json" }
+
+# US dollars per million tokens, standard tier (developers.openai.com/api/docs/pricing, 23 Nov):
+# cached input a twentieth of input, a cache write 1.25 times input.
+[[model]]
+id = "gpt-6.2-sol"
+provider = "openai"
+model = "gpt-6.2-sol"
+vision = true
+tools = true
+max_tokens = 16000
+max_tokens_field = "max_completion_tokens"
+context = 64000
+params = { reasoning_effort = "medium" }
+price = { input = 2.0, output = 10.0, cache_read = 0.10, cache_write = 2.50 }
+
+[[model]]
+id = "gpt-6.1-terra"
+provider = "openai"
+model = "gpt-6.1-terra"
+vision = true
+tools = true
+max_tokens = 16000
+max_tokens_field = "max_completion_tokens"
+context = 64000
+params = { reasoning_effort = "low" }
+price = { input = 1.0, output = 5.0, cache_read = 0.05, cache_write = 1.25 }
+
+# Chat Completions takes function tools only with reasoning_effort "none" (its answer, 23 Nov:
+# tools with any other effort need the Responses API): the chat models reason not at all. Sol has
+# no "none", so it never drives the chat.
+[[model]]
+id = "gpt-6-luna"
+provider = "openai"
+model = "gpt-6-luna"
+vision = true
+tools = true
+max_tokens = 16000
+max_tokens_field = "max_completion_tokens"
+context = 64000
+params = { reasoning_effort = "none" }
+price = { input = 0.10, output = 0.50, cache_read = 0.01, cache_write = 0.125 }
+
+[[model]]
+id = "gpt-6.1-terra-chat"
+provider = "openai"
+model = "gpt-6.1-terra"
+vision = true
+tools = true
+max_tokens = 16000
+max_tokens_field = "max_completion_tokens"
+context = 64000
+params = { reasoning_effort = "none" }
+price = { input = 1.0, output = 5.0, cache_read = 0.05, cache_write = 1.25 }
+
+[roles]
+# The chat and its tool calls: a light model, most of a turn's input cached (persona and tools);
+# Terra without reasoning behind it, since Chat Completions takes tools only with reasoning_effort
+# "none".
+routine = ["gpt-6-luna", "gpt-6.1-terra-chat"]
+# Advice when the routine model's plans keep failing: rare, so the strong model.
+plan = ["gpt-6.2-sol", "gpt-6.1-terra"]
+vision_check = ["gpt-6-luna", "gpt-6.1-terra-chat"]
+summarise = ["gpt-6-luna", "gpt-6.1-terra-chat"]
+# The review screens and looks closer with one model; a different one confirms before anything can
+# pass (no model in both chains, which the loader checks): Sol, the strong model, screens and Terra
+# confirms.
+review = ["gpt-6.2-sol"]
+review_confirm = ["gpt-6.1-terra"]

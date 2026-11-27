@@ -1,0 +1,9 @@
+:tab world
+:follow on
+:missions 8
+:record
+Which ladders do you know of? Is any of them a hazard?
+:limit 40
+Go to ladder L1, inspect it and review its photos.
+:limit 20
+What is ladder L1's verdict, and why?

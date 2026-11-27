@@ -1,0 +1,18 @@
+:tab world
+:follow off
+:missions 8
+:approve on
+:record
+:click Site boundary
+:wait 40
+:shot redraw-proposed
+:click Redraw
+:wait 2
+:type (-3.5, -7.5), (14, -7.5), (14, 7.5), (-3.5, 7.5).
+:wait 2
+:key Enter
+:wait 90
+:shot redraw-approved
+Inspect every ladder on the site.
+:wait 900
+:shot redraw-inspected

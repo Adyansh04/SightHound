@@ -1,0 +1,10 @@
+:tab world
+:follow on
+:missions 8
+:record
+Which ladders do you know of, and where is L1?
+:limit 30
+Go to ladder L1 and inspect it.
+What did the inspection of ladder L1 save?
+:limit 20
+Now take pictures of ladder L2 from three sides.

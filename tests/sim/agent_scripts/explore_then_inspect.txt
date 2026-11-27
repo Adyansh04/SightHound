@@ -1,0 +1,18 @@
+:tab world
+:follow on
+:missions 10
+:record
+Hi, how are you?
+Which sensors do you have?
+:send Start exploring the site and map every ladder you find.
+:wait 30
+:click Approve
+:wait 20
+:click Approve
+:wait 480
+:send Which ladders have you found so far?
+:wait 45
+:tab mission
+:limit 40
+Inspect ladder number 1.
+What did the inspection of ladder L1 find?
