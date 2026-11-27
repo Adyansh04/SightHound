@@ -43,6 +43,22 @@
     <child link="lidar_link" />
     <axis xyz="0 0 0" />
   </joint>
+  <!-- The RealSense D455 on a 3D-printed mount on top of the lidar, level, as its colour optical
+       frame (z forward, x right, y down). Pose estimated from photos until the organisers' URDF.
+       A frame only: a body here would block the simulated lidar's emitter (sensors.yaml). -->
+  <link name="top_dc_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="4.19E-15" />
+      <inertia ixx="1.68E-27" ixy="0" ixz="0" iyy="1.68E-27" iyz="0" izz="1.68E-27" />
+    </inertial>
+  </link>
+  <joint name="joint_top_dc" type="fixed">
+    <origin xyz="0.055 -0.0115 0.10" rpy="-1.5708 0 -1.5708" />
+    <parent link="lidar_link" />
+    <child link="top_dc_link" />
+    <axis xyz="0 0 0" />
+  </joint>
   <link name="f_dc_link">
     <inertial>
       <origin xyz="3.47E-18 0 5.55E-17" rpy="0 0 0" />

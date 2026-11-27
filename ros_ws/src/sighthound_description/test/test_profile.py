@@ -30,3 +30,8 @@ def test_camera_names_and_lidar_beams_are_consistent():
     assert len(names) == len(set(names))
     top, bottom = SENSORS['lidar']['elevation_deg']
     assert top > bottom
+
+
+def test_a_cameras_depth_noise_overrides_only_the_profiles_keys():
+    for camera in SENSORS['cameras']:
+        assert set(camera.get('depth_noise', {})) <= set(SENSORS['depth_noise']), camera['name']

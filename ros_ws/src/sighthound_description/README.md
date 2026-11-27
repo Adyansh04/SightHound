@@ -5,7 +5,9 @@ The Unitree B2's description and its sensor profile, shared by the simulator and
 - `urdf/b2.urdf`: the B2 from Unitree's [unitree_ros](https://github.com/unitreerobotics/unitree_ros)
   (`robots/b2_description`), as [robot_lab](https://github.com/fan-ziqi/robot_lab)
   ships it for the walking policy: the two have identical joints, limits and masses. Its meshes
-  (`meshes/`, not committed) come from `scripts/fetch_robot.sh`.
+  (`meshes/`, not committed) come from `scripts/fetch_robot.sh`. One frame is ours:
+  `top_dc_link`, the RealSense D455 on top of the lidar, its pose estimated from photos until the
+  organisers' URDF.
 - `config/sensors.yaml`: the one sensor profile: lidar model, beams, topics, frames, intrinsics,
   mounts and noise. The simulator builds its sensors from it; the stack reads topics and frames
   from it.
