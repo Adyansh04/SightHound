@@ -1,0 +1,167 @@
+# The simulated Unitree B2 in Isaac Sim, read by sim.py. Lengths in metres, angles in radians,
+# times in seconds, joint order FR, FL, RR, RL (hip, thigh, calf) as Unitree's motors.
+
+app:
+  # HEADLESS (true or false) overrides this.
+  headless: true
+  # Isaac Sim's UI over WebRTC instead of a window (needs headless); LIVESTREAM overrides it. No
+  # authentication: keep it on a trusted network.
+  livestream:
+    enabled: false
+    signal_port: 49100
+    stream_port: 47998
+    public_ip: ""
+  # Physics steps a second: the B2's motors, its sport mode and /lowstate run at this rate (the
+  # walking policy trained at 200 Hz: dt 0.005 with decimation 4).
+  physics_hz: 200
+  # Frames rendered a second; physics_hz must be a multiple of it. The cameras and the lidar
+  # publish at a whole fraction of it.
+  render_hz: 50
+  # DLSS mode for RTX real-time: 0 performance, 1 balanced, 2 quality, 3 auto.
+  dlss_exec_mode: 2
+  # true: frames are paced to wall time; false: as fast as the GPU renders.
+  real_time: true
+  real_time_factor: 1.0
+  status_period_s: 10.0
+  # Stop after this long (tests); null runs until stopped. RUN_S overrides it.
+  run_s: null
+  # The world's overview cameras for review renders (/sim/showcase/*, 1920 x 1080 at 1 Hz); they
+  # cost render time. SHOWCASE overrides it.
+  showcase: true
+  # A chase camera for videos (/sim/follow/color/image_raw), not one of the B2's sensors: behind
+  # and above the trunk, pulled in front of any wall or ceiling between them, its position and
+  # heading low-passed so the gait's rocking stays out of the picture. It costs render time;
+  # FOLLOW_CAMERA overrides enabled.
+  follow_camera:
+    enabled: false
+    width_px: 1280
+    height_px: 720
+    fx_px: 760.0
+    rate_hz: 15.0
+    # Behind the trunk and above it, and the point it looks at ahead of it, m: below the
+    # site_flat ceiling (3.0 m) with the trunk at about 0.55 m.
+    behind_m: 3.5
+    above_m: 1.6
+    look_ahead_m: 1.5
+    # Time constant of the low-pass, s.
+    smoothing_s: 0.8
+  # Colour frames saved with each ladder's true mask, for scoring segmentation offline
+  # (tests/sim/score_segmentation.py). GT_MASKS names the directory and turns it on.
+  ground_truth_masks:
+    cameras: [front_depth, rear_depth, front_optical, top_depth]
+    # One frame per camera at most this often, s (simulation time) ...
+    period_s: 1.0
+    # ... and only once the camera moved or turned this far since its last frame, m and degrees:
+    # under the 17 deg a look-up or look-down posture tilts it, so each posture's view is kept.
+    min_move_m: 1.0
+    min_turn_deg: 10.0
+
+# The world: a file in config/worlds/ (WORLD overrides it), and a seed that jitters the ladders
+# (SEED overrides it; null: as the file has them).
+world:
+  name: site_flat
+  seed: null
+  assets_dir: /sighthound/data/assets
+  # Simulation time between two ground-truth messages (sim/...).
+  ground_truth_period_s: 0.1
+
+robot:
+  # The B2's URDF (sighthound_description, the URDF the walking policy trained on).
+  urdf: /sighthound/ros_ws/src/sighthound_description/urdf/b2.urdf
+  packages:
+    sighthound_description: /sighthound/ros_ws/src/sighthound_description
+  # Converted USDs, one per URDF, mesh set and Isaac Sim version.
+  usd_cache: /sighthound/data/sim/usd
+  # Where the robot starts: x, y in the world, yaw; it stands at the policy's default pose.
+  start_xy: [0.0, 0.0]
+  start_yaw: 0.0
+  # Base height at the default pose (feet 0.512 m below the base, 0.032 m foot radius).
+  start_height: 0.55
+  # Motor torque limits (URDF, as robot_lab and rl_sar use them), N m.
+  torque_limits: [200.0, 200.0, 320.0, 200.0, 200.0, 320.0,
+                  200.0, 200.0, 320.0, 200.0, 200.0, 320.0]
+  # Joint friction and armature are left to the URDF importer's defaults.
+
+# The B2's sport mode as the simulator plays it (sport_mode.py). Limits follow Unitree's B2
+# developer documentation where it gives them, and stay conservative where it does not; to be
+# measured on the robot (Phase 10).
+sport_mode:
+  # balance (standing, as after a stand-up), standing (joints locked, as the real B2 after
+  # StandUp) or lying; INITIAL_PHASE overrides it.
+  initial_phase: balance
+  # Move: vx, vy (m/s), vyaw (rad/s) limits at speed level 1 (fast); level -1 (slow) halves them.
+  move_limits: [0.6, 0.4, 0.8]
+  slow_speed_scale: 0.5
+  # Without SwitchMoveMode(true) the robot stops this long after the last Move (Unitree's doc).
+  move_timeout_s: 1.0
+  # The walking policy's speed against its command on flat ground (tests/sim/probe_stand.py
+  # track, 15 Nov 2026). Move speeds go through the inverse, so the B2 walks at the speed asked
+  # for, as Unitree's sport mode does. The policy stands still below about 0.1 m/s and
+  # 0.13 rad/s. Sideways it stands still below about 0.45 m/s commanded and tracks from 0.6 m/s
+  # (tests/sim/probe_stand.py strafe, 19 Nov 2026), creeping forward 0.1 to 0.17 m/s while it
+  # strafes. It drifts left about 0.09 rad/s walking forward: yaw_trim adds the yaw command that
+  # cancels it, by vx command.
+  move_calibration:
+    vx: {achieved: [-0.70, -0.405, -0.097, 0.0, 0.017, 0.096, 0.174, 0.277, 0.46, 0.651, 0.88],
+         command: [-0.8, -0.5, -0.3, 0.0, 0.3, 0.35, 0.4, 0.45, 0.5, 0.6, 0.8]}
+    vy: {achieved: [-1.045, -0.815, -0.694, -0.575, -0.493, -0.404, -0.328, 0.0, 0.136, 0.319,
+                    0.456, 0.635, 0.765, 0.983],
+         command: [-1.0, -0.8, -0.7, -0.6, -0.55, -0.5, -0.45, 0.0, 0.5, 0.55, 0.6, 0.7, 0.8, 1.0]}
+    vyaw: {achieved: [-0.822, -0.66, -0.377, -0.215, -0.128, 0.0, 0.128, 0.215, 0.372, 0.66, 0.822],
+           command: [-1.0, -0.8, -0.6, -0.45, -0.3, 0.0, 0.3, 0.45, 0.6, 0.8, 1.0]}
+    yaw_trim: {vx: [-0.8, -0.5, 0.0, 0.4, 0.5, 0.6, 0.8],
+               vyaw: [0.06, 0.04, 0.0, -0.1, -0.1, -0.085, -0.07]}
+  # A zero velocity command held this long hands walking back to the balance stand.
+  stop_after_s: 0.6
+  # Euler limits (roll, pitch, yaw) and the body height offset range.
+  euler_limits: [0.6, 0.6, 0.6]
+  body_height_limits: [-0.10, 0.05]
+  # Rates the posture moves at: rad/s and m/s (ramp, don't snap).
+  euler_rate: 0.5
+  height_rate: 0.1
+  # Joint-space blends between phases.
+  blend_s: 0.4
+  stand_up_s: 1.5
+  stand_down_s: 1.5
+  # Standing gains, N m/rad and N m s/rad, on PhysX's implicit joint drives (the motors' own PD
+  # runs far faster than the 200 Hz physics). rl_sar's fixed stand gains (200 / 300, kd 3) let
+  # the B2 roll over within 2 s on flat ground (tests/sim/probe_stand.py, 15 Nov 2026).
+  stand_kp: [1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0,
+             1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0]
+  stand_kd: [30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0]
+  # Damp: no stiffness, this damping.
+  damp_kd: 5.0
+  # The lying pose (hip, thigh, calf).
+  lying_q: [0.0, 1.35, -2.7]
+  # Fallen: the trunk tilted beyond this angle.
+  fall_tilt: 1.05
+  # After a fall with AutoRecoverySet(true): wait this long, then recover.
+  auto_recovery_s: 2.0
+  # Rates of /sportmodestate and /lf/sportmodestate, Hz (the robot's: to be measured).
+  state_hz: 200.0
+  lf_state_hz: 20.0
+  # SportModeState position and velocity: ground truth plus a drift like leg odometry's (per
+  # metre travelled, and yaw per radian turned).
+  odometry_drift: {scale: 0.02, yaw_per_rad: 0.01}
+
+# rl_sar's B2 walking policy (trained with robot_lab in Isaac Lab), converted to ONNX by
+# scripts/policy_to_onnx.py. Values from rl_sar's policy/b2/robot_lab/config.yaml.
+policy:
+  model: /sighthound/data/robot/policy/policy.onnx
+  decimation: 4
+  default_q: [0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5, 0.0, 0.8, -1.5]
+  action_scale: [0.125, 0.25, 0.25, 0.125, 0.25, 0.25,
+                 0.125, 0.25, 0.25, 0.125, 0.25, 0.25]
+  kp: 160.0
+  kd: 5.0
+  ang_vel_scale: 0.25
+  dof_pos_scale: 1.0
+  dof_vel_scale: 0.05
+  clip_obs: 100.0
+  clip_actions: 100.0
+
+# The sensors, as the URDF mounts them and as the real drivers publish them. Lidar: the B2's
+# lidar_link; RoboSense Helios 5515 by default (or a Livox Mid-360: see sensors.py).
+# The sensors come from the shared profile (lidar, cameras, noise): sim.py loads it into
+# cfg['sensors'].
+sensor_profile: /sighthound/ros_ws/src/sighthound_description/config/sensors.yaml
