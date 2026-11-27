@@ -1,0 +1,96 @@
+# The ROS 2 Jazzy stack and, with --profile sim, the Isaac Sim simulator. The run scripts pick the
+# target's env file: .env.sim (the simulator on this machine's loopback) or .env.robot (the B2 over
+# Ethernet); those two files are the only difference between simulation and the robot.
+#   docker compose --env-file .env.sim --profile sim up -d
+name: sighthound
+
+x-gpu: &gpu
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: all
+            capabilities: [gpu, compute, utility, graphics, display]
+
+services:
+  stack:
+    <<: *gpu
+    image: sighthound-stack:local
+    build:
+      context: docker/stack
+      # The host's resolver: the default build network cannot resolve names behind a VPN.
+      network: host
+      args:
+        HOST_UID: ${HOST_UID:-1000}
+        HOST_GID: ${HOST_GID:-1000}
+    container_name: sighthound-stack
+    init: true
+    tty: true
+    stdin_open: true
+    # A crashed node never comes back on its own: on the robot nothing restarts behind our backs.
+    restart: "no"
+    stop_grace_period: 30s
+    # Host network and IPC: DDS with the simulator, or the robot's interface.
+    network_mode: host
+    ipc: host
+    environment:
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
+      RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
+      CYCLONEDDS_URI: file:///sighthound/config/${CYCLONEDDS_PROFILE:-cyclonedds_sim.xml}
+      ROBOT_NIC: ${ROBOT_NIC:-}
+      USE_SIM_TIME: ${USE_SIM_TIME:-true}
+      CCACHE_DIR: /home/ubuntu/.cache/ccache
+      DISPLAY: ${DISPLAY:-:0}
+      NVIDIA_DRIVER_CAPABILITIES: all
+    volumes:
+      - type: bind
+        source: .
+        target: /sighthound
+      - type: bind
+        source: /tmp/.X11-unix
+        target: /tmp/.X11-unix
+      - type: volume
+        source: ccache
+        target: /home/ubuntu/.cache/ccache
+
+  sim:
+    <<: *gpu
+    profiles: [sim]
+    image: sighthound-sim:local
+    build:
+      context: docker/sim
+      network: host
+    container_name: sighthound-sim
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    init: true
+    restart: "no"
+    network_mode: host
+    ipc: host
+    environment:
+      ACCEPT_EULA: "Y"
+      PRIVACY_CONSENT: "Y"
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
+      RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
+      CYCLONEDDS_URI: file:///sighthound/config/cyclonedds_sim.xml
+      DISPLAY: ${DISPLAY:-:0}
+      NVIDIA_DRIVER_CAPABILITIES: all
+    volumes:
+      - type: bind
+        source: .
+        target: /sighthound
+      - type: bind
+        source: /tmp/.X11-unix
+        target: /tmp/.X11-unix
+      # Shader and asset caches survive the container: a cold start compiles for minutes.
+      - type: volume
+        source: sim-home
+        target: /home/sim
+      - type: volume
+        source: sim-kit-cache
+        target: /isaac-sim/kit/cache
+
+volumes:
+  ccache:
+  sim-home:
+  sim-kit-cache:
