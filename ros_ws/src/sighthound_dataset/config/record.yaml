@@ -1,0 +1,16 @@
+# What each recording profile holds (record.launch.py profile:=<name>): a list of groups. `lidar`
+# and `cameras` expand from the sensor profile (sighthound_description/config/sensors.yaml), the
+# cameras limited by the launch's cameras:= argument.
+groups:
+  motion: [/cmd_vel, /adapter/state, /sportmodestate, /lf/sportmodestate, /lowstate, /imu,
+           /joint_states, /odom, /wirelesscontroller, /dataset/marks, /tf, /tf_static]
+profiles:
+  # Walking and postures only: small, for the gait's response.
+  gait: [motion]
+  # Mapping the site: the lidar and the robot's state, no images.
+  mapping: [motion, lidar]
+  # Every sensor raw: short clips (about 90 MB/s with the front cameras).
+  sensors: [motion, lidar, cameras]
+  # Around a ladder: the lidar and each camera's calibration; the images come from the snapshots
+  # (lossless, a few MB each), as raw streams would take about 12 GB a ladder.
+  ladder: [motion, lidar, camera_info]
