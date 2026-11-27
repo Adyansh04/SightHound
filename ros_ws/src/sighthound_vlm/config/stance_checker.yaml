@@ -1,0 +1,38 @@
+# The stance checker (stance_checker): a vision-language model's stance for ladders whose shape
+# left it unknown after the local fit, from the localizer's crops round each ladder's mask.
+stance_checker:
+  ros__parameters:
+    crops_topic: "/ladders/crops"
+    ladders_topic: "/ladders"
+    answers_topic: "/ladders/vlm_stance"
+    # Which model answers:
+    # - local: the model server where the GPU is (OpenAI-compatible): llama.cpp with Qwen3.5-9B
+    #   (Q4_K_M with its vision projector), about 0.5 s a crop on an RTX 5090. Phase 0 (16 Nov 2026): 191 of 192
+    #   crops fallen-or-upright right, no upright ladder called lying, its one miss a crop
+    #   holding two ladders.
+    # - openai: OpenAI's API: base_url "https://api.openai.com/v1", model a vision model of the
+    #   key's account, api_key_file the key's file, max_tokens about 1024 (reasoning models
+    #   count their reasoning).
+    # - anthropic: Claude through the anthropic SDK: model "claude-haiku-5-5", api_key_file
+    #   "~/api_keys/claude_api.key", max_tokens about 1024 (thinking included); base_url is
+    #   unused.
+    # OpenAI's light model, as the agent's chat: every model role runs on OpenAI.
+    provider: "openai"
+    base_url: "https://api.openai.com/v1"
+    model: "gpt-6-luna"
+    # A file holding the key; needed for openai and anthropic, empty for the local server. The
+    # key is never logged.
+    api_key_file: "~/api_keys/openai_sighthound_1.key"
+    timeout_s: 30.0
+    # The longest reply, in tokens: the JSON line and any reasoning the model does first.
+    max_tokens: 1024
+    # No more requests than this in a run, whatever the crops (a cap on what an online API costs).
+    max_requests: 100
+    # Asked only once the fit has this many views and still no stance (one view sees one face),
+    # at most max_asks times a ladder; an answer below min_confidence is not taken.
+    min_views: 2
+    max_asks: 3
+    min_confidence: 0.8
+    # Each request's crop and its reply, for replaying a run offline. Outside data/runs, where
+    # NervROS's review takes the newest folder as the newest run.
+    log_dir: "/sighthound/data/vlm"
