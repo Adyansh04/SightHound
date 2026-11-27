@@ -1,0 +1,15 @@
+# Where to stand to inspect a ladder: of 16 candidates round its footprint (8 bearings 45 deg apart,
+# 0.8 m from it and at the top-in-view standoff), those the global costmap leaves free with a clear
+# view, chosen for its stance (upright or unknown: front, side, top, back, other side; lying: both
+# long sides), in walking order from the robot.
+
+# The ladder's id on /ladders ("L3").
+string id
+# At most this many stations; 0 for all the stance needs.
+uint8 max_stations
+---
+# False when fewer stations than the minimum are free (the ladder cannot then be PASS).
+bool success
+# Why not, or which of the stance's stations were blocked.
+string message
+sighthound_msgs/Viewpoint[] stations

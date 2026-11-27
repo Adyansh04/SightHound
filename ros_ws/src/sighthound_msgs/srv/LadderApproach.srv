@@ -1,0 +1,14 @@
+# Where to stand to inspect a ladder: a reachable pose in the map facing it (canopy's approach
+# pose), far enough back that its top fits the look-up posture's view.
+
+# The ladder's id on /ladders ("L3").
+string id
+# Distance from the ladder's footprint, metres; 0 sets it from the ladder's height.
+float32 standoff
+---
+bool success
+# Why not, when success is false.
+string message
+geometry_msgs/PoseStamped pose
+# The standoff used, metres.
+float32 standoff
