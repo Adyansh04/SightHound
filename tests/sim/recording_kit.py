@@ -12,6 +12,7 @@ kit_checks.json. Exits 1 when a check fails.
 from __future__ import annotations
 
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -55,6 +56,9 @@ SESSION = [
     {'stop': 4},
 ]
 CAMERAS = 'front_optical,front_depth'
+#: The recording profile: sensors by default; replay records the raw sensors only, for a bag to
+#: replay into the stack elsewhere (its checks then fail where it holds less).
+PROFILE = os.environ.get('KIT_PROFILE', 'sensors')
 #: The ladder ahead of the start (site_flat's L1, step_alu_5), in odom (the start), m; and its
 #: model's height (data/assets/ladders/models/step_alu_5.json).
 LADDER_AT = (5.0, 0.0)
@@ -161,7 +165,7 @@ def main() -> None:
             'launch',
             'sighthound_dataset',
             'record.launch.py',
-            'profile:=sensors',
+            f'profile:={PROFILE}',
             f'cameras:={CAMERAS}',
             f'out:={recordings}',
             'use_sim_time:=true',
@@ -199,7 +203,7 @@ def main() -> None:
             except subprocess.TimeoutExpired:
                 record.kill()
         log.close()
-    session = next(iter(sorted(recordings.glob('sensors_*'))), None)
+    session = next(iter(sorted(recordings.glob(f'{PROFILE}_*'))), None)
     if session is None:
         sys.exit('No session folder was made: see record.log')
     reported = subprocess.run(
