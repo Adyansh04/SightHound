@@ -1,0 +1,4 @@
+[submodule "ros_ws/src/vendor/FAST_LIO"]
+	path = ros_ws/src/vendor/FAST_LIO
+	url = https://github.com/Adyansh04/FAST_LIO.git
+	branch = sighthound
