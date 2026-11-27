@@ -1,0 +1,11 @@
+sighthound_bt_executor:
+  ros__parameters:
+    # How often the tree is ticked, in Hz. Must be positive and finite.
+    tick_rate_hz: 10.0
+    # ZeroMQ port Groot2 connects to for live monitoring; 0 disables the publisher. Off by default:
+    # it binds every interface without authentication, and the lab machines share a network.
+    groot2_port: 0
+    # Directory of the skill macros (one subtree per file) registered before the tree loads, so a
+    # mission can name them in a SubTree. The launch file sets it to the installed trees/library;
+    # empty registers none, for a tree that holds everything it runs.
+    library_dir: ""

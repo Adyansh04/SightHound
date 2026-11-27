@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>sighthound_orchestration</name>
+  <version>0.1.0</version>
+  <description>
+    The behavior tree that composes navigation, body posture and the world model into a patrol,
+    on BehaviorTree.CPP v4. Calls Nav2, canopy and the robot adapter as black boxes; holds the
+    skill catalog and the macro subtrees a NervROS mission is built from, and the mission executor
+    that runs those missions for the NervROS agent.
+  </description>
+  <maintainer email="gupta.adyansh@gmail.com">Adyansh</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>action_msgs</depend>
+  <depend>ament_index_cpp</depend>
+  <depend>behaviortree_cpp</depend>
+  <depend>canopy_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>libssl-dev</depend>
+  <depend>nav2_msgs</depend>
+  <depend>nervros_interfaces</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>sighthound_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <depend>tf2_ros</depend>
+  <depend>tinyxml2_vendor</depend>
+  <depend>yaml-cpp</depend>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <test_depend>ament_cmake_gmock</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

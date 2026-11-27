@@ -1,0 +1,132 @@
+<?xml version="1.0"?>
+<!--
+  Walk to a ladder of /ladders and fit its footprint, heading, height and stance from close by
+  (ladder_localizer's ObserveLadder): views from the approach pose, then from each of two stations
+  0.8 m from its footprint on different sides (the ladder index's NextStation: the front and a side
+  of the fit so far). At each, two views: level, so the RealSense sees the feet and a ladder lying
+  on the floor, then nose up, so the level camera sees the top. The stance is decided from two
+  views on and the fit is called converged when a view changes it little. A station that cannot be reached or
+  looked from is skipped; the outputs say what the views gave.
+
+  Hands on the fit's stance ('upright', 'lying' or 'unknown') and whether it converged. It levels
+  the body first and before each walk: the adapter refuses to walk or turn while a posture is
+  held. Limits: 240 s to the approach pose (past them it looks from where it got to), 7 minutes
+  in all.
+-->
+<root BTCPP_format="4">
+  <BehaviorTree ID="LocalizeLadder">
+    <Timeout name="give_up_after_the_limit" msec="420000">
+      <Sequence name="approach_then_two_more_views">
+        <Fallback name="level_first">
+          <SetPosture name="level_now" preset="neutral"/>
+          <RetryUntilSuccessful name="level_once_still" num_attempts="5">
+            <Sequence name="settle_then_level">
+              <Wait name="let_the_gait_settle_before_levelling" seconds="1.0"/>
+              <SetPosture name="level_the_body" preset="neutral"/>
+            </Sequence>
+          </RetryUntilSuccessful>
+        </Fallback>
+        <Script name="nothing_seen_yet" code="stance := 'unknown'; converged := false"/>
+        <LadderApproach name="find_a_pose_facing_it" ladder="{ladder}" standoff="0.0"
+                        goal="{goal}" yaw="{yaw}"/>
+        <!-- An approach pose it cannot reach (a ladder lying in a tight spot by a pile) leaves it
+             looking from wherever the walk got to: the first view below fails when the ladder is
+             not in sight from there. -->
+        <ForceSuccess name="look_from_where_the_walk_got_to">
+          <Timeout name="reach_it_in_time" msec="240000">
+            <RetryUntilSuccessful name="walk_with_retries" num_attempts="3">
+              <Sequence name="clear_then_walk">
+                <ClearCostmaps name="forget_before_walking"/>
+                <NavigateToPose name="walk_there" goal="{goal}"/>
+              </Sequence>
+            </RetryUntilSuccessful>
+          </Timeout>
+        </ForceSuccess>
+        <ForceSuccess name="turn_even_if_short">
+          <TurnTo name="face_the_ladder" yaw="{yaw}" ladder="{ladder}"/>
+        </ForceSuccess>
+        <ForceSuccess name="correct_the_turn">
+          <TurnTo name="face_the_ladder_again" yaw="{yaw}" ladder="{ladder}"/>
+        </ForceSuccess>
+        <ObserveLadder name="first_view_level" ladder="{ladder}" reset="true" stance="{stance}"
+                       converged="{converged}"/>
+        <RetryUntilSuccessful name="look_up_once_still" num_attempts="6">
+          <Sequence name="settle_then_look_up">
+            <Wait name="let_the_gait_settle_before_looking_up" seconds="1.0"/>
+            <SetPosture name="look_up" preset="look_up"/>
+          </Sequence>
+        </RetryUntilSuccessful>
+        <ForceSuccess name="the_look_up_view_only_adds">
+          <ObserveLadder name="first_view_up" ladder="{ladder}" stance="{stance}"
+                         converged="{converged}"/>
+        </ForceSuccess>
+        <RetryUntilSuccessful name="back_to_neutral_once_still" num_attempts="6">
+          <Sequence name="settle_then_back_to_neutral">
+            <Wait name="let_the_gait_settle_back_to_neutral" seconds="1.0"/>
+            <SetPosture name="back_to_neutral" preset="neutral"/>
+          </Sequence>
+        </RetryUntilSuccessful>
+        <!-- Stale marks (a keepout box the fit has since moved) would block stations. -->
+        <ForceSuccess name="forget_before_choosing_stations">
+          <ClearCostmaps name="clear_before_the_stations"/>
+        </ForceSuccess>
+        <Wait name="let_the_costmap_mark_again" seconds="2.0"/>
+        <ForceSuccess name="the_stations_only_refine_it">
+          <KeepRunningUntilFailure name="two_near_stations">
+            <Sequence name="one_station">
+              <NextStation name="next_near_station" ladder="{ladder}" stations_max="2"
+                           goal="{goal}" yaw="{yaw}" along_m="{along_m}" postures="{postures}"
+                           station="{station}" outcome="{outcome}"/>
+              <!-- A station that cannot be reached or looked from is skipped. -->
+              <ForceSuccess name="skip_a_station_that_fails">
+                <Sequence name="walk_look_and_come_back">
+                  <RetryUntilSuccessful name="walk_to_station_with_retries" num_attempts="2">
+                    <Sequence name="clear_then_walk_to_station">
+                      <ClearCostmaps name="forget_before_walking_to_station"/>
+                      <NavigateToPose name="walk_to_station" goal="{goal}" arrived_within_m="0.3"
+                                      behavior_tree="package://sighthound_navigation/config/navigate_to_position.xml"/>
+                    </Sequence>
+                  </RetryUntilSuccessful>
+                  <ForceSuccess name="turn_even_if_short_at_station">
+                    <TurnTo name="face_it_from_station" yaw="{yaw}" ladder="{ladder}"
+                            along_m="{along_m}"/>
+                  </ForceSuccess>
+                  <ForceSuccess name="correct_the_turn_at_station">
+                    <TurnTo name="face_it_again_from_station" yaw="{yaw}" ladder="{ladder}"
+                                along_m="{along_m}"/>
+                  </ForceSuccess>
+                  <ForceSuccess name="the_level_view_only_adds">
+                    <ObserveLadder name="level_view_from_station" ladder="{ladder}" stance="{stance}"
+                                   converged="{converged}"/>
+                  </ForceSuccess>
+                  <RetryUntilSuccessful name="look_up_once_still_at_station" num_attempts="6">
+                    <Sequence name="settle_then_look_up_at_station">
+                      <Wait name="let_the_gait_settle_before_looking_up_at_station" seconds="1.0"/>
+                      <SetPosture name="look_up_at_station" preset="look_up"/>
+                    </Sequence>
+                  </RetryUntilSuccessful>
+                  <ObserveLadder name="up_view_from_station" ladder="{ladder}" stance="{stance}"
+                                 converged="{converged}"/>
+                  <RetryUntilSuccessful name="back_to_neutral_once_still_at_station" num_attempts="6">
+                    <Sequence name="settle_then_back_to_neutral_at_station">
+                      <Wait name="let_the_gait_settle_back_to_neutral_at_station" seconds="1.0"/>
+                      <SetPosture name="back_to_neutral_at_station" preset="neutral"/>
+                    </Sequence>
+                  </RetryUntilSuccessful>
+                </Sequence>
+              </ForceSuccess>
+            </Sequence>
+          </KeepRunningUntilFailure>
+        </ForceSuccess>
+      </Sequence>
+    </Timeout>
+  </BehaviorTree>
+
+  <TreeNodesModel>
+    <SubTree ID="LocalizeLadder">
+      <input_port name="ladder">The ladder's id on /ladders, such as L3.</input_port>
+      <output_port name="stance" default="{stance}">What the fit says: 'upright', 'lying' or 'unknown'.</output_port>
+      <output_port name="converged" default="{converged}">Whether the last view left the fit (nearly) unchanged.</output_port>
+    </SubTree>
+  </TreeNodesModel>
+</root>

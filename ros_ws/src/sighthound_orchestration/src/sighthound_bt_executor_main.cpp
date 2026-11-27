@@ -1,0 +1,175 @@
+/**
+ * @file sighthound_bt_executor_main.cpp
+ * @brief Loads a behavior tree, ticks it until it finishes, and exits with its outcome.
+ *
+ * Exit code 0 when the tree succeeds, 1 when it fails or cannot load, 130 when interrupted.
+ */
+
+#include <behaviortree_cpp/bt_factory.h>
+#include <behaviortree_cpp/loggers/bt_cout_logger.h>
+#include <behaviortree_cpp/loggers/groot2_publisher.h>
+
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <csignal>
+#include <exception>
+#include <memory>
+#include <optional>
+#include <rclcpp/rclcpp.hpp>
+#include <stop_token>
+#include <string>
+#include <thread>
+
+#include "sighthound_orchestration/macro_library.hpp"
+#include "sighthound_orchestration/registration.hpp"
+#include "sighthound_orchestration/ros_action_node.hpp"
+
+namespace
+{
+
+// Written by the signal handler, where only a lock-free atomic is safe (not rclcpp::shutdown).
+// Also the leaves' stop flag, so a blocking service call ends within 100 ms of an interrupt.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<bool> g_interrupted{false};
+
+void onSignal(int /*signal*/)
+{
+    g_interrupted = true;
+}
+
+/// Spin time after a halt, so published cancels are delivered before their clients are destroyed.
+constexpr auto kCancelSettle = std::chrono::milliseconds(500);
+
+}  // namespace
+
+int main(int argc, char ** argv)
+{
+    rclcpp::init(argc, argv);
+
+    try
+    {
+        auto node = std::make_shared<rclcpp::Node>("sighthound_bt_executor");
+
+        const std::string tree_file = node->declare_parameter<std::string>("tree_file", "");
+        const double tick_rate_hz = node->declare_parameter<double>("tick_rate_hz", 10.0);
+        const int groot2_port = static_cast<int>(node->declare_parameter<int>("groot2_port", 0));
+        const std::string library_dir = node->declare_parameter<std::string>("library_dir", "");
+
+        if (tree_file.empty())
+        {
+            RCLCPP_ERROR(node->get_logger(), "tree_file is required");
+            rclcpp::shutdown();
+            return 1;
+        }
+
+        // 1/0 is infinite, which is UB to cast to a duration; a negative rate would tick flat out.
+        if (!std::isfinite(tick_rate_hz) || tick_rate_hz <= 0.0)
+        {
+            RCLCPP_ERROR(node->get_logger(), "tick_rate_hz must be positive, got %f", tick_rate_hz);
+            rclcpp::shutdown();
+            return 1;
+        }
+
+        const auto previous_int = std::signal(SIGINT, onSignal);
+        const auto previous_term = std::signal(SIGTERM, onSignal);
+        if (previous_int == SIG_ERR || previous_term == SIG_ERR)
+        {
+            RCLCPP_ERROR(
+                node->get_logger(),
+                "could not install the SIGINT/SIGTERM handlers -- an interrupt will now exit "
+                "without halting the tree");
+        }
+
+        rclcpp::executors::SingleThreadedExecutor executor;
+        executor.add_node(node);
+
+        int exit_code = 0;
+        try
+        {
+            BT::BehaviorTreeFactory factory;
+            const sighthound_orchestration::RosContext context{
+                .node = node, .stop = &g_interrupted, .pause = nullptr};
+            sighthound_orchestration::registerSkillNodes(factory, context);
+
+            if (!library_dir.empty())
+            {
+                // Held for the loop: a range-for over a temporary's member dangles before C++23.
+                const auto library = sighthound_orchestration::MacroLibrary::load(library_dir);
+                for (const auto & macro : library.macros())
+                {
+                    factory.registerBehaviorTreeFromText(macro.xml);
+                }
+            }
+
+            BT::Tree tree = factory.createTreeFromFile(tree_file);
+            RCLCPP_INFO(node->get_logger(), "loaded %s", tree_file.c_str());
+
+            const BT::StdCoutLogger cout_logger(tree);
+            std::optional<BT::Groot2Publisher> groot2;
+            if (groot2_port > 0)
+            {
+                groot2.emplace(tree, groot2_port);
+                RCLCPP_INFO(
+                    node->get_logger(),
+                    "Groot2 can connect on port %d. Note the free tier monitors at most 20 nodes.",
+                    groot2_port);
+            }
+
+            // Declared after the tree so it joins first; otherwise a leaf can be freed inside its
+            // result callback. spin_once, since spin_some never blocks and spins hot.
+            const std::jthread spinner([&executor](const std::stop_token & stop) {
+                while (rclcpp::ok() && !stop.stop_requested())
+                {
+                    executor.spin_once(std::chrono::milliseconds(10));
+                }
+            });
+
+            // Ticked by hand, not tickWhileRunning, so an interrupt is seen between ticks.
+            const auto period = std::chrono::duration<double>(1.0 / tick_rate_hz);
+            BT::NodeStatus status = BT::NodeStatus::RUNNING;
+            while (rclcpp::ok() && !g_interrupted && status == BT::NodeStatus::RUNNING)
+            {
+                status = tree.tickOnce();
+                std::this_thread::sleep_for(
+                    std::chrono::duration_cast<std::chrono::steady_clock::duration>(period));
+            }
+
+            if (g_interrupted)
+            {
+                RCLCPP_WARN(node->get_logger(), "interrupted; halting the tree");
+                tree.haltTree();
+                // The spinner is still up, so the cancels haltTree published go out now.
+                std::this_thread::sleep_for(kCancelSettle);
+                exit_code = 130;
+            }
+            else
+            {
+                RCLCPP_INFO(
+                    node->get_logger(),
+                    "tree finished: %s",
+                    status == BT::NodeStatus::SUCCESS ? "SUCCESS" : "FAILURE");
+                exit_code = status == BT::NodeStatus::SUCCESS ? 0 : 1;
+            }
+        }
+        catch (const std::exception & e)
+        {
+            RCLCPP_ERROR(node->get_logger(), "tree aborted: %s", e.what());
+            exit_code = 1;
+        }
+
+        // The spinner and the tree are already destroyed.
+        executor.remove_node(node);
+        rclcpp::shutdown();
+        return exit_code;
+    }
+    catch (const std::exception & e)
+    {
+        RCLCPP_ERROR(
+            rclcpp::get_logger("sighthound_bt_executor"),
+            "startup or shutdown failed: %s",
+            e.what());
+        rclcpp::shutdown();
+        return 1;
+    }
+}

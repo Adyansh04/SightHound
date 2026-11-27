@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<!--
+  Turn on the spot by an angle relative to the current heading, through Nav2's spin. One try: a turn
+  refused next to an obstacle must reach the agent.
+  It levels the body first: the adapter refuses to walk or turn while a posture is held, and a
+  mission stopped mid-tilt leaves one.
+-->
+<root BTCPP_format="4">
+  <BehaviorTree ID="TurnInPlace">
+    <Timeout name="give_up_after_the_limit" msec="30000">
+      <Sequence name="level_then_turn">
+        <Fallback name="level_first">
+          <SetPosture name="level_now" preset="neutral"/>
+          <RetryUntilSuccessful name="level_once_still" num_attempts="5">
+            <Sequence name="settle_then_level">
+              <Wait name="let_the_gait_settle_before_levelling" seconds="1.0"/>
+              <SetPosture name="level_the_body" preset="neutral"/>
+            </Sequence>
+          </RetryUntilSuccessful>
+        </Fallback>
+        <TurnBy name="turn" degrees="{degrees}"/>
+      </Sequence>
+    </Timeout>
+  </BehaviorTree>
+
+  <TreeNodesModel>
+    <SubTree ID="TurnInPlace">
+      <input_port name="degrees">How far to turn, in degrees, from -180 to 180; positive is left.</input_port>
+    </SubTree>
+  </TreeNodesModel>
+</root>

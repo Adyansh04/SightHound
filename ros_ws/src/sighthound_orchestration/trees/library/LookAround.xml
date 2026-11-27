@@ -1,0 +1,71 @@
+<?xml version="1.0"?>
+<!--
+  Face each heading of a queue of map yaws and look there at every body posture of a list, so the
+  cameras see the wall from floor to ceiling. Per heading: TurnTo the heading (a spin that falls
+  short still leaves the camera looking somewhere useful), then for each posture SetPosture and
+  wait `keyframe_s` for the detector to take a keyframe, then back to neutral, since the adapter
+  refuses to walk or turn while a posture is held. An empty `postures` only turns, for a camera
+  that looks straight ahead. A posture the adapter refuses ends the list for that heading but not
+  the look; the heading's last step, neutral, is retried and fails the macro if it never settles.
+
+  `headings` is map-frame yaws in radians separated by ';', or the queue NextViewpoint hands on.
+  The heading block is written out again in ExploreSite, since a macro names no other tree.
+  It levels the body first: the adapter refuses to walk or turn while a posture is held, and a
+  mission stopped mid-tilt leaves one.
+-->
+<root BTCPP_format="4">
+  <BehaviorTree ID="LookAround">
+    <Timeout name="give_up_after_the_limit" msec="300000">
+      <Sequence name="level_then_look">
+        <Fallback name="level_first">
+          <SetPosture name="level_now" preset="neutral"/>
+          <RetryUntilSuccessful name="level_once_still" num_attempts="5">
+            <Sequence name="settle_then_level">
+              <Wait name="let_the_gait_settle_before_levelling" seconds="1.0"/>
+              <SetPosture name="level_the_body" preset="neutral"/>
+            </Sequence>
+          </RetryUntilSuccessful>
+        </Fallback>
+        <LoopDouble name="each_heading" queue="{headings}" value="{heading}">
+          <Sequence name="face_and_look">
+            <ForceSuccess name="turn_even_if_short">
+              <TurnTo name="face_heading" yaw="{heading}"/>
+            </ForceSuccess>
+            <Fallback name="tilt_or_just_turn">
+              <ScriptCondition name="no_postures_listed" code="postures == ''"/>
+              <Sequence name="tilt_and_come_back">
+                <ForceSuccess name="whatever_the_tilts_do">
+                  <LoopString name="each_posture" queue="{postures}" value="{posture}">
+                    <Sequence name="tilt_and_wait_for_a_keyframe">
+                      <RetryUntilSuccessful name="tilt_once_still" num_attempts="6">
+                        <Sequence name="settle_then_tilt">
+                          <Wait name="let_the_gait_settle_tilt" seconds="1.0"/>
+                          <SetPosture name="tilt" preset="{posture}"/>
+                        </Sequence>
+                      </RetryUntilSuccessful>
+                      <Wait name="keyframe" seconds="{keyframe_s}"/>
+                    </Sequence>
+                  </LoopString>
+                </ForceSuccess>
+                <RetryUntilSuccessful name="back_to_neutral_once_still" num_attempts="6">
+                  <Sequence name="settle_then_back_to_neutral">
+                    <Wait name="let_the_gait_settle_back_to_neutral" seconds="1.0"/>
+                    <SetPosture name="back_to_neutral" preset="neutral"/>
+                  </Sequence>
+                </RetryUntilSuccessful>
+              </Sequence>
+            </Fallback>
+          </Sequence>
+        </LoopDouble>
+      </Sequence>
+    </Timeout>
+  </BehaviorTree>
+
+  <TreeNodesModel>
+    <SubTree ID="LookAround">
+      <input_port name="headings">Map-frame yaws to face in turn, in radians, separated by ';', such as 0.0;1.57;3.14.</input_port>
+      <input_port name="postures" default="look_up;look_down">Body postures to hold at each heading, separated by ';', from neutral, look_up and look_down. Empty to only turn.</input_port>
+      <input_port name="keyframe_s" default="1.3">How long to hold each posture, in seconds, for the detector to take a keyframe.</input_port>
+    </SubTree>
+  </TreeNodesModel>
+</root>

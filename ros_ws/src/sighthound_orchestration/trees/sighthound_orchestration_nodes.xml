@@ -1,0 +1,119 @@
+<root BTCPP_format="4" BTCPP_version="4.11">
+    <TreeNodesModel>
+        <Action ID="CaptureEvidence">
+            <input_port name="ladder" type="std::string">A ladder's id on /ladders, such as L3.</input_port>
+            <input_port name="log_only" type="bool" default="false">True logs the ladder as not inspected (the event says so).</input_port>
+            <input_port name="posture" type="std::string" default="neutral">The posture the view is taken in.</input_port>
+            <input_port name="purpose" type="std::string" default="ring">Why: 'ring', 'approach' or another word.</input_port>
+            <input_port name="server_timeout_s" type="double" default="10.000000">How long to wait for the action server to appear.</input_port>
+            <input_port name="station" type="int" default="0">The station's index round the ladder.</input_port>
+            <output_port name="code_found" type="bool">A readable label code was among the frames.</output_port>
+        </Action>
+        <Action ID="CleanUpWorld">
+            <input_port name="service" type="std::string" default="/canopy/clean_up">The world model's service.</input_port>
+            <input_port name="timeout_s" type="double" default="20.000000">Service budget.</input_port>
+        </Action>
+        <Action ID="ClearCostmaps">
+            <input_port name="global_service" type="std::string" default="/global_costmap/clear_entirely_global_costmap">Nav2 global costmap clear service. Empty skips it.</input_port>
+            <input_port name="local_service" type="std::string" default="/local_costmap/clear_entirely_local_costmap">Nav2 local costmap clear service. Empty skips it.</input_port>
+            <input_port name="timeout_s" type="double" default="5.000000">Per-costmap service budget.</input_port>
+        </Action>
+        <Action ID="LadderApproach">
+            <input_port name="ladder" type="std::string">A ladder's id on /ladders, such as L3.</input_port>
+            <input_port name="service" type="std::string" default="/ladders/approach">The ladder index's service.</input_port>
+            <input_port name="standoff" type="double" default="0.000000">Distance from the ladder's footprint, m; 0 sets it from its height.</input_port>
+            <input_port name="timeout_s" type="double" default="10.000000">Service budget.</input_port>
+            <output_port name="goal" type="sighthound_orchestration::Station">A reachable pose facing the ladder.</output_port>
+            <output_port name="yaw" type="double">The goal's heading, map frame, for a TurnTo after the walk: Nav2 stops short of it.</output_port>
+        </Action>
+        <Action ID="NavigateToPose">
+            <input_port name="arrived_within_m" type="double" default="0.000000">Already this close to the goal's position, m: succeed without asking Nav2, whose progress check fails a goal nearer than its movement radius. 0 always asks.</input_port>
+            <input_port name="base_frame" type="std::string" default="base_footprint">The robot's base frame.</input_port>
+            <input_port name="behavior_tree" type="std::string" default="">Nav2 tree to drive with: a path, or package://&lt;package&gt;/&lt;path&gt; in a package's share directory. Empty uses its default.</input_port>
+            <input_port name="frame_id" type="std::string" default="map">Frame the goal is expressed in.</input_port>
+            <input_port name="goal" type="sighthound_orchestration::Station">Where to drive to, as 'x;y;yaw'.</input_port>
+            <input_port name="server_timeout_s" type="double" default="10.000000">How long to wait for the action server to appear.</input_port>
+            <output_port name="goal_yaw" type="double">The goal's heading, for an ApproachObject that has to hold it.</output_port>
+        </Action>
+        <Action ID="NextStation">
+            <input_port name="finished" type="bool">Whether the tree finished with the station handed on last (looked from it or gave it up); false after a pause halted it, which hands it on again. Unset counts as true.</input_port>
+            <input_port name="ladder" type="std::string">A ladder's id on /ladders, such as L3.</input_port>
+            <input_port name="reached" type="bool">Whether the robot reached the station handed on last; a view whose station was not reached gets its second choice later in the loop. Unset: none is handed on.</input_port>
+            <input_port name="service" type="std::string" default="/ladders/viewpoints">The ladder index's service.</input_port>
+            <input_port name="stations_max" type="double" default="0.000000">At most this many stations; 0 for all the ladder's stance needs.</input_port>
+            <input_port name="timeout_s" type="double" default="10.000000">Service budget.</input_port>
+            <output_port name="along_m" type="double">How far along the ladder's long side from its centre the station looks, m, for TurnTo's along_m: 0 for the centre.</output_port>
+            <output_port name="goal" type="sighthound_orchestration::Station">Where to stand, facing the ladder.</output_port>
+            <output_port name="outcome" type="std::string">'station', 'done' or 'error'.</output_port>
+            <output_port name="postures" type="std::string">The postures to take a view in there, separated by ';'.</output_port>
+            <output_port name="station" type="int">The station's index round the ladder, from 0.</output_port>
+            <output_port name="yaw" type="double">The station's heading, map frame, for a TurnTo after the walk.</output_port>
+        </Action>
+        <Action ID="NextViewpoint">
+            <input_port name="mode" type="std::string" default="coverage">'frontier' to close the map, 'coverage' to make the camera see it.</input_port>
+            <input_port name="retry_s" type="double" default="1.000000">Seconds between asks while the world model is unavailable; at least 0.1.</input_port>
+            <input_port name="service" type="std::string" default="/canopy/next_viewpoint">The world model's service.</input_port>
+            <input_port name="timeout_s" type="double" default="30.000000">How long to wait for a map and a pose before giving up.</input_port>
+            <output_port name="goal" type="sighthound_orchestration::Station">Where to stand, facing the first heading.</output_port>
+            <output_port name="headings" type="std::shared_ptr&lt;std::deque&lt;double, std::allocator&lt;double&gt; &gt; &gt;">Map-frame yaws to face, in order.</output_port>
+            <output_port name="outcome" type="std::string">'viewpoint', 'stuck', 'done' or 'error'.</output_port>
+            <output_port name="room_id" type="std::string">The room the viewpoint stands in.</output_port>
+            <output_port name="viewpoint_id" type="int">For ReportViewpoint.</output_port>
+        </Action>
+        <Action ID="ObserveLadder">
+            <input_port name="ladder" type="std::string">A ladder's id on /ladders, such as L3.</input_port>
+            <input_port name="reset" type="bool" default="false">True starts the ladder's fit over.</input_port>
+            <input_port name="server_timeout_s" type="double" default="10.000000">How long to wait for the action server to appear.</input_port>
+            <output_port name="converged" type="bool">The view left the fit (nearly) unchanged.</output_port>
+            <output_port name="stance" type="std::string">What the fit says: 'upright', 'lying' or 'unknown'.</output_port>
+        </Action>
+        <Action ID="ReportViewpoint">
+            <input_port name="reached" type="bool" default="true">Whether navigation got there.</input_port>
+            <input_port name="service" type="std::string" default="/canopy/report_viewpoint">The world model's service.</input_port>
+            <input_port name="timeout_s" type="double" default="5.000000">Service budget.</input_port>
+            <input_port name="viewpoint_id" type="int">From NextViewpoint.</input_port>
+        </Action>
+        <Action ID="ResolveTarget">
+            <input_port name="room" type="std::string" default="">Narrows a label search to one room.</input_port>
+            <input_port name="service" type="std::string" default="/canopy/get_approach_pose">The world model's service.</input_port>
+            <input_port name="standoff" type="double" default="0.000000">Distance from the target's footprint, m; 0 for the default.</input_port>
+            <input_port name="target" type="std::string">An object id, a room, or a label to search for.</input_port>
+            <input_port name="timeout_s" type="double" default="10.000000">Service budget.</input_port>
+            <output_port name="goal" type="sighthound_orchestration::Station">A reachable pose facing the target.</output_port>
+            <output_port name="target_id" type="std::string">What it resolved to.</output_port>
+            <output_port name="yaw" type="double">The goal's heading, map frame, for a TurnTo after the walk: Nav2 stops short of it.</output_port>
+        </Action>
+        <Action ID="SaveWorld">
+            <input_port name="service" type="std::string" default="/canopy/save">The world model's service.</input_port>
+            <input_port name="timeout_s" type="double" default="20.000000">Service budget.</input_port>
+        </Action>
+        <Action ID="SetPosture">
+            <input_port name="preset" type="std::string" default="neutral">A preset of the adapter's config: neutral, look_up or look_down.</input_port>
+            <input_port name="server_timeout_s" type="double" default="10.000000">How long to wait for the action server to appear.</input_port>
+        </Action>
+        <Action ID="TurnBy">
+            <input_port name="degrees" type="double">How far to turn, from -180 to 180; positive is left.</input_port>
+            <input_port name="server_timeout_s" type="double" default="10.000000">How long to wait for the action server to appear.</input_port>
+            <input_port name="slack_s" type="double" default="8.000000">Seconds the allowance adds for the turn to start and settle.</input_port>
+            <input_port name="yaw_rate" type="double" default="0.400000">Yaw rate, rad/s, the gait holds while turning. Sizes the time allowance.</input_port>
+        </Action>
+        <Action ID="TurnTo">
+            <input_port name="along_m" type="double" default="0.000000">With `ladder`: how far along its long side from its centre, m (NextStation's).</input_port>
+            <input_port name="base_frame" type="std::string" default="base_footprint">The robot's base frame.</input_port>
+            <input_port name="frame" type="std::string" default="map">Frame of `yaw` and of /ladders.</input_port>
+            <input_port name="ladder" type="std::string" default="">A ladder to face (an id on /ladders, such as L3): its point `along_m` from its centre on its newest fit, from wherever the robot stands; wins over `yaw` once /ladders lists it and while it is 0.3 m away or more. Empty: `yaw`.</input_port>
+            <input_port name="server_timeout_s" type="double" default="10.000000">How long to wait for the action server to appear.</input_port>
+            <input_port name="slack_s" type="double" default="8.000000">Seconds the allowance adds for the turn to start and settle.</input_port>
+            <input_port name="yaw" type="double">Heading to face, rad, in `frame`.</input_port>
+            <input_port name="yaw_rate" type="double" default="0.400000">Yaw rate, rad/s, the gait holds while turning: below what the spin asks for, since the controller caps it. Sizes the spin's time allowance.</input_port>
+        </Action>
+        <Action ID="Wait">
+            <input_port name="seconds" type="double">How long, 0 to 60 s.</input_port>
+        </Action>
+        <Action ID="WaitForQueues">
+            <input_port name="discover_s" type="double" default="10.000000">With topics empty: how long to look for a detector queue on the graph before failing.</input_port>
+            <input_port name="timeout_s" type="double" default="300.000000">How long to wait for every queue to read 0 before failing.</input_port>
+            <input_port name="topics" type="std::string" default="">std_msgs/UInt32 topics, separated by ';', each the number of keyframes a detector still has to segment; empty for every /detector_&lt;camera&gt;/queue on the graph.</input_port>
+        </Action>
+    </TreeNodesModel>
+</root>

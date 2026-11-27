@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!--
+  Tilt the body to a preset so the cameras look higher or lower, and wait until the measured
+  attitude has settled. The adapter accepts it only while the robot stands still, and refuses
+  walking and turning while a posture other than neutral is held: set neutral again before moving.
+  One try, so a refusal reaches the agent with the adapter's own reason.
+-->
+<root BTCPP_format="4">
+  <BehaviorTree ID="HoldPosture">
+    <Timeout name="give_up_after_the_limit" msec="20000">
+      <SetPosture name="tilt" preset="{preset}"/>
+    </Timeout>
+  </BehaviorTree>
+
+  <TreeNodesModel>
+    <SubTree ID="HoldPosture">
+      <input_port name="preset">The posture to hold: neutral, look_up or look_down.</input_port>
+    </SubTree>
+  </TreeNodesModel>
+</root>
