@@ -41,6 +41,8 @@ def topics(profile: str, cameras: list[str]) -> list[str]:
     for group in config['profiles'][profile]:
         if group == 'lidar':
             out += [profile_sensors['lidar']['topic'], '/lidar/points']
+        elif group == 'lidar_raw':
+            out += [profile_sensors['lidar']['topic']]
         elif group in ('cameras', 'camera_info'):
             images = group == 'cameras'
             for c in profile_sensors['cameras']:
@@ -133,10 +135,11 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument(
                 'profile',
                 default_value='gait',
-                choices=['gait', 'mapping', 'sensors', 'ladder'],
+                choices=['gait', 'mapping', 'sensors', 'ladder', 'replay'],
                 description='What to record (config/record.yaml): gait is the '
                 "robot's state, mapping adds the lidar, sensors and "
-                'ladder add every camera raw',
+                'ladder add every camera raw, replay is the raw sensors '
+                'alone, to replay into the stack',
             ),
             DeclareLaunchArgument(
                 'cameras',

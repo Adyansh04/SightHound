@@ -4,6 +4,8 @@
 groups:
   motion: [/cmd_vel, /adapter/state, /sportmodestate, /lf/sportmodestate, /lowstate, /imu,
            /joint_states, /odom, /wirelesscontroller, /dataset/marks, /tf, /tf_static]
+  # What the robot itself sends, nothing the stack computes: a bag to replay into the stack.
+  raw_robot: [/lowstate, /sportmodestate, /lf/sportmodestate, /wirelesscontroller, /dataset/marks]
 profiles:
   # Walking and postures only: small, for the gait's response.
   gait: [motion]
@@ -14,3 +16,6 @@ profiles:
   # Around a ladder: the lidar and each camera's calibration; the images come from the snapshots
   # (lossless, a few MB each), as raw streams would take about 12 GB a ladder.
   ladder: [motion, lidar, camera_info]
+  # The robot's raw sensors only (lidar_raw: the driver's topic, not the front end's): replayed
+  # into the stack on another computer to load it as the robot would.
+  replay: [raw_robot, lidar_raw, cameras]
