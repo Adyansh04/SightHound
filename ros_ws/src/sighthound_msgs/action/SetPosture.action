@@ -1,0 +1,22 @@
+# Holds the standing B2's body at an attitude and height, for the cameras to look up or down.
+# Accepted only while the robot stands still; velocity commands are refused until the posture is
+# back at neutral. Angles follow Unitree's Euler call: a positive pitch tilts the nose down.
+
+# A preset from the adapter's config (neutral, look_up, look_down); empty uses the values below.
+string preset
+float32 roll_rad
+float32 pitch_rad
+float32 yaw_rad
+# Offset from the standing height, metres (negative crouches).
+float32 height_offset_m
+---
+# True once the measured attitude held within tolerance of the (clamped) target.
+bool settled
+# Why not, when it did not settle or was refused.
+string message
+# The attitude measured at the end, relative to the stance at neutral, radians.
+float32 roll_rad
+float32 pitch_rad
+---
+# Largest angle between the measured and the commanded attitude, radians.
+float32 attitude_error_rad

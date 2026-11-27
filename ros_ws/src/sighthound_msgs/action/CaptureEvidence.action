@@ -1,0 +1,26 @@
+# Takes the evidence of one view of a ladder (evidence_recorder): with the robot standing still in
+# its posture, a burst from each camera, the sharpest frame kept as a JPEG with a JSON sidecar
+# (stamp, camera and its pose in the map, station, posture, sharpness, codes), searched for the
+# label's code, and an InspectionEvent on /inspection/events.
+
+# The ladder's id on /ladders ("L3").
+string ladder_id
+# The station's index round the ladder, and the posture the frames are taken in ("look_up").
+uint32 station
+string posture
+# Why: "ring", "approach" or another word kept in the sidecar.
+string purpose
+# True when the ladder is only logged, not inspected: the event says so (KIND_NOT_INSPECTED).
+bool log_only
+---
+# False when no camera gave frames or the evidence could not be written.
+bool success
+string message
+# The frames saved, one per camera ("L3-007").
+string[] evidence_ids
+# The best readable code among them, when one was seen.
+bool code_found
+sighthound_msgs/CodeSighting code
+---
+# "waiting for frames", "searching" or "saving".
+string stage

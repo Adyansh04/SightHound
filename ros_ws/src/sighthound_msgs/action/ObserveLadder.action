@@ -1,0 +1,21 @@
+# Adds one view of a ladder to its local fit (ladder_localizer): with the robot standing still, SAM
+# 3.1's masks of the ladder in the front cameras and their depth refine its footprint, heading,
+# height and stance. Call it at two or more stations 45 deg or more apart round the ladder.
+
+# The ladder's id on /ladders ("L3").
+string id
+# True starts the ladder's fit over from its entry on /ladders.
+bool reset
+---
+# False when the view could not be taken (no such ladder, no camera frames, SAM 3.1 unavailable);
+# a view that found no mask of the ladder still succeeds and says so.
+bool success
+string message
+# The ladder after this view: its local fit once one exists (pose_source POSE_LOCAL), with the
+# fit's views, convergence and doubts.
+sighthound_msgs/Ladder ladder
+# Points this view added, from all cameras.
+uint32 points_added
+---
+# Where the view is: "waiting for frames", "segmenting" or "fitting".
+string stage
