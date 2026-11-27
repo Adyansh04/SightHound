@@ -1,0 +1,21 @@
+# lidar_front_end against the simulator: Isaac's RTX lidar layout (sim/sensors.py). The robot's
+# rslidar_sdk layout is sighthound_localization's config/lidar_front_end.yaml; the body box and
+# ranges are the same.
+lidar_front_end:
+  ros__parameters:
+    # Isaac Sim 6.2 sends x y z intensity (float32) and timestamp: simulation time in nanoseconds,
+    # a uint64 declared as two uint32 (the sweep spans 0.1 s). No beam index: FAST-LIO needs none
+    # when every point has its time.
+    time_field: "timestamp"
+    time_scale_s: 1.0e-9
+    time_is_absolute: true
+    ring_field: ""
+    intensity_field: "intensity"
+    base_frame_id: "base_link"
+    body_box_min_m: [-0.65, -0.35, -0.65]
+    body_box_max_m: [0.65, 0.35, 0.25]
+    min_range_m: 0.1
+    max_range_m: 0.0
+    # s: a cloud stamped further than this from the host's clock is reported (the lidar on a
+    # clock of its own); a scan's own delay is about 0.1 to 0.2 s.
+    max_stamp_lag_s: 0.5

@@ -1,0 +1,158 @@
+# The site register NervROS's review looks dates up in ([review] register), written by
+# tests/eval/register_from_world.py from the simulator's truth: one entry per
+# ladder whose label carries a code, keyed as the evidence recorder reads it, with the model the
+# 3D view draws for it (its type in data/assets/ladders/models).
+
+[[entry]]
+code = "apriltag:0"
+id = "L1"
+type = "stehleiter"
+next_inspection = "2027-06-30"
+model = "step_alu_5"
+
+[[entry]]
+code = "apriltag:1"
+id = "L2"
+type = "unknown"
+next_inspection = "2027-06-30"
+model = "twin_rung_6_foot_missing"
+
+[[entry]]
+code = "apriltag:2"
+id = "L3"
+type = "anlegeleiter"
+next_inspection = "2026-09-30"
+model = "leaning_alu_10"
+
+[[entry]]
+code = "apriltag:4"
+id = "L5"
+type = "unknown"
+next_inspection = "2027-06-30"
+model = "podium_4"
+
+[[entry]]
+code = "apriltag:5"
+id = "L6"
+type = "stehleiter"
+next_inspection = "2027-06-30"
+model = "step_fiberglass_6_spreader_broken"
+
+[[entry]]
+code = "apriltag:6"
+id = "L7"
+type = "anlegeleiter"
+next_inspection = "2027-06-30"
+model = "leaning_alu_10_stile_bent"
+
+[[entry]]
+code = "apriltag:7"
+id = "L8"
+type = "unknown"
+next_inspection = "2027-06-30"
+model = "sketchfab_fiberglass_step"
+
+[[entry]]
+code = "apriltag:8"
+id = "L9"
+type = "stehleiter"
+next_inspection = "2027-06-30"
+model = "step_fiberglass_6_contaminated"
+
+[[entry]]
+code = "apriltag:9"
+id = "L10"
+type = "stehleiter"
+next_inspection = "2027-06-30"
+model = "step_fiberglass_6_step_cracked"
+
+[[entry]]
+code = "apriltag:10"
+id = "L11"
+type = "stehleiter"
+next_inspection = "2027-06-30"
+model = "step_fiberglass_6_crushed"
+
+[[entry]]
+code = "apriltag:11"
+id = "L13"
+type = "stehleiter"
+next_inspection = "2027-06-30"
+model = "step_fiberglass_6_folded"
+
+[[entry]]
+code = "apriltag:12"
+id = "L14"
+type = "mehrzweckleiter"
+next_inspection = "2027-06-30"
+model = "multi_alu_4x4"
+
+[[entry]]
+code = "apriltag:13"
+id = "L12"
+type = "stehleiter"
+next_inspection = "2027-06-30"
+model = "step_fiberglass_6_unlocked"
+
+[[entry]]
+code = "apriltag:14"
+id = "R1"
+type = "anlegeleiter"
+next_inspection = "2027-06-30"
+model = "leaning_alu_12"
+
+[[entry]]
+code = "apriltag:15"
+id = "R2"
+type = "stehleiter"
+next_inspection = "2027-06-30"
+model = "step_alu_5"
+
+[[entry]]
+code = "apriltag:18"
+id = "R5"
+type = "unknown"
+next_inspection = "2027-06-30"
+model = "podium_4"
+
+[[entry]]
+code = "apriltag:19"
+id = "R6"
+type = "stehleiter"
+next_inspection = "2027-06-30"
+model = "step_alu_5_spreader_missing"
+
+[[entry]]
+code = "apriltag:20"
+id = "R11"
+type = "anlegeleiter"
+next_inspection = "2027-06-30"
+model = "lean_fiberglass_yellow_6"
+
+[[entry]]
+code = "apriltag:21"
+id = "R7"
+type = "schiebeleiter"
+next_inspection = "2027-06-30"
+model = "extension_fiberglass_2x6"
+
+[[entry]]
+code = "apriltag:22"
+id = "R8"
+type = "schiebeleiter"
+next_inspection = "2027-06-30"
+model = "extension_fiberglass_2x6_lock_missing"
+
+[[entry]]
+code = "apriltag:23"
+id = "R9"
+type = "stehleiter"
+next_inspection = "2027-06-30"
+model = "step_alu_5_corroded_taped"
+
+[[entry]]
+code = "apriltag:24"
+id = "R10"
+type = "stehleiter"
+next_inspection = "2027-06-30"
+model = "step_fiberglass_5_blue_labels_peeled"

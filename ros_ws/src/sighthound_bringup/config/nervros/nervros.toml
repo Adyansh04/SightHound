@@ -1,0 +1,301 @@
+# NervROS on the B2 (sighthound): the agent beside the stack, on its ROS graph. Paths are relative to
+# this file. NervROS: ros_ws/src/nervros (the private fork's `sighthound` branch).
+
+[robot]
+name = "Unitree B2 quadruped (simulated), on a construction site"
+persona = "site.md"
+
+[ros]
+# The stack's domain (tests/sim/run.sh).
+domain_id = 46
+interfaces = [
+    "/opt/ros/jazzy",
+    "../../../sighthound_msgs",
+    "../../../canopy/canopy_msgs",
+    "../../../nervros/ros/nervros_interfaces",
+]
+map_frame = "map"
+base_frame = "base_footprint"
+
+[policy]
+start_armed = false
+autonomy = "supervised"
+
+# The executor's services have tools of their own (run_mission, stop, pause): called raw they skip
+# the plan check.
+[[policy.rule]]
+tool = "service_call"
+arg = "service"
+matches = "/nervros_executor/*"
+then = "deny"
+reason = "the executor answers through run_mission, stop and pause, not service_call"
+
+[[policy.rule]]
+tool = "action_goal"
+arg = "action"
+matches = "/nervros_executor/*"
+then = "deny"
+reason = "missions go through run_mission, where they are checked and approved"
+
+# The adapter's posture action moves the body outside a mission.
+[[policy.rule]]
+tool = "action_goal"
+arg = "action"
+matches = "/adapter/*"
+then = "deny"
+reason = "postures change only inside missions, while the robot stands still"
+
+# The level front colour camera sees whole ladders; its detector reads canopy's keyframes, which
+# SAM 3.1 marks a few seconds after they are taken (queued while the robot walks on).
+[look]
+name = "front_optical"
+image = "/camera/front_optical/color/image_raw"
+detections = { topic = "/detector_front_optical/instance_masks", type = "canopy_msgs/msg/InstanceMaskArray" }
+detection_image = "/canopy/front_optical/still_image"
+max_age = "30s"
+about = "The front colour camera, level, 0.54 m up at the B2's nose: it sees across the hall, whole ladders, walls and stacked material, not the floor right in front of the feet."
+
+[look.cameras.rear_optical]
+image = "/camera/rear_optical/color/image_raw"
+detections = { topic = "/detector_rear_optical/instance_masks", type = "canopy_msgs/msg/InstanceMaskArray" }
+detection_image = "/canopy/rear_optical/still_image"
+about = "The rear colour camera, level, facing backwards: what is behind the robot."
+
+[look.cameras.front_depth]
+image = "/camera/front/color/image_raw"
+detections = { topic = "/detector_front_depth/instance_masks", type = "canopy_msgs/msg/InstanceMaskArray" }
+detection_image = "/canopy/front_depth/still_image"
+about = "The front RealSense, 45 degrees down: the floor from about 0.3 to 3 m ahead and the feet of nearby ladders. Nose up raises its view."
+
+[look.cameras.top_depth]
+image = "/camera/top/color/image_raw"
+detections = { topic = "/detector_top_depth/instance_masks", type = "canopy_msgs/msg/InstanceMaskArray" }
+detection_image = "/canopy/top_depth/still_image"
+about = "The RealSense D455 on top of the lidar, level, about 0.83 m up and 90 degrees wide: whole ladders with their depth from about 0.4 to 6 m, tops included."
+
+[look.cameras.rear_depth]
+image = "/camera/rear/color/image_raw"
+detections = { topic = "/detector_rear_depth/instance_masks", type = "canopy_msgs/msg/InstanceMaskArray" }
+detection_image = "/canopy/rear_depth/still_image"
+about = "The rear RealSense, 45 degrees down, facing backwards: the floor behind the robot. Nose down raises its view."
+
+[world]
+map = { topic = "/map", type = "nav_msgs/msg/OccupancyGrid" }
+rooms = { topic = "/canopy/rooms", type = "canopy_msgs/msg/RoomArray" }
+objects = { topic = "/canopy/objects", type = "canopy_msgs/msg/WorldObjectArray" }
+coverage = { topic = "/canopy/coverage", type = "nav_msgs/msg/OccupancyGrid" }
+trail = { topic = "/canopy/trail", type = "nav_msgs/msg/Path" }
+history = "/canopy/object_history"
+
+[viz]
+plan = { topic = "/plan", type = "nav_msgs/msg/Path" }
+camera_info = { topic = "/camera/front_optical/color/camera_info", type = "sensor_msgs/msg/CameraInfo" }
+# Meshes through ROS_PACKAGE_PATH (the workspace's install).
+urdf = "../../../sighthound_description/urdf/b2.urdf"
+
+# What semantic_map.rviz shows beyond the viewer's own map, rooms, objects and cameras.
+[[viz.layer]]
+name = "Walls"
+topic = "/canopy/walls"
+type = "nav_msgs/msg/OccupancyGrid"
+group = "World model"
+
+[[viz.layer]]
+name = "Viewpoints"
+topic = "/canopy/markers"
+type = "visualization_msgs/msg/MarkerArray"
+namespaces = ["viewpoint", "visited", "visit_numbers", "glimpses", "camera_view"]
+group = "World model"
+
+# The review's verdict pins: green PASS, red FAIL, amber NEEDS_REVIEW, above each ladder.
+[[viz.layer]]
+name = "Verdicts"
+topic = "/inspection/markers"
+type = "visualization_msgs/msg/MarkerArray"
+group = "World model"
+
+# The alerts' pins, such as a fallen ladder, red above it.
+[[viz.layer]]
+name = "Alerts"
+topic = "/inspection/alerts"
+type = "visualization_msgs/msg/MarkerArray"
+group = "World model"
+
+[[viz.layer]]
+name = "Scan"
+topic = "/scan"
+type = "sensor_msgs/msg/LaserScan"
+
+[[viz.layer]]
+name = "Footprint"
+topic = "/local_costmap/published_footprint"
+type = "geometry_msgs/msg/PolygonStamped"
+color = [200, 205, 215]
+
+[[viz.layer]]
+name = "Global costmap"
+topic = "/global_costmap/costmap"
+type = "nav_msgs/msg/OccupancyGrid"
+style = "costmap"
+hidden = true
+
+[[viz.layer]]
+name = "Local costmap"
+topic = "/local_costmap/costmap"
+type = "nav_msgs/msg/OccupancyGrid"
+style = "costmap"
+hidden = true
+
+[mission]
+execute = "/nervros_executor/execute_mission"
+validate = "/nervros_executor/validate_mission"
+catalog = "/nervros_executor/get_catalog"
+stop = "/nervros_executor/stop_all"
+pause = "/nervros_executor/pause_mission"
+state = "/nervros_executor/robot_state"
+max_replans = 2
+# The executor stops a mission when these stop for heartbeat_timeout_s: NervROS gone or wedged.
+heartbeat = "/nervros_executor/heartbeat"
+heartbeat_timeout_s = 2.0
+
+# Positive degrees turn left (ROS convention).
+[mission.checks]
+turn = { skill = "TurnInPlace", degrees = "degrees" }
+
+# site_flat (sim/config/worlds/site_flat.yaml): the map's origin is where the robot started, the
+# world's origin facing +x. Each place keeps about 1 m from the ladders, columns and props.
+[[place]]
+name = "start"
+aliases = ["where you started", "home", "the start"]
+pose = { x = 0.0, y = 0.0, yaw = 0.0 }
+
+[[place]]
+name = "timber_stack"
+aliases = ["the timber stack", "the timber"]
+# 1.3 m south of what lies low by the timber, facing it: nearer, the 1.2 m robot was boxed in.
+pose = { x = 6.0, y = 3.8, yaw = 1.06 }
+
+[[place]]
+name = "north_opening"
+aliases = ["the north opening", "the north doorway"]
+pose = { x = 11.0, y = 6.4, yaw = 1.571 }
+
+[[place]]
+name = "scaffold_tower"
+aliases = ["the scaffold tower", "the scaffold"]
+pose = { x = 16.0, y = 5.0, yaw = 0.0 }
+
+[[place]]
+name = "east_opening"
+aliases = ["the open east side", "the east side"]
+pose = { x = 19.0, y = 0.5, yaw = 0.0 }
+
+[[place]]
+name = "big_bags"
+aliases = ["the big bags", "the material bags"]
+pose = { x = 17.0, y = -3.8, yaw = -1.571 }
+
+[[place]]
+name = "block_pallets"
+aliases = ["the block pallets", "the cement bags"]
+pose = { x = 3.5, y = -5.0, yaw = -1.571 }
+
+[[tool]]
+name = "find_objects"
+kind = "service"
+ros_name = "/canopy/find_objects"
+type = "canopy_msgs/srv/FindObjects"
+description = """Finds objects in the world model, best first: by id, label, name or words in `query`. On this site every object is a ladder; the ladder ids the operator uses (L1, L2, ...) are on the `ladders` tool."""
+risk = "observe"
+hide_fields = ["query_embedding"]
+defaults = { max_results = 5 }
+world_text = ["name", "caption"]
+
+[[tool]]
+name = "ladders"
+kind = "topic"
+ros_name = "/ladders"
+type = "sighthound_msgs/msg/LadderArray"
+description = """The ladders mapped so far, under the ids that hold for the run (L1, L2, ...): each with its world-model object id, where it stands (map frame), its size, how often it was seen, and its stance (0 unknown, 1 upright, 2 lying; stance_source 0 from its shape, 1 from a vision-language model). pose_source 1 means a local fit from close by (LocalizeLadder) set its pose and size, with local_views views; converged says the fit settled; height_is_lower_bound that no view saw its top; local_flags 1 that it was not confirmed from close by, 2 that it may be two ladders. GoToLadder, LocalizeLadder and InspectLadder take these ids."""
+
+[[tool]]
+name = "ladder_approach"
+kind = "service"
+ros_name = "/ladders/approach"
+type = "sighthound_msgs/srv/LadderApproach"
+description = """Where to stand to inspect a ladder, by its id (L3): a reachable pose facing it, far enough back that its top is in view. Only answers; GoToLadder walks there."""
+risk = "observe"
+
+[[tool]]
+name = "ladder_viewpoints"
+kind = "service"
+ros_name = "/ladders/viewpoints"
+type = "sighthound_msgs/srv/LadderViewpoints"
+description = """The stations round a ladder (L3) that InspectLadder walks: free in the costmap with a clear view of it, chosen for its stance, each with its postures, in walking order. Only answers; use it to see how many sides of a ladder can be reached."""
+risk = "observe"
+
+[[tool]]
+name = "inspection_events"
+kind = "topic"
+ros_name = "/inspection/events"
+type = "sighthound_msgs/msg/InspectionEvent"
+description = """One message per view InspectLadder saved: the ladder, the evidence ids of its frames (L3-007, one per camera), the station and posture, and the label codes seen (type, id or text, whether readable, where in the map). kind 1 marks a ladder logged without inspection."""
+
+[ros_tools]
+service_call = ["*"]
+action_send = ["*"]
+publish = ["*"]
+param_set = ["*:*"]
+
+[nav2]
+# The site boundary and keep-out zones go to Nav2's keepout filters (sighthound_navigation's
+# costmap_filter_info_server names this mask to them).
+keepout_mask = "/keepout_filter_mask"
+
+[incidents]
+watch = [
+    { name = "front camera", topic = "/camera/front_optical/color/camera_info", type = "sensor_msgs/msg/CameraInfo", min_hz = 1.0 },
+    { name = "front RealSense", topic = "/camera/front/color/camera_info", type = "sensor_msgs/msg/CameraInfo", min_hz = 1.0 },
+    { name = "top RealSense", topic = "/camera/top/color/camera_info", type = "sensor_msgs/msg/CameraInfo", min_hz = 1.0 },
+    { name = "lidar", topic = "/scan", type = "sensor_msgs/msg/LaserScan", min_hz = 2.0 },
+]
+nodes = ["canopy", "detector_front_optical", "detector_front_depth", "detector_top_depth", "nervros_executor", "controller_server"]
+
+[models]
+file = "models.toml"
+
+# The ladder review: checklist, verdict rules and prompts in review/ (NervROS's review module is
+# generic). Runs are where the evidence recorder writes them.
+[review]
+noun = "ladder"
+runs = "/sighthound/data/runs"
+index = "evidence/{object}/index.json"
+checklist = "review/checklist.toml"
+rules = "review/rules.toml"
+prompts = "review/prompts"
+register = "review/register.toml"
+protocol = "review/protocol.toml"
+objects = { topic = "/ladders", type = "sighthound_msgs/msg/LadderArray", list = "ladders", id = "id" }
+# Every ladder on /ladders, as the evidence recorder writes it: one the patrol never reached is a
+# NEEDS_REVIEW row, not inspected, instead of missing from the protocol.
+found = "evidence/found.json"
+# The simulator's ladders as glTF (assets/ladders/build.py --models): each found ladder is drawn as
+# its closest model at the fitted pose, its defective parts red.
+models = "/sighthound/data/assets/ladders/models"
+markers = "/inspection/markers"
+verdicts = "/inspection/verdicts"
+
+# A ladder lying on the floor is a trip hazard the operator hears about as soon as the map holds
+# it, before any inspection. stance 2 is Ladder.STANCE_LYING; the shape rule's confidence is 0.5 at
+# its threshold rising to 1 (sighthound_perception's stance.hpp), so 0.6 asks for a margin.
+[[alert]]
+name = "fallen ladder"
+topic = "/ladders"
+type = "sighthound_msgs/msg/LadderArray"
+each = "ladders"
+key = "id"
+when = [{ field = "stance", equals = 2 }, { field = "stance_confidence", at_least = 0.6 }]
+text = "Ladder {id} is lying on the floor"
+position = "pose.position"
+severity = "error"
+markers = "/inspection/alerts"

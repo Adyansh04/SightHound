@@ -1,0 +1,333 @@
+# The ladder checklist NervROS's review asks the vision models about ([review] checklist in
+# nervros.toml): the visual checks of DGUV Information 208-016's control sheet ("Leitern und
+# Tritte", Anhang), German as published, English ours. Which items apply to which type, which a
+# photo can show and which bands show them are our reading of the sheet, which does not say.
+#
+# Per item: id (stable key in findings, protocol and evaluation), ref (the sheet's number; "forms"
+# for checks the BG forms add, "ours" for ours), part, de, en, applies_to (types below, or "all"),
+# bands (height bands that show it), sides_required (distinct sides that must show it ok before it
+# counts as ok; the rules cap it by the sides the object can show), photo (yes, partly, no: "no" and
+# the functional half of "partly" are never asked and stay "not inspected"), mandatory (counts for
+# PASS), question (to the model; neutral, asks for counts), review_question (to the operator),
+# defect_looks_like and ok_looks_like (shown to the model), truth_keys (the simulator's defect
+# names in assets/ladders/build.py, for scoring).
+#
+# Values are start values, not tuned: they are tuned on the held-out set with the false-safe count
+# at zero, and each tuned value gets its reason here.
+
+[bands]
+# The bottom band reaches this far above the floor, m; the top band starts this far below the
+# object's top, m; the middle band is between. 0.4 m holds the feet and the first rung or step.
+bottom_m = 0.4
+top_m = 0.4
+
+[[type]]
+id = "stehleiter"
+description = "Stepladder or twin stepladder: two hinged sections standing as an A-frame, steps or rungs, a spreader between the sections"
+
+[[type]]
+id = "anlegeleiter"
+description = "Single leaning ladder: one section with two stiles and rungs, leaning against a wall or structure"
+
+[[type]]
+id = "schiebeleiter"
+description = "Extension ladder: two or three sliding sections with rung hooks and guide brackets, often a rope and pulley"
+
+[[type]]
+id = "podestleiter"
+description = "Platform ladder: steps up to a standing platform with a guard rail"
+
+[[type]]
+id = "mehrzweckleiter"
+description = "Multi-purpose ladder: sections joined by hinges or catches that can be set as an A-frame, a leaning ladder or a platform"
+
+[[item]]
+id = "stiles"
+ref = "1"
+part = "Holme/Schenkel"
+de = "Holme/Schenkel nicht verbogen, gekrümmt, verdreht, verbeult, gerissen, korrodiert oder verrottet sind"
+en = "Stiles and legs not bent, curved, twisted, dented, cracked, corroded or rotted"
+applies_to = ["all"]
+bands = ["bottom", "middle", "top"]
+sides_required = 4
+photo = "yes"
+mandatory = true
+question = "Follow each stile or leg from the floor to the top. Is any of them bent, twisted, dented, cracked, crushed, corroded or repaired with tape?"
+review_question = "Are all stiles and legs straight and undamaged?"
+defect_looks_like = ["a stile with a kink or a bow", "a dent or crushed section in a leg", "a crack across a fiberglass stile", "tape wrapped round a stile", "rust or white corrosion on a stile"]
+ok_looks_like = ["straight, parallel stiles with an even surface from foot to top"]
+truth_keys = ["stile_bent", "rail_bent_foot", "stile_dented", "fiberglass_crushed", "corroded", "tape_repair"]
+
+[[item]]
+id = "stile_joints"
+ref = "2"
+part = "Holme an Fixierpunkten"
+de = "Holme/Schenkel um die Fixierpunkte für andere Teile in gutem Zustand sind"
+en = "Stiles in good condition around the fixing points of other parts"
+applies_to = ["all"]
+bands = ["middle", "top"]
+sides_required = 2
+photo = "partly"
+mandatory = false
+question = "Look where steps, rungs, hinges and spreaders are fixed to the stiles. Is the stile cracked, bent or torn around any fixing point?"
+review_question = "Are the stiles sound around their fixing points?"
+defect_looks_like = ["a crack starting at a rivet or bolt", "a stile torn or bent around a fixing"]
+ok_looks_like = ["fixings sitting flush in undamaged stiles"]
+truth_keys = []
+
+[[item]]
+id = "fasteners"
+ref = "3"
+part = "Befestigungen"
+de = "Befestigungen (üblicherweise Nieten, Schrauben, Bolzen) nicht fehlen und nicht lose oder korrodiert sind"
+en = "Fasteners (rivets, screws, bolts) present and not corroded (loose: not inspected)"
+applies_to = ["all"]
+bands = ["middle", "top"]
+sides_required = 2
+photo = "partly"
+mandatory = false
+question = "Count the rivets, screws or bolts where steps, rungs and hinges meet the stiles. Is any missing (an empty hole) or corroded?"
+review_question = "Are all rivets, screws and bolts present and free of corrosion?"
+defect_looks_like = ["an empty hole where a rivet belongs", "a rusted bolt head"]
+ok_looks_like = ["a fastener in every fixing hole, clean metal"]
+truth_keys = []
+
+[[item]]
+id = "rungs"
+ref = "4"
+part = "Sprossen/Stufen"
+de = "Sprossen/Stufen nicht fehlen und nicht lose, stark abgenutzt, korrodiert oder beschädigt sind"
+en = "Rungs and steps present, not loose, badly worn, corroded or damaged"
+applies_to = ["all"]
+bands = ["bottom", "middle", "top"]
+sides_required = 4
+photo = "yes"
+mandatory = true
+question = "Count the rungs or steps from the bottom. Is any missing, cracked, bent, broken, hanging loose or worn smooth?"
+review_question = "Are all rungs or steps present and undamaged?"
+defect_looks_like = ["a gap where a step or rung should be", "a step cracked across", "a rung bent downwards", "a step hanging at an angle"]
+ok_looks_like = ["evenly spaced, level, intact steps or rungs"]
+truth_keys = ["step_cracked", "step_bent", "step_missing", "rung_missing", "rung_bent", "rung_loose"]
+
+[[item]]
+id = "hinges"
+ref = "5"
+part = "Gelenke"
+de = "Gelenke zwischen Vorder- und Rückseite nicht beschädigt, lose oder korrodiert sind"
+en = "Hinges between front and rear sections not damaged or corroded"
+applies_to = ["stehleiter", "mehrzweckleiter", "podestleiter"]
+bands = ["top", "middle"]
+sides_required = 2
+photo = "yes"
+mandatory = true
+question = "Look at the hinges where the front and rear sections meet at the top. Is any hinge broken, bent, cracked or corroded?"
+review_question = "Are the hinges between the sections undamaged?"
+defect_looks_like = ["a hinge plate cracked or bent", "a rusted hinge"]
+ok_looks_like = ["hinge plates intact and aligned on both sides"]
+truth_keys = []
+
+[[item]]
+id = "spreaders"
+ref = "6"
+part = "Spreizsicherungen"
+de = "Spreizsicherungen, die hintere horizontale Querstrebe und die Eckaussteifungen nicht fehlen und nicht verbogen, lose, korrodiert oder beschädigt sind"
+en = "Spreaders, the rear crossbar and corner bracing present, not bent, broken or corroded, and fully open"
+applies_to = ["stehleiter", "podestleiter", "mehrzweckleiter"]
+bands = ["middle"]
+sides_required = 2
+photo = "yes"
+mandatory = true
+question = "Find the spreader on each side: the bar that joins the front section to the rear section, best seen from the side (it is not the diagonal cross-bracing). A locked spreader is one straight bar. Is any spreader missing, broken, hanging down, or bent at its middle hinge into a V or an upside-down V?"
+review_question = "Are both spreaders present, undamaged and locked open?"
+# 18 Nov: Haiku and Sonnet called index L14's spreaders "straight" although both form an
+# upside-down V at the hinge in the side photos; this wording made Decision 1 rank it first (0.69).
+defect_looks_like = ["a side with no spreader", "a spreader snapped, or a piece of one hanging down from a section", "a spreader bent at its middle hinge into a V or an upside-down V, so it is not locked"]
+ok_looks_like = ["on each side one straight spreader bar from the front section to the rear section"]
+truth_keys = ["spreader_missing", "spreader_broken", "spreader_unlocked"]
+
+[[item]]
+id = "rung_hooks"
+ref = "7"
+part = "Sprossenhaken"
+de = "Sprossenhaken nicht fehlen, nicht beschädigt, lose oder korrodiert sind und sich ordnungsgemäß auf den Sprossen einhaken lassen"
+en = "Rung hooks present, undamaged, and seated on a rung"
+applies_to = ["schiebeleiter", "mehrzweckleiter"]
+bands = ["middle"]
+sides_required = 2
+photo = "yes"
+mandatory = true
+question = "Find the rung hooks or locks that hold the sliding section. Is any missing, damaged, or not seated on a rung?"
+review_question = "Are the rung hooks present and seated on a rung?"
+defect_looks_like = ["an empty mount where a rung hook belongs", "a hook hanging free of the rung"]
+ok_looks_like = ["each hook closed over a rung"]
+truth_keys = ["rung_lock_missing"]
+
+[[item]]
+id = "guide_brackets"
+ref = "8"
+part = "Führungsbügel"
+de = "Führungsbügel nicht fehlen, nicht beschädigt, lose oder korrodiert sind und ordnungsgemäß in den Holm greifen"
+en = "Guide brackets present, undamaged, and round the stile"
+applies_to = ["schiebeleiter"]
+bands = ["middle", "top"]
+sides_required = 2
+photo = "yes"
+mandatory = true
+question = "Find the guide brackets that hold the sliding section to the stiles. Is any missing, bent or not round its stile?"
+review_question = "Are the guide brackets present and round the stiles?"
+defect_looks_like = ["a bracket missing from a stile end", "a bent bracket standing off the stile"]
+ok_looks_like = ["brackets closed round both stiles"]
+truth_keys = []
+
+[[item]]
+id = "feet"
+ref = "9"
+part = "Leiterfüße, Fußkappen, Rollen"
+de = "Leiterfüße/Fußkappen/Rollen nicht fehlen und nicht lose, stark abgenutzt, korrodiert oder beschädigt sind"
+en = "Feet, caps and rollers present, not loose, badly worn, corroded or damaged"
+applies_to = ["all"]
+bands = ["bottom"]
+sides_required = 4
+photo = "yes"
+mandatory = true
+question = "Count the feet you can see. Is every foot present with its cap or pad, and is any worn through, cracked or corroded?"
+review_question = "Are all feet present and sound?"
+defect_looks_like = ["a bare rail end on the floor", "a pad worn to the metal", "a shoe without its rubber"]
+ok_looks_like = ["a cap or pad on every rail end that touches the floor"]
+truth_keys = ["foot_missing", "foot_worn", "shoe_pad_missing"]
+
+[[item]]
+id = "contamination"
+ref = "10"
+part = "Verunreinigungen"
+de = "die gesamte Leiter frei von Verunreinigungen ist (z. B. Schmutz, Farbe, Öl oder Fett)"
+en = "The whole ladder free of dirt, paint, oil and grease"
+applies_to = ["all"]
+bands = ["bottom", "middle", "top"]
+sides_required = 4
+photo = "yes"
+mandatory = true
+question = "Are there patches of paint, oil, grease or caked dirt on the steps, rungs or stiles?"
+review_question = "Is the ladder free of paint, oil, grease and dirt?"
+defect_looks_like = ["paint splashes on the steps", "a glossy oil film on a rung", "caked mud on the lower steps"]
+ok_looks_like = ["clean steps and stiles, at most light dust"]
+truth_keys = ["contaminated"]
+
+[[item]]
+id = "catches"
+ref = "11"
+part = "Verriegelungsschnapper"
+de = "Verriegelungsschnapper (wenn vorhanden) nicht beschädigt oder korrodiert sind und ordnungsgemäß funktionieren"
+en = "Locking catches undamaged and not corroded (function: not inspected)"
+applies_to = ["mehrzweckleiter", "schiebeleiter"]
+bands = ["middle"]
+sides_required = 2
+photo = "partly"
+mandatory = false
+question = "Look at the locking catches at the joints. Is any broken, bent or corroded?"
+review_question = "Are the locking catches undamaged?"
+defect_looks_like = ["a catch with a broken tab", "a rusted catch"]
+ok_looks_like = ["catches whole and engaged"]
+truth_keys = []
+
+[[item]]
+id = "platform"
+ref = "12"
+part = "Plattform"
+de = "keine Teile oder Befestigungen der Plattform (wenn vorhanden) fehlen und die Plattform nicht beschädigt oder korrodiert ist"
+en = "Platform parts and fixings present, platform undamaged and not corroded"
+applies_to = ["podestleiter"]
+bands = ["top"]
+sides_required = 2
+photo = "yes"
+mandatory = true
+question = "Look at the standing platform and its guard rail. Is any part missing, bent, cracked or corroded?"
+review_question = "Is the platform complete and undamaged?"
+defect_looks_like = ["a guard rail bar missing", "a cracked platform tread"]
+ok_looks_like = ["a flat, complete platform with its rail"]
+truth_keys = []
+
+[[item]]
+id = "marking"
+ref = "13"
+part = "Sicherheitskennzeichnung"
+de = "Sicherheitskennzeichnung gut lesbar und vollständig angebracht ist"
+en = "Safety marking present, complete, not torn or painted over"
+applies_to = ["all"]
+bands = ["middle", "top"]
+sides_required = 1
+photo = "yes"
+mandatory = true
+question = "Are the safety stickers (pictograms, the type plate) on the stiles present and whole, or are they missing, peeled, torn or painted over? Do not try to read the small print."
+review_question = "Is the safety marking present and complete?"
+defect_looks_like = ["a pale rectangle where a sticker was", "a sticker peeling or torn"]
+ok_looks_like = ["pictogram stickers flat and complete on a stile"]
+truth_keys = ["labels_peeled", "labels_missing"]
+
+[[item]]
+id = "accessories"
+ref = "14"
+part = "Zubehör"
+de = "vorhandenes Zubehör vollständig ist und sicher befestigt werden kann"
+en = "Accessories complete and attachable"
+applies_to = ["all"]
+bands = ["bottom", "middle", "top"]
+sides_required = 1
+photo = "no"
+mandatory = false
+question = ""
+review_question = "Are the accessories complete and attachable?"
+defect_looks_like = []
+ok_looks_like = []
+truth_keys = []
+
+[[item]]
+id = "rope_pulley"
+ref = "forms"
+part = "Seilzug, Rollenführung"
+de = "Seilzug und Rollenführung vorhanden und nicht beschädigt"
+en = "Rope and pulley of an extension ladder present, not frayed"
+applies_to = ["schiebeleiter"]
+bands = ["middle", "top"]
+sides_required = 2
+photo = "yes"
+mandatory = true
+question = "Is there a rope running over a pulley to raise the sliding section? Is it missing, frayed or off its pulley?"
+review_question = "Is the rope present, intact and on its pulley?"
+defect_looks_like = ["no rope on a ladder that has a pulley", "frayed strands along the rope"]
+ok_looks_like = ["a rope over its pulley, tied off at the bottom"]
+truth_keys = ["rope_missing"]
+
+[[item]]
+id = "edges"
+ref = "forms"
+part = "Kanten"
+de = "keine scharfen Kanten, Splitter oder Grate"
+en = "No sharp edges, splinters or burrs"
+applies_to = ["all"]
+bands = ["bottom", "middle", "top"]
+sides_required = 1
+photo = "no"
+mandatory = false
+question = ""
+review_question = "Is the ladder free of sharp edges, splinters and burrs?"
+defect_looks_like = []
+ok_looks_like = []
+truth_keys = []
+
+[[item]]
+id = "tagged_out"
+ref = "ours"
+part = "Sperrvermerk"
+de = "kein Sperrschild oder Hinweis \"nicht benutzen\" an der Leiter"
+en = "No \"do not use\" tag or lock-out sign on the ladder"
+applies_to = ["all"]
+bands = ["bottom", "middle", "top"]
+sides_required = 4
+photo = "yes"
+mandatory = true
+question = "Is there a tag, sign or tape on the ladder that says it must not be used (for example a red tag, \"DO NOT USE\", \"defekt\", \"gesperrt\")?"
+review_question = "Is the ladder free of any \"do not use\" tag?"
+defect_looks_like = ["a red tag tied to a step", "a sign reading DO NOT USE"]
+ok_looks_like = ["no tag or sign on the ladder"]
+truth_keys = ["tagged_out"]

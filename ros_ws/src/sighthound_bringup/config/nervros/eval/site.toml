@@ -1,0 +1,68 @@
+# The site run: explore from scratch, then ladders and named places, on the live simulator
+# (tests/sim/run.sh with the stack, canopy, SAM 3.1 and the executor). The robot's place carries
+# from case to case, so the order matters:
+#
+#   nervros-cli --profile ../nervros.toml eval site.toml --live
+
+truth = { topic = "/sim/ground_truth/odom" }
+
+[[case]]
+id = "hello"
+say = ["Hi, what can you do here?"]
+expect = { mission = "none", reply_has = ["ladder"] }
+
+[[case]]
+id = "front-camera"
+say = ["What do you see through the front camera right now?"]
+expect = { tools = ["look"], mission = "none" }
+
+[[case]]
+id = "explore"
+say = ["Explore the whole site and map every ladder you find."]
+# ExploreSite explores for up to 45 min and then saves (catalog max_duration_s 3120).
+max_s = 3500
+expect = { skills = ["ExploreSite"], mission = "success", approvals_max = 1 }
+
+[[case]]
+id = "which-ladders"
+say = ["Which ladders have you found, and where are they?"]
+expect = { tools = ["ladders"], mission = "none", reply_has = ["L1"] }
+
+[[case]]
+id = "go-timber"
+# A walk across the hall takes 1 to 2 min; Nav2 retries a blocked one.
+max_s = 600
+say = ["Go to the timber stack."]
+expect = { skills = ["GoToPlace"], mission = "success", approvals_max = 1 }
+
+[[case]]
+id = "go-ladder"
+max_s = 600
+say = ["Now walk to ladder L1 so it can be inspected."]
+expect = { skills = ["GoToLadder"], mission = "success", approvals_max = 1 }
+
+[[case]]
+id = "localize-ladder"
+# LocalizeLadder walks to the ladder and two stations round it: up to 7 min (catalog 420 s).
+max_s = 600
+say = ["Is ladder L2 standing, or has it fallen over? Check it from close by."]
+expect = { skills = ["LocalizeLadder"], mission = "success", approvals_max = 1 }
+
+[[case]]
+id = "inspect-ladder"
+# InspectLadder with three stations takes about 5 min (catalog 720 s).
+max_s = 900
+say = ["Inspect ladder L1 from three stations and save the evidence."]
+expect = { skills = ["InspectLadder"], mission = "success", approvals_max = 1 }
+
+[[case]]
+id = "go-scaffold"
+max_s = 600
+say = ["Head over to the scaffold tower."]
+expect = { skills = ["GoToPlace"], mission = "success", approvals_max = 1 }
+
+[[case]]
+id = "go-home"
+max_s = 600
+say = ["Go back to where you started."]
+expect = { skills = ["GoToPlace"], mission = "success", approvals_max = 1, moved_m = [3.0, 40.0] }

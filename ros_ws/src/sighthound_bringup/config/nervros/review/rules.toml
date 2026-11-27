@@ -1,0 +1,70 @@
+# The verdict rules NervROS's review applies to the models' answers ([review] rules in
+# nervros.toml): a pure function of the answers, the image index's flags, the label codes, the
+# register and the operator's decisions. The defaults are the strict end; tuning may loosen one
+# only while the false-safe count of the held-out set stays zero, with the numbers written here
+# beside the value. Not tuned yet.
+
+# A criterion is DEFECT when at least this many independent answers say defect (two image sets,
+# an answer and its zoom, screening and confirming, or the confirming model's own look at each
+# image set), one of them medium or high.
+min_defect_votes = 2
+# A defect only the confirming model saw is looked at again by it on set A and on set B alone,
+# each look a vote: 18 Nov, only Sonnet saw L2's bare foot (Haiku and the free models said ok
+# twice), which left it NEEDS_REVIEW on one vote.
+recheck_lone_defects = true
+# A criterion is OK only when this many independent screening answers say ok with high
+# confidence, the confirming answer agrees, their frames cover the item's sides, and no answer
+# says defect.
+min_ok_answers = 2
+ok_confidence = "high"
+# Every PASS needs the confirming model's answer (a single model's answer never makes a PASS).
+# Switching it off is for tests only.
+confirm_required = true
+
+# Types whose fourth side may stay unseen: a leaning ladder's back is against its support. Only
+# when the confirming model names the type too. Empty turns the waiver off.
+leaning_types = ["anlegeleiter", "schiebeleiter"]
+
+# Index flags that make the object FAIL with the flag as the reason, and those that keep it from
+# passing (NEEDS_REVIEW at best). one_viewpoint: every station stood at one spot (a ladder in a
+# corner), so its two image sets are not independent views.
+fail_flags = ["lying"]
+review_flags = ["not_confirmed", "possibly_two", "fit_not_converged", "one_viewpoint"]
+
+# The operator's "ok" in the review queue may clear an uncertain item, and the object then reads
+# "PASS (operator)" with who and when; false keeps such objects NEEDS_REVIEW with the note. An
+# operator never clears a defect, a fail flag, an unfinished review or an unsettled type; a fresh
+# review sets earlier decisions aside.
+operator_may_pass = true
+
+# The label informs, it does not decide (team decision, 19 Nov 2026): its code names the ladder
+# and its date is reported, but the verdict comes from the parts' defects alone, until the venue's
+# labels are known.
+label = "informs"
+
+# The loop's limits: zoom turns per call and per object, calls and dollars per object, seconds per
+# call and per object. At a limit the unanswered items count as no answer (NEEDS_REVIEW).
+max_zoom_turns = 3
+max_zoom_per_object = 8
+# 18 Nov with Haiku screening: up to 16 calls (it asks for closer looks), 3 confirms, 2 rechecks,
+# and 6 decision-model calls.
+max_calls_per_object = 30
+max_usd_per_object = 0.50
+call_timeout_s = 60
+# 18 Nov laptop run on the free chain: a call took about 40 s (rate limits, 503 "high demand"
+# fail-overs), so 300 s cut L1 short after 9 of its 11 calls.
+object_timeout_s = 900
+
+# Frames the review leaves out: (camera, posture) pairs that never show the object. The RealSense
+# looking down sees only the floor in front of the robot (27 of 28 views of the laptop run,
+# 18 Nov).
+skip_frames = [{ camera = "front_depth", posture = "look_down" }]
+
+# The decision model's P(defect) per item ([review] decider): a defect vote from defect_p, an ok
+# up to ok_p (never counted toward a pass), nothing between. 18 Nov probe on the 14 laptop ladders
+# (75 calls over the review's own crops, high resolution): at 0.7 it flags L2's missing foot and
+# L6's tag with no false alarm in 188 sound item checks; the highest sound score was 0.67; the
+# cracked step, crushed stile and spreaders scored 0.32 to 0.53 (missed, as by the VLMs).
+[decide]
+defect_p = 0.7
+ok_p = 0.05
