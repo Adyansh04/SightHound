@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The real B2: DDS on the network interface cabled to the robot (192.168.123.0/24), named by
+     ROBOT_NIC in .env.robot, as unitree_ros2's setup.sh sets it up. -->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="${ROBOT_NIC}" priority="default" multicast="default"/>
+      </Interfaces>
+    </General>
+  </Domain>
+</CycloneDDS>

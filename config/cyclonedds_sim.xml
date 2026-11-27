@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Simulation: DDS stays on this machine's loopback, as unitree_ros2's setup_local.sh sets it
+     up, so the simulator never reaches a robot or a lab network. -->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface name="lo" priority="default" multicast="default"/>
+      </Interfaces>
+    </General>
+    <!-- Loopback discovery counts participants (one per process) up to this; the default runs
+         out with the semantic map's detectors and cameras beside the stack (31 processes). -->
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>120</MaxAutoParticipantIndex>
+    </Discovery>
+  </Domain>
+</CycloneDDS>
