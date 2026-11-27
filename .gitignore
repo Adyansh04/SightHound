@@ -1,0 +1,21 @@
+# colcon
+ros_ws/build/
+ros_ws/install/
+ros_ws/log/
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+# Rust
+target/
+# Large or fetched assets, data and recordings (fetched or recorded locally, never committed)
+data/
+ros_ws/src/sighthound_description/meshes/*.dae
+*.mcap
+*.db3
+# Secrets
+*.key
+*.env
+!.env.sim
+!.env.robot
