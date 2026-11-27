@@ -1,0 +1,219 @@
+/**
+ * @file test_sport_logic.cpp
+ * @brief The adapter's limits, deadband, posture ramp and request parameters.
+ */
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <limits>
+
+#include "sighthound_adapter/sport_logic.hpp"
+
+namespace sighthound_adapter
+{
+namespace
+{
+VelocityLimits simLimits()
+{
+    VelocityLimits l;
+    l.vx_max_mps = 0.4;
+    l.vy_max_mps = 0.0;
+    l.vyaw_max_rps = 0.6;
+    l.vx_zero_below_mps = 0.02;
+    l.vyaw_zero_below_rps = 0.05;
+    l.vx_min_mps = 0.1;
+    l.vyaw_min_rps = 0.15;
+    l.vyaw_start_rps = 0.02;
+    return l;
+}
+
+TEST(LimitVelocity, ClampsKeepsSignsAndDropsLateralWhenTheGaitCannotStrafe)
+{
+    const Velocity v = limitVelocity({1.0, 0.3, -2.0}, simLimits());
+    EXPECT_DOUBLE_EQ(v.vx_mps, 0.4);
+    EXPECT_DOUBLE_EQ(v.vy_mps, 0.0);
+    EXPECT_DOUBLE_EQ(v.vyaw_rps, -0.6);
+}
+
+TEST(LimitVelocity, ZeroesNoiseAndLiftsSmallCommandsOutOfTheDeadband)
+{
+    const Velocity noise = limitVelocity({0.01, 0.0, -0.04}, simLimits());
+    EXPECT_TRUE(isZero(noise));
+    const Velocity small = limitVelocity({-0.05, 0.0, 0.08}, simLimits());
+    EXPECT_DOUBLE_EQ(small.vx_mps, -0.1);
+    EXPECT_DOUBLE_EQ(small.vyaw_rps, 0.08);  // walking: steering passes unchanged
+    const Velocity turn = limitVelocity({0.0, 0.0, 0.08}, simLimits());
+    EXPECT_DOUBLE_EQ(turn.vyaw_rps, 0.15);  // in place: lifted out of the deadband
+    EXPECT_TRUE(isZero(limitVelocity({0.0, 0.0, -0.04}, simLimits())));
+}
+
+TEST(LimitVelocity, WalkingKeepsFineSteeringAndClampsTheRest)
+{
+    EXPECT_DOUBLE_EQ(limitVelocity({0.35, 0.0, 0.03}, simLimits()).vyaw_rps, 0.03);
+    EXPECT_DOUBLE_EQ(limitVelocity({0.35, 0.0, -0.01}, simLimits()).vyaw_rps, -0.01);
+    EXPECT_DOUBLE_EQ(limitVelocity({0.35, 0.0, 2.0}, simLimits()).vyaw_rps, 0.6);
+}
+
+TEST(LimitVelocity, NonFiniteCommandsStopThatAxis)
+{
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const Velocity v =
+        limitVelocity({nan, 0.0, std::numeric_limits<double>::infinity()}, simLimits());
+    EXPECT_TRUE(isZero(v));
+}
+
+TEST(LimitVelocity, CapsThePlanarSpeedAndCountsAStrafeAsWalking)
+{
+    VelocityLimits limits = simLimits();
+    limits.vy_max_mps = 0.4;
+    const Velocity diagonal = limitVelocity({0.4, 0.4, 0.0}, limits);
+    EXPECT_NEAR(std::hypot(diagonal.vx_mps, diagonal.vy_mps), 0.4, 1e-12);
+    EXPECT_NEAR(diagonal.vx_mps, diagonal.vy_mps, 1e-12);
+    // Strafing, fine steering passes as it does walking forward.
+    EXPECT_DOUBLE_EQ(limitVelocity({0.0, 0.3, 0.08}, limits).vyaw_rps, 0.08);
+}
+
+TEST(LimitVelocity, OnlyAStartFromAStopIsLiftedOutOfTheDeadband)
+{
+    const VelocityLimits limits = simLimits();
+    bool armed = true;
+    // Starting: a small command is raised so the gait moves at all.
+    armed = vxLiftArmed(armed, 0.05, limits);
+    EXPECT_DOUBLE_EQ(limitVelocity({0.05, 0.0, 0.0}, limits, armed).vx_mps, 0.1);
+    // Walking, then slowed below the gait's floor: stop, also while the slow command persists.
+    armed = vxLiftArmed(armed, 0.3, limits);
+    for (const double slowed : {0.08, 0.05, 0.05})
+    {
+        armed = vxLiftArmed(armed, slowed, limits);
+        EXPECT_DOUBLE_EQ(limitVelocity({slowed, 0.0, 0.0}, limits, armed).vx_mps, 0.0);
+    }
+    // A stop command re-arms it.
+    armed = vxLiftArmed(armed, 0.0, limits);
+    armed = vxLiftArmed(armed, -0.05, limits);
+    EXPECT_DOUBLE_EQ(limitVelocity({-0.05, 0.0, 0.0}, limits, armed).vx_mps, -0.1);
+    // Not lifted, noise below zero_below stays zero and full commands pass.
+    EXPECT_DOUBLE_EQ(limitVelocity({0.01, 0.0, 0.0}, limits, false).vx_mps, 0.0);
+    EXPECT_DOUBLE_EQ(limitVelocity({0.25, 0.0, 0.0}, limits, false).vx_mps, 0.25);
+}
+
+TEST(LimitVelocity, OnlyATurnFromAStopStartsBelowTheZeroThreshold)
+{
+    const VelocityLimits limits = simLimits();
+    bool armed = true;
+    // Standing, a controller's first ramp step (0.03 rad/s) starts the turn at its floor.
+    armed = vyawLiftArmed(armed, 0.03, limits);
+    EXPECT_DOUBLE_EQ(limitVelocity({0.0, 0.0, 0.03}, limits, true, armed).vyaw_rps, 0.15);
+    // The ramp grows past the floor: the turn runs at what it asks.
+    armed = vyawLiftArmed(armed, 0.3, limits);
+    EXPECT_DOUBLE_EQ(limitVelocity({0.0, 0.0, 0.3}, limits, true, armed).vyaw_rps, 0.3);
+    // Its end slows through the same small rates: below 0.05 rad/s it stops, and stays stopped.
+    for (const double ending : {0.1, 0.04, 0.03, 0.03})
+    {
+        armed = vyawLiftArmed(armed, ending, limits);
+        EXPECT_DOUBLE_EQ(
+            limitVelocity({0.0, 0.0, ending}, limits, true, armed).vyaw_rps,
+            ending >= 0.05 ? 0.15 : 0.0);
+    }
+    // No turn asked re-arms it; a turn the other way then starts too.
+    armed = vyawLiftArmed(armed, 0.0, limits);
+    armed = vyawLiftArmed(armed, -0.03, limits);
+    EXPECT_DOUBLE_EQ(limitVelocity({0.0, 0.0, -0.03}, limits, true, armed).vyaw_rps, -0.15);
+    // Noise below the start stays zero, and walking yaw passes unchanged.
+    EXPECT_DOUBLE_EQ(limitVelocity({0.0, 0.0, 0.01}, limits, true, true).vyaw_rps, 0.0);
+    EXPECT_DOUBLE_EQ(limitVelocity({0.2, 0.0, 0.03}, limits, true, true).vyaw_rps, 0.03);
+    // Off when vyaw_start_rps is 0: the zero threshold alone decides.
+    VelocityLimits off = limits;
+    off.vyaw_start_rps = 0.0;
+    EXPECT_DOUBLE_EQ(limitVelocity({0.0, 0.0, 0.03}, off, true, true).vyaw_rps, 0.0);
+}
+
+TEST(Posture, ClampsToTheLimitsAndRampsAtTheRate)
+{
+    const PostureLimits limits;  // pitch 0.3 rad, 0.4 rad/s, height -0.10..0.05 m at 0.1 m/s
+    const Attitude target = clampAttitude({0.0, 0.5, 0.0, -0.3}, limits);
+    EXPECT_DOUBLE_EQ(target.pitch_rad, 0.3);
+    EXPECT_DOUBLE_EQ(target.height_offset_m, -0.10);
+
+    Attitude a;
+    int steps = 0;
+    while (!sameAttitude(a, target) && steps < 100)
+    {
+        a = stepToward(a, target, limits, 0.05);
+        ++steps;
+    }
+    // 0.3 rad at 0.4 rad/s is 0.75 s; 0.1 m at 0.1 m/s is 1 s: 20 steps of 50 ms.
+    EXPECT_EQ(steps, 20);
+    EXPECT_NEAR(stepToward(Attitude{}, target, limits, 0.05).pitch_rad, 0.02, 1e-12);
+}
+
+TEST(Posture, ErrorIsTheLargerOfRollAndPitch)
+{
+    EXPECT_NEAR(attitudeError({0.01, -0.3, 0.2, 0.0}, {0.0, -0.25, 0.0, -0.05}), 0.05, 1e-12);
+}
+
+TEST(Parameters, AreTheJsonTheSportServiceReads)
+{
+    EXPECT_EQ(moveParameter({0.3, 0.0, -0.25}), R"({"x":0.3000,"y":0.0000,"z":-0.2500})");
+    EXPECT_EQ(eulerParameter({0.0, -0.3, 0.0, 0.0}), R"({"x":0.0000,"y":-0.3000,"z":0.0000})");
+    EXPECT_EQ(bodyHeightParameter(-0.05), R"({"data":-0.0500})");
+}
+
+TEST(Modes, OnlyBalanceStandAndLocomotionTakeMove)
+{
+    EXPECT_TRUE(modeAcceptsMove(1));
+    EXPECT_TRUE(modeAcceptsMove(3));
+    EXPECT_FALSE(modeAcceptsMove(6));   // joint lock after StandUp
+    EXPECT_FALSE(modeAcceptsMove(5));   // lying
+    EXPECT_FALSE(modeAcceptsMove(20));  // Euler
+}
+
+TEST(Modes, PostureNeedsBalanceStandOrTheEulerPose)
+{
+    EXPECT_TRUE(modeAcceptsPosture(1));
+    EXPECT_TRUE(modeAcceptsPosture(20));
+    EXPECT_FALSE(modeAcceptsPosture(6));  // joint lock: BalanceStand first
+    EXPECT_FALSE(modeAcceptsPosture(3));  // walking
+    EXPECT_FALSE(modeAcceptsPosture(7));  // damping
+}
+
+TEST(Modes, OnlyAStandingRobotIsSwitchedToBalanceStand)
+{
+    EXPECT_TRUE(modeAllowsBalanceStand(6));   // joint lock after StandUp
+    EXPECT_FALSE(modeAllowsBalanceStand(5));  // lying
+    EXPECT_FALSE(modeAllowsBalanceStand(7));  // damping
+    EXPECT_FALSE(modeAllowsBalanceStand(8));  // recovery stand
+    EXPECT_FALSE(modeAllowsBalanceStand(0));  // idle
+}
+
+TEST(Imu, AStillRobotsAccelerometerPointsAlongItsUpAxis)
+{
+    // Level: +9.81 on z.
+    auto level = checkImu({1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 9.81F});
+    EXPECT_NEAR(level.axis_error_rad, 0.0, 1e-3);  // 0.06 deg
+    EXPECT_NEAR(level.accel_norm_mps2, 9.81, 1e-3);
+    // Nose down 0.3 rad about y: gravity tilts toward +x in the body frame.
+    const float h = 0.15F;
+    auto pitched = checkImu(
+        {std::cos(h), 0.0F, std::sin(h), 0.0F},
+        {-9.81F * std::sin(0.3F), 0.0F, 9.81F * std::cos(0.3F)});
+    EXPECT_NEAR(pitched.axis_error_rad, 0.0, 1e-3);
+    // The same reading with the quaternion taken as (x, y, z, w): the axes disagree.
+    auto swapped = checkImu(
+        {0.0F, std::sin(h), 0.0F, std::cos(h)},
+        {-9.81F * std::sin(0.3F), 0.0F, 9.81F * std::cos(0.3F)});
+    EXPECT_GT(swapped.axis_error_rad, 0.5);
+    // An accelerometer in g.
+    EXPECT_NEAR(checkImu({1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F}).accel_norm_mps2, 1.0, 1e-6);
+}
+
+TEST(Joints, FollowUnitreesMotorOrder)
+{
+    EXPECT_EQ(kJointNames[0], "FR_hip_joint");
+    EXPECT_EQ(kJointNames[3], "FL_hip_joint");
+    EXPECT_EQ(kJointNames[6], "RR_hip_joint");
+    EXPECT_EQ(kJointNames[11], "RL_calf_joint");
+}
+
+}  // namespace
+}  // namespace sighthound_adapter

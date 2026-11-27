@@ -1,0 +1,79 @@
+# The robot adapter (sighthound_adapter). Limits start well inside Unitree's B2 documentation
+# (Move: vx +-0.6, vy +-0.4 m/s, vyaw +-0.8 rad/s; Euler +-0.6 rad) until they are measured on
+# the real robot.
+adapter:
+  ros__parameters:
+    velocity:
+      # m/s: the top planar speed, forward and the norm with sideways. The FAST-LIO speed test sets
+      # it (a Go2 report saw FAST-LIO2 fail above about 0.5 m/s). Start refuses more than 0.6.
+      vx_max_mps: 0.4
+      # m/s: Unitree's Move cap for the B2; the simulated gait strafes too, through sim.yaml's vy
+      # calibration (it stands still sideways below about 0.3 m/s, 19 Nov 2026).
+      vy_max_mps: 0.4
+      # rad/s
+      vyaw_max_rps: 0.6
+      # Commands below these are zero: noise around a stop (m/s, rad/s). The yaw one applies
+      # only to a turn in place; walking, the path controller's fine steering passes unchanged.
+      vx_zero_below_mps: 0.02
+      vyaw_zero_below_rps: 0.05
+      # The gait's deadband: smaller commands are raised to these (m/s, rad/s), yaw only for a
+      # turn in place, forward only when starting from a stop. A walking command that falls
+      # below vx_min_mps (the collision monitor slowing for an obstacle) stops the robot; Nav2's
+      # own floor is 0.1 m/s (min_approach_linear_velocity). The simulated policy barely walks
+      # below 0.1 m/s (sim/config/sim.yaml move_calibration). Lifting steering while walking
+      # made a 0/0.15 rad/s bang-bang that rocked the trunk (yaw-rate wobble 0.20 rad/s rms
+      # against the gait's own 0.08).
+      vx_min_mps: 0.1
+      vyaw_min_rps: 0.15
+      # rad/s: from a stop, a turn in place from this up starts at vyaw_min_rps. RPP turns in
+      # place by ramping from the measured yaw rate: standing, it asked 0.03 rad/s, under
+      # vyaw_zero_below_rps, for 20 s until Nav2 gave up (site_flat benchmark, 20 Nov). Only the
+      # start: a turn's end, through the same small rates, still stops below vyaw_zero_below_rps.
+      vyaw_start_rps: 0.02
+      # s: the watchdog. No fresh cmd_vel for this long stops the robot (StopMove): on the ROS
+      # clock (simulated time in the simulator), and on the steady clock with the wall timeout,
+      # which still runs when the ROS clock is frozen. 0.5 s wall keeps Nav2's 20 Hz commands
+      # fresh down to a real-time factor of 0.1.
+      command_timeout_s: 0.25
+      command_timeout_wall_s: 0.5
+    # s: LowState arrives at 500 Hz on the robot (200 Hz in simulation); a longer gap is reported,
+    # as FAST-LIO and the posture check lose IMU samples.
+    lowstate_gap_s: 0.05
+    # A one-time check of LowState's IMU while the robot stands still at start: its accelerometer
+    # must point along the up axis its quaternion implies, at about 9.81 m/s^2. It catches a
+    # wrong quaternion order, swapped axes or g units before FAST-LIO and the levelling use them.
+    imu_check:
+      # Samples averaged (1 s at 500 Hz), gyro norm below which the robot counts as still (rad/s).
+      samples: 500
+      still_rps: 0.05
+      # rad (10 deg) and m/s^2.
+      max_axis_error_rad: 0.17
+      accel_tolerance_mps2: 1.0
+    posture:
+      # rad and m: conservative until measured on the B2 (Phase 10).
+      roll_max_rad: 0.2
+      pitch_max_rad: 0.3
+      yaw_max_rad: 0.3
+      height_min_m: -0.10
+      height_max_m: 0.05
+      # Ramp rates: rad/s, m/s ("ramp, don't snap").
+      angle_rate_rps: 0.4
+      height_rate_mps: 0.1
+      # Settled: the measured attitude within this of the target (rad) for settle_hold_s.
+      settle_tolerance_rad: 0.03
+      settle_hold_s: 0.3
+      settle_timeout_s: 5.0
+      # Standing still: base speed below this (m/s) for still_time_s.
+      still_speed_mps: 0.05
+      still_time_s: 0.5
+      preset_names: ["neutral", "look_up", "look_down"]
+      # [roll_rad, pitch_rad, yaw_rad, height_offset_m]; positive pitch tilts the nose down.
+      presets:
+        neutral: [0.0, 0.0, 0.0, 0.0]
+        look_up: [0.0, -0.3, 0.0, 0.0]
+        look_down: [0.0, 0.3, 0.0, -0.05]
+    # The trunk IMU's frame (b2.urdf); FAST-LIO's extrinsic is relative to it.
+    imu_frame_id: "imu_link"
+    control_rate_hz: 20.0
+    joint_state_rate_hz: 50.0
+    sport_odom_rate_hz: 50.0
