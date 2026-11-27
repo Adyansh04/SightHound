@@ -4,9 +4,9 @@
 	branch = sighthound
 [submodule "ros_ws/src/canopy"]
 	path = ros_ws/src/canopy
-	url = https://github.com/Adyansh04/canopy-sighthound.git
+	url = https://github.com/Adyansh04/canopy.git
 	branch = sighthound
 [submodule "ros_ws/src/nervros"]
 	path = ros_ws/src/nervros
-	url = https://github.com/Adyansh04/nervros-sighthound.git
+	url = https://github.com/Adyansh04/nervros.git
 	branch = sighthound
