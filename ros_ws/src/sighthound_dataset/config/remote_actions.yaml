@@ -1,0 +1,14 @@
+# Unitree's remote to the recording kit's actions (remote_actions.py). The B2's firmware acts on
+# START, the arrows and every L1 or L2 combination (walk lock, damping, recovery, lying down, speed,
+# body height, stairs), so each action is R1 held with a face button; check each on the robot on
+# its stand before the first walk (docs/guides/recordings.md).
+remote_actions:
+  ros__parameters:
+    # wirelesscontroller: unitree_go/WirelessController; lowstate: LowState's wireless_remote bytes,
+    # for a robot that does not publish the first.
+    source: "wirelesscontroller"
+    combos: ["snapshot=R1+A", "marker=R1+B", "posture_next=R1+X", "posture_neutral=R1+Y"]
+    # The adapter's presets (sighthound_adapter/config/adapter.yaml), the first one neutral.
+    posture_presets: ["neutral", "look_down", "look_up"]
+    snapshot_service: "/snapshot/take"
+    posture_action: "/adapter/set_posture"
