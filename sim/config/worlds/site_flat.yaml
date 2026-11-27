@@ -1,0 +1,180 @@
+# site_flat: the ground floor of a shell building (Rohbau) on a concrete slab, after nesseler's
+# own site photos: raw formwork concrete, block walls, steel props, timber, big bags, cement bags.
+# The robot starts at the origin facing +x. The hall spans x -4 to 20 m, y -8 to 8 m, 3.0 m to the
+# ceiling slab; the east side (x = 20) is open. Lengths in metres, angles in degrees.
+name: site_flat
+
+materials:
+  floor: {textures: textures/concrete_floor_worn_001}
+  formwork_concrete: {textures: textures/concrete_slab_wall}
+  ceiling: {textures: textures/brushed_concrete}
+  blocks: {textures: textures/concrete_block_wall}
+  outside: {textures: textures/gravel_embedded_concrete}
+  timber: {textures: textures/brown_planks_05}
+  big_bag: {textures: ladders/textures/kit/woven_polypropylene}
+  galvanised: {colour: [0.62, 0.63, 0.64], roughness: 0.35, metallic: 1.0}
+  prop_red: {colour: [0.75, 0.12, 0.1], roughness: 0.5, metallic: 0.6}
+
+ground:
+  type: slab
+  size: [44, 36]
+  centre: [8, 0]
+  material: floor
+  tile_m: 3.0
+  friction: 0.9
+
+boxes:
+  # The ceiling slab, 0.25 m thick, 3.0 m clear above the floor.
+  - {name: ceiling, size: [24, 16, 0.25], centre: [8, 0, 3.125], material: ceiling, tile_m: 2.5}
+  # Columns 0.4 m square on a 6 m grid.
+  - {name: column_1, size: [0.4, 0.4, 3.0], centre: [2, -4, 1.5], material: formwork_concrete, tile_m: 2.3}
+  - {name: column_2, size: [0.4, 0.4, 3.0], centre: [2, 4, 1.5], material: formwork_concrete, tile_m: 2.3}
+  - {name: column_3, size: [0.4, 0.4, 3.0], centre: [8, -4, 1.5], material: formwork_concrete, tile_m: 2.3}
+  - {name: column_4, size: [0.4, 0.4, 3.0], centre: [8, 4, 1.5], material: formwork_concrete, tile_m: 2.3}
+  - {name: column_5, size: [0.4, 0.4, 3.0], centre: [14, -4, 1.5], material: formwork_concrete, tile_m: 2.3}
+  - {name: column_6, size: [0.4, 0.4, 3.0], centre: [14, 4, 1.5], material: formwork_concrete, tile_m: 2.3}
+  # North wall (y = 8) with two full-height openings, x 2-4 and 10-12.
+  - {name: wall_north_1, size: [6, 0.25, 3.0], centre: [-1, 8, 1.5], material: formwork_concrete, tile_m: 2.3}
+  - {name: wall_north_2, size: [6, 0.25, 3.0], centre: [7, 8, 1.5], material: formwork_concrete, tile_m: 2.3}
+  - {name: wall_north_3, size: [8, 0.25, 3.0], centre: [16, 8, 1.5], material: formwork_concrete, tile_m: 2.3}
+  # South wall (y = -8): a parapet with a window band from 1.0 to 2.4 m, solid at the ends.
+  - {name: wall_south_low, size: [24, 0.25, 1.0], centre: [8, -8, 0.5], material: formwork_concrete, tile_m: 2.3}
+  - {name: wall_south_high, size: [24, 0.25, 0.6], centre: [8, -8, 2.7], material: formwork_concrete, tile_m: 2.3}
+  - {name: wall_south_pier_1, size: [0.5, 0.25, 1.4], centre: [4, -8, 1.7], material: formwork_concrete, tile_m: 2.3}
+  - {name: wall_south_pier_2, size: [0.5, 0.25, 1.4], centre: [12, -8, 1.7], material: formwork_concrete, tile_m: 2.3}
+  # West wall (x = -4): sand-lime blocks.
+  - {name: wall_west, size: [0.25, 16, 3.0], centre: [-4, 0, 1.5], material: blocks, tile_m: 2.0}
+  # An interior block wall that hides part of the hall.
+  - {name: wall_inner, size: [0.2, 5, 3.0], centre: [11, -5.5, 1.5], material: blocks, tile_m: 2.0}
+  # Big bags (FIBC), 0.9 m cubes.
+  - {name: big_bag_1, size: [0.9, 0.9, 0.9], centre: [16.5, -6.6, 0.45], material: big_bag, tile_m: 1.0}
+  - {name: big_bag_2, size: [0.9, 0.9, 0.9], centre: [17.6, -6.6, 0.45], material: big_bag, tile_m: 1.0}
+  - {name: big_bag_3, size: [0.9, 0.9, 0.9], centre: [16.5, -5.5, 0.45], material: big_bag, tile_m: 1.0}
+  # A timber stack: squared timber 4 m long.
+  - {name: timber_1, size: [4.0, 0.12, 0.12], centre: [6.5, 6.4, 0.06], material: timber, tile_m: 1.0}
+  - {name: timber_2, size: [4.0, 0.12, 0.12], centre: [6.5, 6.55, 0.06], material: timber, tile_m: 1.0}
+  - {name: timber_3, size: [4.0, 0.12, 0.12], centre: [6.5, 6.7, 0.06], material: timber, tile_m: 1.0}
+  - {name: timber_4, size: [4.0, 0.12, 0.12], centre: [6.5, 6.48, 0.18], material: timber, tile_m: 1.0}
+  - {name: timber_5, size: [4.0, 0.12, 0.12], centre: [6.5, 6.63, 0.18], material: timber, tile_m: 1.0}
+  # Pallets of blocks.
+  - {name: pallet_1, size: [1.2, 0.8, 0.14], centre: [3.0, -6.6, 0.07], material: timber, tile_m: 1.0}
+  - {name: blocks_1, size: [1.0, 0.75, 0.6], centre: [3.0, -6.6, 0.44], material: blocks, tile_m: 2.0}
+
+tubes:
+  # A scaffold tower (galvanised tubes, 48.3 mm), 2 x 1.5 m, 2 m high.
+  - {name: scaffold_1, from: [17.0, 5.0, 0.0], to: [17.0, 5.0, 2.0], material: galvanised}
+  - {name: scaffold_2, from: [19.0, 5.0, 0.0], to: [19.0, 5.0, 2.0], material: galvanised}
+  - {name: scaffold_3, from: [17.0, 6.5, 0.0], to: [17.0, 6.5, 2.0], material: galvanised}
+  - {name: scaffold_4, from: [19.0, 6.5, 0.0], to: [19.0, 6.5, 2.0], material: galvanised}
+  - {name: scaffold_5, from: [17.0, 5.0, 1.0], to: [19.0, 5.0, 1.0], material: galvanised}
+  - {name: scaffold_6, from: [17.0, 6.5, 1.0], to: [19.0, 6.5, 1.0], material: galvanised}
+  - {name: scaffold_7, from: [17.0, 5.0, 2.0], to: [19.0, 5.0, 2.0], material: galvanised}
+  - {name: scaffold_8, from: [17.0, 6.5, 2.0], to: [19.0, 6.5, 2.0], material: galvanised}
+  - {name: scaffold_9, from: [17.0, 5.0, 0.1], to: [19.0, 6.5, 1.9], material: galvanised}
+  # Steel slab props left standing, as in nesseler's photos.
+  - {name: prop_1, from: [5.0, -2.5, 0.0], to: [5.0, -2.5, 3.0], radius: 0.03, material: galvanised}
+  - {name: prop_2, from: [5.0, 2.5, 0.0], to: [5.0, 2.5, 3.0], radius: 0.03, material: galvanised}
+
+props:
+  - {name: cement_bags_1, usd: models/cement_bag/cement_bag.usdc, xyz: [4.4, -6.8, 0.0], rpy: [0, 0, 10]}
+  - {name: cement_bags_2, usd: models/cement_bag/cement_bag.usdc, xyz: [4.4, -6.2, 0.0], rpy: [0, 0, -5]}
+  - {name: barrel_1, usd: models/Barrel_01/Barrel_01.usdc, xyz: [18.6, 3.2, 0.0]}
+  - {name: barrel_2, usd: models/barrel_03/barrel_03.usdc, xyz: [18.1, 2.6, 0.0]}
+  - {name: generator, usd: models/portable_generator/portable_generator.usdc, xyz: [18.5, -2.5, 0.0], rpy: [0, 0, 90]}
+  - {name: flood_light_1, usd: models/flood_lights/flood_lights.usdc,
+     keep: [flood_lights_standing_double_c], xyz: [0.5, 7.0, 0.0], rpy: [0, 0, -60]}
+  - {name: flood_light_2, usd: models/flood_lights/flood_lights.usdc,
+     keep: [flood_lights_standing_double_c], xyz: [15.0, -7.0, 0.0], rpy: [0, 0, 120]}
+  - {name: crate_1, usd: models/wooden_crate_01/wooden_crate_01.usdc, xyz: [9.8, 6.8, 0.0]}
+  - {name: jerrycan, usd: models/metal_jerrycan/metal_jerrycan.usdc, xyz: [18.9, -3.4, 0.0]}
+  - {name: toolbox, usd: models/metal_toolbox/metal_toolbox.usdc, xyz: [7.6, 3.5, 0.0], rpy: [0, 0, 30]}
+  - {name: hand_truck, usd: models/hand_truck/hand_truck.usdc, xyz: [12.5, 6.9, 0.0], rpy: [0, 0, 200]}
+  - {name: crate_2, usd: models/plastic_crate_01/plastic_crate_01.usdc, xyz: [2.6, 6.8, 0.0]}
+
+# The ladders (assets/ladders/build.py writes them; marker swaps the inspection label's code:
+# qr, apriltag, aruco or none; apriltag, since the QR codes do not read from the robot's
+# cameras). expected: the verdict a correct inspection reaches.
+ladder_jitter: {xy_m: 0.5, yaw_deg: 20.0}
+ladders:
+  - {id: L1, type: step_alu_5, usd: ladders/step_alu_5.usd, xyz: [5.0, 0.0, 0.0], rpy: [0, 0, 30],
+     placement: open, defects: [], label: valid, marker: apriltag, expected: PASS}
+  - {id: L2, type: twin_rung_6_foot_missing, usd: ladders/twin_rung_6_foot_missing.usd,
+     xyz: [8.8, 2.8, 0.0], rpy: [0, 0, 90], placement: open beside a column,
+     defects: [foot_missing], label: valid, marker: apriltag, expected: FAIL}
+  - {id: L3, type: leaning_alu_10, usd: ladders/leaning_alu_10.usd,
+     xyz: [5.5, 6.915, 0.0], rpy: [0, 18, 90], placement: leaning on the north wall, jitter: false,
+     defects: [], label: expired, marker: apriltag, expected: FAIL}
+  - {id: L4, type: polyhaven_sectioned, usd: models/ladder_sectioned_01/ladder_sectioned_01.usdc,
+     xyz: [10.165, -4.2, 0.0], rpy: [18, 0, 90], placement: leaning on the inner block wall,
+     jitter: false,
+     defects: [], label: missing, marker: none, expected: NEEDS_REVIEW}
+  - {id: L5, type: podium_4, usd: ladders/podium_4.usd, xyz: [14.0, 1.5, 0.0], rpy: [0, 0, -60],
+     placement: open, defects: [], label: valid, marker: apriltag, expected: PASS}
+  - {id: L6, type: step_fiberglass_6_spreader_broken, usd: ladders/step_fiberglass_6_spreader_broken.usd,
+     xyz: [17.0, -1.0, 0.0], rpy: [0, 0, 150], placement: open, jitter: false,
+     defects: [spreader_broken, tagged_out], label: valid, marker: apriltag, expected: FAIL}
+  - {id: L7, type: leaning_alu_10_stile_bent, usd: ladders/leaning_alu_10_stile_bent.usd,
+     xyz: [6.2, 5.6, 0.05], rpy: [0, 90, 0], placement: lying flat on the floor by the timber,
+     jitter: false, defects: [stile_bent], label: valid, marker: apriltag, expected: FAIL}
+  - {id: L8, type: sketchfab_fiberglass_step, usd: ladders/sketchfab_fiberglass_step.usd,
+     xyz: [9.5, -2.0, 0.0], rpy: [0, 0, 200], placement: open, defects: [], label: valid,
+     marker: apriltag, expected: PASS}
+  # After the Werner video's checks: contamination, a cracked step, a crushed rail, an unlocked
+  # spreader.
+  - {id: L9, type: step_fiberglass_6_contaminated, usd: ladders/step_fiberglass_6_contaminated.usd,
+     xyz: [11.6, 2.2, 0.0], rpy: [0, 0, 120], placement: open, jitter: false,
+     defects: [contaminated], label: valid, marker: apriltag, expected: FAIL}
+  - {id: L10, type: step_fiberglass_6_step_cracked, usd: ladders/step_fiberglass_6_step_cracked.usd,
+     xyz: [16.2, 3.4, 0.0], rpy: [0, 0, -30], placement: open, defects: [step_cracked],
+     label: valid, marker: apriltag, expected: FAIL}
+  - {id: L11, type: step_fiberglass_6_crushed, usd: ladders/step_fiberglass_6_crushed.usd,
+     xyz: [2.6, -2.2, 0.0], rpy: [0, 0, 200], placement: open, defects: [fiberglass_crushed],
+     label: valid, marker: apriltag, expected: FAIL}
+  - {id: L13, type: step_fiberglass_6_folded, usd: ladders/step_fiberglass_6_folded.usd,
+     xyz: [8.33, -4.0, 0.0], rpy: [0, 0, 0], placement: folded, leaning on a column, jitter: false,
+     defects: [], label: valid, marker: apriltag, expected: PASS}
+  - {id: L14, type: multi_alu_4x4, usd: ladders/multi_alu_4x4.usd, xyz: [3.5, 3.0, 0.0],
+     rpy: [0, 0, 45], placement: open, as an A-frame, defects: [], label: valid, marker: apriltag,
+     expected: PASS}
+  - {id: L12, type: step_fiberglass_6_unlocked, usd: ladders/step_fiberglass_6_unlocked.usd,
+     xyz: [9.5, -6.3, 0.0], rpy: [0, 0, 90], placement: open, rear frame not locked,
+     defects: [spreader_unlocked], label: valid, marker: apriltag, expected: FAIL}
+
+light:
+  hdri: hdri/abandoned_construction.hdr
+  dome_intensity: 900.0
+  dome_yaw_deg: 0.0
+  # Exposure (ACES film ISO), tuned on the review renders: exposed for the interior, so the
+  # openings blow out as in a real camera.
+  film_iso: 600
+  # Overcast daylight coming in from the open east side and the openings.
+  sun_intensity: 2500.0
+  sun_rpy_deg: [55.0, 0.0, -60.0]
+  # Floodlights on tripods, pointed into the hall.
+  lamps:
+    - {xyz: [0.6, 7.0, 2.2], rpy_deg: [-60, 0, 210], intensity: 60000}
+    - {xyz: [15.0, -7.0, 2.2], rpy_deg: [-60, 0, 30], intensity: 60000}
+    # Temporary LED panels under the ceiling slab, pointing down.
+    - {xyz: [1.0, -3.0, 2.95], rpy_deg: [0, 0, 0], size_m: [1.2, 0.3], intensity: 15000,
+       colour: [0.95, 0.97, 1.0]}
+    - {xyz: [1.0, 3.0, 2.95], rpy_deg: [0, 0, 0], size_m: [1.2, 0.3], intensity: 15000,
+       colour: [0.95, 0.97, 1.0]}
+    - {xyz: [7.0, -3.0, 2.95], rpy_deg: [0, 0, 0], size_m: [1.2, 0.3], intensity: 15000,
+       colour: [0.95, 0.97, 1.0]}
+    - {xyz: [7.0, 3.0, 2.95], rpy_deg: [0, 0, 0], size_m: [1.2, 0.3], intensity: 15000,
+       colour: [0.95, 0.97, 1.0]}
+    - {xyz: [13.0, -3.0, 2.95], rpy_deg: [0, 0, 0], size_m: [1.2, 0.3], intensity: 15000,
+       colour: [0.95, 0.97, 1.0]}
+    - {xyz: [13.0, 3.0, 2.95], rpy_deg: [0, 0, 0], size_m: [1.2, 0.3], intensity: 15000,
+       colour: [0.95, 0.97, 1.0]}
+
+# Fixed overview cameras for review renders (published on /sim/showcase/<name>).
+showcase:
+  - {name: overview_sw, eye: [-3.0, -7.0, 2.6], target: [9.0, 1.0, 0.6]}
+  - {name: overview_ne, eye: [19.6, 3.6, 2.6], target: [5.0, -0.5, 0.6]}
+  - {name: robot_start, eye: [-2.0, -2.0, 1.4], target: [1.0, 0.0, 0.4]}
+  # L1's inspection label from 0.8 m (the label sits on the left stile, facing the ladder's +x).
+  # The DO NOT USE tag on L6 and the oil on L9's steps.
+  - {name: tag_L6, eye: [15.7, -0.3, 1.0], target: [16.55, -0.83, 0.6]}
+  - {name: oil_L9, eye: [10.97, 3.29, 1.35], target: [11.42, 2.51, 0.6]}
+  - {name: label_L1, eye: [5.79, 0.73, 1.00], target: [5.097, 0.333, 0.849]}

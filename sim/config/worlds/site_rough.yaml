@@ -1,0 +1,152 @@
+# site_rough: an outdoor construction yard on uneven ground: undulation, mounds, tyre ruts, curbs and
+# a ramp up to a loading plateau, beside a shell building with scaffolding, a site container and a
+# material store. The robot starts at the origin facing +x. Slopes stay at or below 15 degrees and
+# steps at or below 0.15 m (what the walking policy handles), apart from the declared curbs and
+# the plateau's edge (sim/test/test_terrain.py). Lengths in metres, angles in degrees.
+name: site_rough
+
+materials:
+  soil: {textures: textures/brown_mud_dry}
+  gravel: {textures: textures/bicolour_gravel}
+  formwork_concrete: {textures: textures/concrete_slab_wall}
+  rough_concrete: {textures: textures/concrete_wall_008}
+  path: {textures: textures/gravel_embedded_concrete}
+  container: {textures: textures/container_side}
+  timber: {textures: textures/brown_planks_05}
+  blocks: {textures: textures/concrete_block_wall}
+  big_bag: {textures: ladders/textures/kit/woven_polypropylene}
+  galvanised: {colour: [0.62, 0.63, 0.64], roughness: 0.35, metallic: 1.0}
+  rebar: {colour: [0.35, 0.22, 0.15], roughness: 0.7, metallic: 0.8}
+
+ground:
+  type: terrain
+  material: soil
+  tile_m: 1.3
+  friction: 0.8
+  size: [40, 30]
+  origin: [-10, -15]
+  cell_m: 0.1
+  seed: 7
+  undulation: {amplitude_m: 0.10, wavelengths_m: [6.0, 9.0, 13.0]}
+  mounds:
+    - {xy: [8.0, 6.0], height_m: 0.35, radius_m: 3.0}
+    - {xy: [18.0, -6.0], height_m: 0.4, radius_m: 3.2}
+    - {xy: [0.0, -9.0], height_m: 0.25, radius_m: 2.5}
+  # Two tyre tracks, 1.8 m apart.
+  ruts:
+    - {points: [[-8, 2.0], [5, 0.0], [15, 3.0], [28, 1.0]], depth_m: 0.08, width_m: 0.4}
+    - {points: [[-8, 3.8], [5, 1.8], [15, 4.8], [28, 2.8]], depth_m: 0.08, width_m: 0.4}
+  curbs:
+    - {from: [2.0, -4.0], to: [12.0, -4.0], height_m: 0.10, width_m: 0.2}
+    - {from: [14.0, 9.0], to: [24.0, 9.0], height_m: 0.15, width_m: 0.2}
+  # A 10 degree ramp (2.27 m for 0.4 m) up to a 4 m loading plateau.
+  ramp: {from: [21.7, -2.0], to: [24.0, -2.0], width_m: 3.0, height_m: 0.4, plateau_m: 4.0}
+  flat:
+    - {xy: [0.0, 0.0], radius_m: 1.5}
+    - {xy: [2.0, 11.0], radius_m: 1.2}
+    - {xy: [22.0, 6.5], radius_m: 1.2}
+    - {xy: [12.0, 10.8], radius_m: 1.2}
+    - {xy: [14.5, -11.5], radius_m: 1.5}
+    - {xy: [-4.0, -6.0], radius_m: 1.5}
+
+boxes:
+  # The shell building's edge along y = 13, with a window opening.
+  - {name: shell_wall_1, size: [12, 0.3, 3.0], centre: [-2.0, 13.0, 1.5], material: formwork_concrete, tile_m: 2.3}
+  - {name: shell_wall_2, size: [12, 0.3, 3.0], centre: [13.0, 13.0, 1.5], material: formwork_concrete, tile_m: 2.3}
+  - {name: shell_wall_3, size: [3, 0.3, 1.0], centre: [5.5, 13.0, 0.5], material: formwork_concrete, tile_m: 2.3}
+  - {name: shell_slab, size: [27, 6, 0.25], centre: [5.5, 16.0, 3.125], material: rough_concrete, tile_m: 2.7}
+  # Site container, 6 x 2.4 x 2.6 m.
+  - {name: container, size: [6.0, 2.4, 2.6], centre: [24.0, 6.0, 1.3], material: container, tile_m: 1.94}
+  # A concrete path from the gate.
+  - {name: path, size: [10.0, 1.5, 0.06], centre: [-5.0, -12.0, 0.0], material: path, tile_m: 2.0}
+  # The loading plateau's top.
+  - {name: plateau, size: [4.0, 3.0, 0.4], centre: [26.0, -2.0, 0.2], material: rough_concrete, tile_m: 2.7}
+  # Material store: pallets, blocks, big bags, timber.
+  - {name: pallet_1, size: [1.2, 0.8, 0.14], centre: [14.5, -11.5, 0.07], material: timber, tile_m: 1.0}
+  - {name: blocks_1, size: [1.0, 0.75, 0.6], centre: [-6.5, 8.5, 0.3], material: blocks, tile_m: 2.0}
+  - {name: blocks_2, size: [1.0, 0.75, 0.6], centre: [-5.2, 8.5, 0.3], material: blocks, tile_m: 2.0}
+  - {name: big_bag_1, size: [0.9, 0.9, 0.9], centre: [21.5, 8.2, 0.45], material: big_bag, tile_m: 1.0}
+  - {name: big_bag_2, size: [0.9, 0.9, 0.9], centre: [20.5, 8.2, 0.45], material: big_bag, tile_m: 1.0}
+  - {name: timber_1, size: [4.0, 0.12, 0.12], centre: [-3.0, -6.6, 0.06], material: timber, tile_m: 1.0}
+
+tubes:
+  # Scaffolding along the shell wall, 2 m bays, 1.0 m deep, two lifts.
+  - {name: sc_1, from: [-6.0, 12.0, 0.0], to: [-6.0, 12.0, 4.0], material: galvanised}
+  - {name: sc_2, from: [-4.0, 12.0, 0.0], to: [-4.0, 12.0, 4.0], material: galvanised}
+  - {name: sc_3, from: [-2.0, 12.0, 0.0], to: [-2.0, 12.0, 4.0], material: galvanised}
+  - {name: sc_4, from: [0.0, 12.0, 0.0], to: [0.0, 12.0, 4.0], material: galvanised}
+  - {name: sc_5, from: [-6.0, 12.0, 2.0], to: [0.0, 12.0, 2.0], material: galvanised}
+  - {name: sc_6, from: [-6.0, 12.0, 4.0], to: [0.0, 12.0, 4.0], material: galvanised}
+  - {name: sc_7, from: [-6.0, 12.0, 1.0], to: [0.0, 12.0, 1.0], material: galvanised}
+  # A bundle of rebar on timber bearers.
+  - {name: rebar_1, from: [-8.0, -2.0, 0.15], to: [-2.0, -2.0, 0.15], radius: 0.008, material: rebar}
+  - {name: rebar_2, from: [-8.0, -1.95, 0.15], to: [-2.0, -1.95, 0.15], radius: 0.008, material: rebar}
+  - {name: rebar_3, from: [-8.0, -1.9, 0.15], to: [-2.0, -1.9, 0.15], radius: 0.008, material: rebar}
+  - {name: rebar_4, from: [-8.0, -1.97, 0.17], to: [-2.0, -1.97, 0.17], radius: 0.008, material: rebar}
+
+props:
+  - {name: barrier_1, usd: models/concrete_road_barrier/concrete_road_barrier.usdc, xyz: [-9.0, -4.0, 0.0], rpy: [0, 0, 90]}
+  - {name: barrier_2, usd: models/concrete_road_barrier_02/concrete_road_barrier_02.usdc, xyz: [-9.0, 0.5, 0.0], rpy: [0, 0, 90]}
+  - {name: cement_bags, usd: models/cement_bag/cement_bag.usdc, xyz: [-4.5, 9.6, 0.0]}
+  - {name: generator, usd: models/portable_generator/portable_generator.usdc, xyz: [19.5, 4.6, 0.0], rpy: [0, 0, 180],
+     align: terrain}
+  - {name: propane, usd: models/propane_tank/propane_tank.usdc, xyz: [9.0, 11.6, 0.0]}
+  - {name: tyre, usd: models/old_tyre/old_tyre.usdc, xyz: [25.0, -8.0, 0.08], rpy: [90, 0, 0]}
+  - {name: barrel_1, usd: models/Barrel_01/Barrel_01.usdc, xyz: [26.5, 3.5, 0.0]}
+  - {name: crate, usd: models/wooden_crate_01/wooden_crate_01.usdc, xyz: [-6.0, 10.2, 0.0]}
+  - {name: flood_light, usd: models/flood_lights/flood_lights.usdc,
+     keep: [flood_lights_standing_double_c], xyz: [27.0, 10.5, 0.0], rpy: [0, 0, 220],
+     align: terrain}
+
+ladder_jitter: {xy_m: 0.4, yaw_deg: 15.0}
+ladders:
+  - {id: R1, type: leaning_alu_12, usd: ladders/leaning_alu_12.usd, xyz: [-5.0, 11.29, 0.0], rpy: [0, 18, 90],
+     placement: leaning on the scaffold, feet on soil, jitter: false, defects: [], label: valid,
+     marker: apriltag, expected: PASS}
+  - {id: R2, type: step_alu_5, usd: ladders/step_alu_5.usd, xyz: [8.0, 4.6, 0.0], rpy: [0, 0, 10],
+     placement: open on a mound's slope, align: terrain, defects: [], label: valid, marker: apriltag,
+     expected: NEEDS_REVIEW}
+  - {id: R3, type: polyhaven_wooden, usd: models/wooden_ladder/wooden_ladder.usdc, xyz: [-6.5, -5.85, 0.26],
+     rpy: [90, 0, 20], placement: lying on its side on the soil, jitter: false, defects: [],
+     label: missing, marker: none, expected: NEEDS_REVIEW}
+  - {id: R4, type: twin_rung_6_label_dirty, usd: ladders/twin_rung_6_label_dirty.usd,
+     xyz: [23.0, 7.55, 0.0], rpy: [0, 0, 180], placement: open beside the container, behind big bags,
+     defects: [], label: dirty, marker: apriltag, expected: NEEDS_REVIEW}
+  - {id: R5, type: podium_4, usd: ladders/podium_4.usd, xyz: [12.0, 10.8, 0.0], rpy: [0, 0, -90],
+     placement: at the building edge, defects: [], label: valid, marker: apriltag, expected: PASS}
+  - {id: R6, type: step_alu_5_spreader_missing, usd: ladders/step_alu_5_spreader_missing.usd,
+     xyz: [14.5, -11.5, 0.14], rpy: [0, 0, 45], placement: standing on a pallet, jitter: false,
+     defects: [spreader_missing], label: valid, marker: apriltag, expected: FAIL}
+  - {id: R11, type: lean_fiberglass_yellow_6, usd: ladders/lean_fiberglass_yellow_6.usd,
+     xyz: [27.7, 6.0, 0.0], rpy: [0, -15, 0], placement: leaning on the container, jitter: false,
+     defects: [], label: valid, marker: apriltag, expected: PASS}
+  - {id: R7, type: extension_fiberglass_2x6, usd: ladders/extension_fiberglass_2x6.usd,
+     xyz: [1.0, 12.01, 0.0], rpy: [0, 18, 90], placement: extended against the shell wall,
+     jitter: false, defects: [], label: valid, marker: apriltag, expected: PASS}
+  - {id: R8, type: extension_fiberglass_2x6_lock_missing,
+     usd: ladders/extension_fiberglass_2x6_lock_missing.usd, xyz: [3.0, 12.01, 0.0],
+     rpy: [0, 18, 90], placement: extended against the shell wall, jitter: false,
+     defects: [rung_lock_missing, shoe_pad_missing], label: valid, marker: apriltag, expected: FAIL}
+  - {id: R9, type: step_alu_5_corroded_taped, usd: ladders/step_alu_5_corroded_taped.usd,
+     xyz: [20.5, 3.0, 0.0], rpy: [0, 0, 30], placement: by the container,
+     defects: [corroded, tape_repair], label: valid, marker: apriltag, expected: FAIL}
+  - {id: R10, type: step_fiberglass_5_blue_labels_peeled,
+     usd: ladders/step_fiberglass_5_blue_labels_peeled.usd, xyz: [5.0, -2.5, 0.0], rpy: [0, 0, 60],
+     placement: open on the yard, defects: [labels_peeled, foot_worn], label: valid, marker: apriltag,
+     expected: FAIL}
+
+light:
+  hdri: hdri/construction_yard.hdr
+  dome_intensity: 1000.0
+  dome_yaw_deg: 0.0
+  # Exposure (ACES film ISO), tuned on the review renders.
+  film_iso: 50
+  sun_intensity: 3500.0
+  sun_rpy_deg: [50.0, 0.0, 30.0]
+
+showcase:
+  - {name: overview_south, eye: [5.0, -16.0, 6.0], target: [8.0, 2.0, 0.0]}
+  - {name: overview_east, eye: [29.0, 0.0, 4.0], target: [6.0, 3.0, 0.0]}
+  - {name: robot_start, eye: [-2.0, -2.0, 1.4], target: [1.0, 0.0, 0.4]}
+  # The extension ladders R7 and R8 against the shell wall.
+  - {name: extension_R7_R8, eye: [2.0, 8.3, 1.9], target: [2.0, 12.4, 1.3]}
