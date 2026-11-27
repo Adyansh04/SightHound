@@ -1,0 +1,104 @@
+# The local fit of a ladder from close by (ladder_localizer): each ObserveLadder goal adds one view
+# from where the robot stands. Thresholds from the Phase 0 simulator tests of 16 Nov 2026 (the
+# B2's sensor mounts, the simulator's stereo depth model, the lidar at the XT32 pattern and SAM
+# 3.1's own masks): centre median 2-6 cm, standing yaw p90 1-4 deg, height p90 about 0.2 m from
+# three stations, and the stance rule never wrong. The stance thresholds are in stance.yaml.
+ladder_localizer:
+  ros__parameters:
+    ladders_topic: "/ladders"
+    local_topic: "/ladders/local"
+    action_name: "/ladders/observe"
+    map_frame: "map"
+    # The robot's ground projection: its height in the map is the floor beside the ladder.
+    floor_frame: "base_footprint"
+
+    # SAM 3.1 (sam3_inference's segment_objects) with the detector's phrases and threshold
+    # (detector.yaml: 97 % of whole ladders within 4 m at 0.6, under 0.01 false ladders a frame).
+    segment_service: "/segment_objects"
+    prompts: ["ladder", "step ladder", "stepladder", "extension ladder"]
+    min_score: 0.6
+    # SAM 3.1 runs on the operator's PC at the venue, over 5G: about 50 ms a frame in simulation.
+    segment_timeout_s: 10.0
+
+    # Frames are taken after the robot stopped and stopped swaying, s.
+    settle_s: 0.5
+    frame_timeout_s: 3.0
+    tf_timeout_s: 0.5
+
+    # The cameras of each view, by their sensor profile names (sighthound_description's
+    # config/sensors.yaml; the launch file sets each one's namespace from it). A camera without
+    # depth of its own gets it from the lidar (lidar_depth), so it must be one of
+    # semantic_map.launch.py's lidar_depth_cameras. height_from_top: its mask's top gives the
+    # ladder's height (the level camera; one looking down sees a lying ladder's far end as its
+    # top). min/max_depth_m: the depths its points are taken from, m (the RealSense 0.28 to 3 m:
+    # its error grows with the square of the range; the lidar to 8 m, as lidar_depth draws it;
+    # the D455's 95 mm baseline keeps its error under 4 cm to 5 m).
+    cameras: ["front_optical", "front_depth", "top_depth"]
+    front_optical:
+      height_from_top: true
+      min_depth_m: 0.3
+      max_depth_m: 8.0
+    front_depth:
+      height_from_top: false
+      min_depth_m: 0.28
+      max_depth_m: 3.0
+    top_depth:
+      height_from_top: true
+      min_depth_m: 0.4
+      max_depth_m: 5.0
+    color_topic: "color/image_raw"
+    depth_topic: "aligned_depth_to_color/image_raw"
+    info_topic: "color/camera_info"
+
+    # Each view's crop round the ladder's mask (the level camera's when it found the ladder), its
+    # box widened by crop_margin of its size on each side, goes to /ladders/crops for the stance
+    # checker (sighthound_vlm): a 25 % margin is what Qwen read 191 of 192 crops at (Phase 0).
+    crops_topic: "/ladders/crops"
+    crop_margin: 0.25
+
+    # Masks are eroded by this many pixels before their depth is read: a thin rail's edge pixels
+    # carry the background's depth (canopy edge case 3).
+    mask_erode_px: 3
+    # A mask's top: the mean column of its pixels within top_band_px rows of its top row; a top
+    # row within top_edge_px of the image's top edge is cut by the frame (height a lower bound).
+    top_band_px: 2
+    top_edge_px: 2
+
+    # Filters, all three needed (a 4 px mask bleed alone moved the centre 1-2 m without them):
+    # per view, depth further than its 5th percentile + 1.3 m is what was seen through the ladder;
+    # points within 5 cm of the floor are the floor; points further than 1.3 m from canopy's
+    # centre, or than its box's half diagonal + 0.3 m for a long box (canopy's centre error p90
+    # 0.31 m), are another object.
+    front_band_m: 1.3
+    front_band_percentile: 5.0
+    floor_clearance_m: 0.05
+    prior_gate_m: 1.3
+    prior_gate_pad_m: 0.3
+    # The footprint: the smallest box over heading (yaw_step_deg steps) whose sides are the 1-99 %
+    # extents of the points below low_band_m (a raw minimum-area box grows with every view).
+    low_band_m: 1.2
+    trim_percent: 1.0
+    yaw_step_deg: 2.0
+    min_points: 30
+    # Converged: the last view moved the centre under 5 cm, the heading under 5 deg and each side
+    # under 10 %.
+    converged_centre_m: 0.05
+    converged_yaw_deg: 5.0
+    converged_size_ratio: 0.10
+    # Only a view taken this far from the last one counts towards convergence, m: two postures
+    # at one station see the same face, and their fits agree whatever the truth. And it takes
+    # converged_steps such steps in a row that changed the fit little: in the localize gate (17
+    # Nov 2026) two stations that both saw only part of the podium agreed on half its size.
+    converged_min_move_m: 0.5
+    converged_steps: 2
+    # The stance is decided from two views 45 deg or more apart (one view sees one face: fit
+    # failures 15-31 % from one, 2-12 % from three).
+    stance_min_views: 2
+    # Doubts: no mask from close by in this many views, or a fit lower and shorter than
+    # phantom_max_m, is "not confirmed"; a ladder not lying with a footprint wider than
+    # two_ladders_width_m (standing ladders of the sites are at most 0.69 m wide, the fit's width
+    # error p90 about 0.15 m; a step ladder on its side is 1 m wide, so lying ones are left out)
+    # is "possibly two ladders". Either keeps the ladder from PASS.
+    unconfirmed_after_views: 2
+    phantom_max_m: 0.5
+    two_ladders_width_m: 0.9

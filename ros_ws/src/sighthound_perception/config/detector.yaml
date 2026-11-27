@@ -1,0 +1,17 @@
+# Over canopy_perception's config/detector.yaml: masks from SAM 3.1 in TensorRT (sam3_inference's
+# segment_objects) for the ladder words alone. Scored on 951 simulator frames with the true masks
+# (tests/sim/score_segmentation.py, 15 Nov 2026): at 0.6 the ladder words find 97 % of whole
+# ladders within 4 m with under 0.01 false ladders a frame (scaffold frames, a hand truck, tripod
+# lights). "ladder lying on the ground" finds lying ladders but also the B2's own legs: left out
+# until canopy's self box has been checked on the robot.
+/**:
+  ros__parameters:
+    segment_service: "/segment_objects"
+    # No host model server: masks are matched on geometry and label alone.
+    embed: false
+    box_threshold: 0.6
+    phrases:
+      - ladder
+      - ladder=step ladder
+      - ladder=stepladder
+      - ladder=extension ladder

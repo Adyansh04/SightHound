@@ -2,3 +2,7 @@
 	path = ros_ws/src/vendor/FAST_LIO
 	url = https://github.com/Adyansh04/FAST_LIO.git
 	branch = sighthound
+[submodule "ros_ws/src/canopy"]
+	path = ros_ws/src/canopy
+	url = https://github.com/Adyansh04/canopy-sighthound.git
+	branch = sighthound

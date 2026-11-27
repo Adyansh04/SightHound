@@ -1,0 +1,27 @@
+# What SAM 3.1 names in the RGB-D cameras, for Nav2's semantic segmentation layer (semantic_masks).
+# semantic_masks.launch.py sets each camera's namespace from the sensor profile
+# (sighthound_description's config/sensors.yaml).
+semantic_masks:
+  ros__parameters:
+    # The semantic layer's cameras (sighthound_navigation's nav2_semantic.yaml reads their topics):
+    # the RealSenses 45 deg down, which the stride and ranges below are tuned for.
+    cameras: ["front_depth", "rear_depth"]
+    # One class per phrase, in this order (class 1 the first); the layer's class types in
+    # sighthound_navigation's config/nav2_semantic.yaml name them. A ladder lying on the floor
+    # and what lies under the lidar's 0.15 m marking floor. To be chosen on the simulator's
+    # frames with true masks (tests/sim/score_segmentation.py), as the detector's were.
+    prompts: ["ladder", "wooden plank", "pallet"]
+    # SAM 3.1's score below which an instance is left out (the detector keeps 0.4).
+    min_score: 0.4
+    # s between a camera's images sent: SAM 3.1 answers in about 0.15 s a frame (the reference
+    # demo ran 5 to 10 Hz); two cameras at 3 Hz leave the server room for the detectors.
+    period_s: 0.3
+    # Every 4th pixel: 212 x 120 cells of an 848 x 480 image, a few centimetres a cell at 2 m.
+    stride_px: 4
+    min_range_m: 0.28
+    # m: past this the stereo depth is too coarse to place a class on the floor.
+    max_range_m: 3.0
+    segment_service: "/segment_objects"
+    color_topic: "color/image_raw"
+    depth_topic: "aligned_depth_to_color/image_raw"
+    info_topic: "color/camera_info"

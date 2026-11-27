@@ -1,0 +1,118 @@
+# The ladder index (ladder_index): canopy's ladders on /ladders under stable ids, and where to
+# stand to inspect one (/ladders/approach).
+ladders:
+  ros__parameters:
+    # canopy's label for a ladder: every detector phrase of sighthound_perception's detector.yaml
+    # is published under it.
+    object_label: "ladder"
+    objects_topic: "/canopy/objects"
+    # ladder_localizer's fits, which override canopy's pose, size and stance where they exist,
+    # and sighthound_vlm's stance answers, taken only where the shape left the stance unknown.
+    local_topic: "/ladders/local"
+    vlm_topic: "/ladders/vlm_stance"
+    approach_service: "/canopy/get_approach_pose"
+    # The standoff that puts a ladder's top at the top of the look-up posture's view
+    # (tests/sim/ladder_scan.py's rule): the front colour camera (URDF f_oc_link) 0.54 m above
+    # the floor standing and 0.39 m ahead of the trunk's centre; its highest ray 0.62 rad above
+    # level (21.6 deg half field of view, 0.3 rad nose up, 3 deg spare). To re-measure on the
+    # robot with its own camera.
+    camera_height_m: 0.54
+    camera_ahead_m: 0.39
+    reach_rad: 0.62
+    # Never closer (labels readable, the robot clear of the ladder) nor further, m.
+    min_standoff_m: 2.0
+    max_standoff_m: 6.0
+    # A confirmed ladder object shorter than this along every axis is not listed, m: a fragment
+    # canopy confirmed apart from its ladder, or a false detection. In the site_flat runs of
+    # 15 Nov every such object (0.24 to 0.48 m at most) was one or the other; the sites' ladders
+    # measure 1.36 m or more along their longest axis.
+    min_extent_m: 0.5
+    # Stance from the box by the shape rule in stance.yaml; fewer of canopy's sightings than this:
+    # unknown.
+    stance_min_observations: 3
+    # The floor that ladders not known from their shape to stand (lying, unknown, or upright only
+    # by a vision-language model's answer) cover, as points for the costmaps and the collision
+    # monitor: Nav2 marks only 0.15 to 1.0 m above the floor, and a ladder lying flat is about
+    # 0.1 m high. Points on a keepout_spacing_m grid over the box plus keepout_margin_m (the local
+    # fit's box; until the fit converged, stretched along its length as far as canopy's box
+    # reaches, since a long lying ladder's first views may miss its ends), raised to
+    # keepout_height_m (inside the marking band), every keepout_period_s.
+    keepout_topic: "/ladders/keepout"
+    keepout_spacing_m: 0.1
+    keepout_height_m: 0.5
+    keepout_margin_m: 0.1
+    # A keepout that appears or grows onto the robot (a lying ladder confirmed beside it) would stop
+    # every move: the floor under the robot's footprint (robot_length_m x robot_width_m) plus this
+    # much round it is left out until the robot has left the box, m.
+    keepout_clear_m: 0.1
+    keepout_period_s: 1.0
+    # The stations round a ladder (/ladders/viewpoints): 8 bearings at near_gap_m from its footprint
+    # (feet, rungs and labels: tags decode at 0.8-1.5 m from the camera's height, Phase 0; at 1.0 m
+    # L9's AprilTag in site_flat sat about 1.4 m from the camera and read in 1 of 3 inspect gates,
+    # at 0.8 m it read, 17 Nov) and at
+    # the standoff rule's top-in-view distance. A station is free when the robot's footprint
+    # there, robot_length_m x robot_width_m along the station's heading (Nav2's 1.2 x 0.6 m
+    # footprint plus 0.05 m each side; Nav2 keeps the robot clear when it walks there), holds no
+    # cell above station_max_cost (of 100: 100 is lethal); its view is clear when the line to
+    # view_margin_m outside the footprint (past the ladder's own inscribed zone) crosses none above
+    # view_max_cost. Fewer free stations than min_stations: the ladder cannot be PASS. Where the
+    # footprint is free at every heading too, the robot can turn on the spot (Nav2's spin refuses
+    # a turn that touches an obstacle, and a walk ends with any heading; 20 Nov, site_edges: one
+    # station 0.06 m from a column left the robot 20 deg off its ladder): each view takes such a
+    # station first, one without that room only where none has it.
+    near_gap_m: 0.8
+    # m: a second ring of stations for the near views, further back, taken where the first ring is
+    # blocked: round site_flat's ladders 8 of 16 candidates touched a column, a wall or another
+    # ladder (20 Nov), and a near view from 0.4 m further still sees the feet and rungs.
+    outer_gap_m: 1.2
+    # Round a ladder whose box no converged local fit has settled (canopy's own, or a fit still
+    # moving), the near stations keep this much further back, m. 0.3 m put an AprilTag label at
+    # about 1.5 m from the camera, the edge of its read range (L9 in site_flat read at 3.04 px a
+    # cell in one inspect gate, missed in the next, 17 Nov).
+    unsure_gap_m: 0.15
+    robot_length_m: 1.3
+    robot_width_m: 0.7
+    station_max_cost: 99
+    # Unknown cells pass, as they do for Nav2's planner (allow_unknown): after exploring, the site
+    # round every ladder is mapped, and a station Nav2 then cannot reach is skipped.
+    unknown_is_free: true
+    # Only candidates the robot can walk to: a flood fill from where it stands over the global
+    # costmap, its centre crossing cells of at most reach_max_cost (of 100; 99 is the inscribed
+    # cost, which Nav2's NavFn does not cross), unknown cells as unknown_is_free says. The walk
+    # starts from every free cell within reach_start_m (a robot backed against a wall stands in
+    # its inflation); a candidate counts as reached when a cell within reach_tolerance_m is. A
+    # candidate it cannot walk to is dropped as "no way in", where a walk there used to fail after
+    # Nav2's retries (up to about 3 min, 20 Nov); the shortest walk picks the first station.
+    reach_check: true
+    reach_max_cost: 98
+    reach_start_m: 0.5
+    reach_tolerance_m: 0.2
+    # A ladder in a corner, whose views' 45 deg windows find fewer than fill_to free stations
+    # (L1 in site_edges had one, 20 Nov), still gets fill_to: its missing views take the free
+    # candidates farthest from the stations so far, whatever their bearing, one fill_spacing_m
+    # (m) from them preferred (0.4 m is the near and outer rings' gap: views that far apart are
+    # different photos); a lone free spot gives its views at fill_heading_rad (rad, about 17
+    # deg) either side as well, recorded as one viewpoint. The views stay missing in the
+    # message: a filled station does not see the side it stands in for.
+    fill_to: 3
+    fill_spacing_m: 0.45
+    fill_heading_rad: 0.3
+    view_margin_m: 0.5
+    # m: where the sight line from view_margin_m on to this far outside the box crosses a lethal
+    # cell (a wall close by the ladder: site_edges' L12, 0.3 m from the south wall, took a station
+    # outside the hall, 20 Nov), the station is a view's last choice, not blocked: nearer the box
+    # than this lie the ladder's own points, and an unsettled box can sit off them by more (a
+    # leaning ladder lost every station to it the same night).
+    view_own_m: 0.2
+    view_max_cost: 98
+    min_stations: 2
+    # m: a lying ladder gets stations along both long sides at this spacing out to its ends, as
+    # well as the two at its middle. From a near station the front camera (70 deg) sees about
+    # 1.5 m of a ladder on the floor, so views every 1.0 m overlap; a 3 m ladder gets 6 stations.
+    lying_step_m: 1.0
+    # ids_file, where the ids (L1, L2, ...) are kept, one "<canopy object> <id>" line each, so a
+    # restarted index keeps every ladder's id and its evidence folder, is not set here: the launch
+    # file sets it to <world_dir>/ladder_ids.txt, and a value here, given for this node by name,
+    # would win over the launch file's (the node's default, empty, keeps them in memory).
+    costmap_topic: "/global_costmap/costmap"
+    robot_frame: "base_footprint"
