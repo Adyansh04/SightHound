@@ -1,0 +1,62 @@
+# The evidence of each ladder's inspection (evidence_recorder): per CaptureEvidence goal, the
+# sharpest of a burst of frames from each camera, saved with a JSON sidecar and searched for the
+# label's code.
+evidence_recorder:
+  ros__parameters:
+    action_name: "/inspection/capture"
+    events_topic: "/inspection/events"
+    map_frame: "map"
+    # The ladders (latched); each view rewrites <ladder>/index.json from its box and the sidecars.
+    ladders_topic: "/ladders"
+    # <runs_dir>/<run_name>/evidence/<ladder>/<nnn>.jpg; an empty run_name is the node's start
+    # time ("20261117_001500").
+    runs_dir: "/sighthound/data/runs"
+    run_name: ""
+
+    # The cameras by sensor profile name (sighthound_description's config/sensors.yaml; the launch
+    # file sets each one's namespace from it): the front ones and the D455 on the lidar, since
+    # every station faces the ladder and the rear cameras look away from it.
+    cameras: ["front_optical", "front_depth", "top_depth"]
+    color_topic: "color/image_raw"
+    depth_topic: "aligned_depth_to_color/image_raw"
+    info_topic: "color/camera_info"
+
+    # A burst per camera, taken once the posture has settled; the sharpest frame (variance of the
+    # Laplacian) is kept. 5 frames at 15 Hz is a third of a second of standing still.
+    burst_frames: 5
+    # The burst's sharpest frames searched for a label, at most: when the sharpest shows a code
+    # unreadable (glare, the gait's sway), the next ones may read it.
+    code_frames: 3
+    frame_timeout_s: 3.0
+    jpeg_quality: 90
+    # A code's place in the map: the median depth within label_depth_half_px of its centre, from
+    # depth no further than max_depth_age_s from the frame (the robot stands still), s.
+    label_depth_half_px: 3
+    max_depth_age_s: 1.0
+    tf_timeout_s: 0.3
+
+    # The label codes searched for, and when one is readable. Phase 0 label sweep (16 Nov 2026,
+    # the simulator's labels from 0.3 to 2 m at 0 to 60 deg): AprilTag 36h11 decodes from about
+    # 3 px a cell, ArUco 6x6 from about 2.3, the QR code (version 3, 29 modules) from about 3 px a
+    # module; beyond 40 deg off a label's normal codes fail past about 1 m.
+    apriltag: true
+    aruco: true
+    qr: true
+    min_px_per_cell_apriltag: 3.0
+    min_px_per_cell_aruco: 2.3
+    min_px_per_module_qr: 3.0
+    qr_modules: 29
+    max_skew_deg: 40.0
+
+    # The image index NervROS's review reads: the height bands, as its checklist cuts them
+    # (sighthound_bringup config/nervros/review/checklist.toml [bands]), m, and the share of the
+    # image a frame's ladder box must cover to be listed (a ladder far off or at the edge of the
+    # view shows nothing a review can judge).
+    index_bottom_m: 0.4
+    index_top_m: 0.4
+    index_min_box_share: 0.05
+    # A ladder whose box on /ladders moved further than this (centre or size, m) or turned more
+    # (rad) since its index was written gets the index rewritten, so the projected boxes and bands
+    # follow the refined fit: a refit at a later station moves a box 0.1 to 0.3 m.
+    index_refresh_m: 0.05
+    index_refresh_rad: 0.05
