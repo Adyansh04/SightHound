@@ -26,6 +26,11 @@ fail = "NICHT BESTANDEN"
 needs_review = "PERSON MUSS PRÜFEN"
 footer = "Aus den gespeicherten Belegen erstellt. SHA-256 der Belegliste:"
 unseen = "Nicht aufgenommene Ansichten"
+not_read = "nicht gelesen"
+one_source = "nur eine Quelle"
+conflict = "Quellen widersprechen sich: von Hand prüfen"
+this_inspection = "Diese Prüfung"
+legend = "Zeichen"
 
 # The rules' reasons, keyed by the English the NervROS review writes; {} is a value (a band, a
 # count, a date, a code), filled from [de.words] when it is a word listed there. A model's own
