@@ -70,3 +70,24 @@ sketchfab:
       This work is based on "Fiberglass Step Ladder 6' (New)"
       (https://sketchfab.com/3d-models/fiberglass-step-ladder-6-new-4f0a875a047d451cb65316f590bbcdc2)
       by Oliver Triplett (https://sketchfab.com/OliverTriplett), licensed under CC-BY-4.0.
+
+# NVIDIA SimReady models (CC BY 4.0, https://docs.omniverse.nvidia.com/simready/) of the site safety
+# equipment nesseler's first-aid and fire-protection checklist asks about, for the entrance world:
+# whole asset folders (the USD, payloads/ and textures) into data/assets/simready/. SimReady has no
+# exit sign, call point, hose cabinet or gas cylinder (the entrance building brings its own exit
+# signs; the fixed suppression cylinder stands in for a gas cylinder).
+simready:
+  bucket: https://omniverse-content-production.s3-us-west-2.amazonaws.com
+  prefix: Assets/Isaac/6.2/Isaac/SimReady
+  folders:
+    - Industrial/Safety/Fire_Protection_Extinguisher_Portable_A01
+    - Industrial/Safety/Fire_Protection_Extinguisher_Portable_B01
+    - Industrial/Warehouse/Equipment/Fire_Extinguisher_ABC_A03
+    - Industrial/Warehouse/Equipment/Fire_Extinguisher_Stand_A01
+    - Industrial/Safety/First_Aid_Cabinet_Wall_Mounted_A01
+    - Industrial/Safety/First_Aid_Kit_Box_Plastic_A01
+    - Industrial/Warehouse/Equipment/Rolling_Steel_Scaffold_A01
+    - Industrial/Warehouse/Equipment/Rolling_Steel_Scaffold_A03
+    - Industrial/Safety/Hard_Hat_A01
+    - Industrial/Safety/Fire_Protection_Suppression_Cylinder_Fixed_A01
+    - Industrial/Warehouse/Barriers/Barrier_Wall_Plastic_Orange_A03
