@@ -7,6 +7,9 @@ EUROLINE = ('Alu-Stufenstehleiter 3257708', 'Stufen 8', 'max. Nutzlast 150 kg',
             'Leiterlänge 2,05 m', 'max. Standhöhe 1,85 m', 'Serien-Nr. 105502', 'euroline')
 LAYHER = ('Layher', 'Stufen Stehleiter', 'Leiter entspricht der DIN EN 131', '1043.010 1-teilig',
           'Stufen Anzahl 10')
+# Layher's strip on a double rung ladder, as the simulator's plate labels print it.
+LAYHER_DOUBLE = ('Layher', 'Sprossen Doppelleiter', '1041.007 1-teilig', 'Sprossen Anzahl 7',
+                 'Leiterlänge 1,95 m', 'Gewicht 7,8 kg', 'max. Belastung 150 kg', 'Nr. 2')
 
 
 def test_a_euroline_plate_gives_maker_type_material_article_steps_length_and_serial():
@@ -63,3 +66,9 @@ def test_the_model_settles_a_disagreement_only_where_an_ocr_engine_agrees():
     # Without an engine behind it the model is one voice among others.
     alone = agree([readings[0], Reading('model', ('Alu-Stufenanlegeleiter 3017818',), 'L6-001')])
     assert alone['article'].status == 'conflict'
+
+
+def test_a_double_ladder_is_a_stepladder_with_its_rungs_length_and_number():
+    fields = parse(LAYHER_DOUBLE)
+    assert fields == {'maker': 'Layher', 'type': 'stehleiter', 'article': '1041.007', 'steps': '7',
+                      'length': '1.95 m', 'inventory': '2'}

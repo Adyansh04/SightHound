@@ -18,7 +18,8 @@ MAKERS = ('Layher', 'euroline', 'Hymer', 'Zarges', 'Krause', 'Günzburger', 'Hai
 #: Words of a ladder's type on a label, longest first, to the form's type ids (form.toml).
 TYPES = (('stufenstehleiter', 'stehleiter'), ('stufenanlegeleiter', 'anlegeleiter'),
          ('sprossenstehleiter', 'stehleiter'), ('sprossenanlegeleiter', 'anlegeleiter'),
-         ('mehrzweckleiter', 'mehrzweckleiter'), ('schiebeleiter', 'schiebeleiter'),
+         ('mehrzweckleiter', 'mehrzweckleiter'), ('doppelleiter', 'stehleiter'),
+         ('schiebeleiter', 'schiebeleiter'),
          ('seilzugleiter', 'seilzugleiter'), ('podestleiter', 'podestleiter'),
          ('steckleiter', 'steckleiter'), ('stehleiter', 'stehleiter'),
          ('anlegeleiter', 'anlegeleiter'), ('tritt', 'tritt'))
