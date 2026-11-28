@@ -106,7 +106,8 @@ STEP_ALU = {'rails': 'aluminium', 'cap': 'plastic_grey', 'feet': 'plastic_black'
 #: with clamped leg extensions; metric, its parts named. The label on the outer face of a front
 #: rail, midway between rungs A03 and A04 (z 1.135 and 0.909 m), clear of their holes.
 RECONSTRUCTED = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder_01.blend',
-                 'label_at': (0.30, -0.377, 1.022)}
+                 'label_at': (0.30, -0.377, 1.022),
+                 'facts': {'steps': 7, 'material': 'aluminium', 'maker': 'Layher'}}
 
 #: The ladders the worlds use: name -> (builder, its settings).
 LADDERS = {
@@ -147,14 +148,16 @@ LADDERS = {
                                                   'profile': 'box',
                                                   'defects': ['rail_bent_foot', 'rope_missing']}),
     'polyhaven_sectioned': ('import_usd', {
-        'file': 'models/ladder_sectioned_01/ladder_sectioned_01.usdc', 'label_at': (0.31, 0.05, 1.1)}),
+        'file': 'models/ladder_sectioned_01/ladder_sectioned_01.usdc', 'label_at': (0.31, 0.05, 1.1),
+        'facts': {'material': 'aluminium'}}),
     'polyhaven_wooden': ('import_usd', {
-        'file': 'models/wooden_ladder/wooden_ladder.usdc', 'label_at': None}),
+        'file': 'models/wooden_ladder/wooden_ladder.usdc', 'label_at': None,
+        'facts': {'material': 'holz'}}),
     'sketchfab_fiberglass_step': ('import_gltf', {
         # Modelled in centimetres: 6 ft is 1.83 m.
         'file': 'sketchfab/fiberglass_step_ladder_6ft_new/scene.gltf', 'scale': 0.01,
         'label_at': (0.19, -0.30, 1.0),
-        'recolour': {'Top': 'plastic_yellow'}}),
+        'recolour': {'Top': 'plastic_yellow'}, 'facts': {'material': 'kunststoff'}}),
     'reconstructed_step_alu_7': ('import_blend', RECONSTRUCTED),
     'reconstructed_step_alu_7_shoe_missing': ('import_blend', {
         **RECONSTRUCTED, 'drop': ('Orange extension shoe · FA',), 'defects': ['foot_missing']}),
@@ -1123,6 +1126,24 @@ CHECKLIST_TYPES = {
     'reconstructed_step_alu_7_strap_missing': 'stehleiter',
 }
 
+#: Each builder's rail material as the form names it (form.toml), where no `rails` setting says.
+BUILDER_MATERIALS = {'twin': 'aluminium', 'leaning': 'aluminium', 'multi': 'aluminium',
+                     'podium': 'aluminium', 'lean_step': 'kunststoff'}
+
+
+def facts_of(builder: str, settings: dict, stile_boxes: list[dict]) -> dict:
+    """Return a ladder's facts for the form: steps or rungs a side, material (form ids), the
+    longest stile's length (m, its box diagonal), and any the settings give (`facts`: an
+    imported model's maker, article and the rest)."""
+    rails = settings.get('rails', '')
+    material = ('kunststoff' if rails.startswith('fiberglass') else
+                'aluminium' if rails.startswith('aluminium') else BUILDER_MATERIALS.get(builder))
+    length = max((math.dist((0, 0, 0), b['size_m']) for b in stile_boxes), default=None)
+    facts = {'steps': settings.get('steps') or settings.get('rungs'), 'material': material,
+             'length_m': round(length, 2) if length else None, **settings.get('facts', {})}
+    return {k: v for k, v in facts.items() if v is not None}
+
+
 #: A part's checklist item by words in its object name, first match wins; the rest is `other`.
 PART_ITEMS = [
     ('label', ('label',)), ('tagged_out', ('tag_',)), ('marking', ('decal_', 'print_')),
@@ -1152,13 +1173,66 @@ def mesh_box(obj: bpy.types.Object) -> dict[str, list[float]]:
     return {'min_m': [round(v, 3) for v in lo], 'size_m': [round(hi[i] - lo[i], 3) for i in range(3)]}
 
 
-def export_models(name: str, builder: str, defects: list[str], out: Path) -> None:
+#: Spacing of a model's surface sample, m: the localizer fits the models by these points.
+SURFACE_SPACING_M = 0.02
+
+
+def surface_sample(meshes: list, spacing_m: float = SURFACE_SPACING_M) -> np.ndarray:
+    """Return points on the meshes' surfaces, one per `spacing_m` voxel, with their face normals:
+    N x 6 float32 (x, y, z, nx, ny, nz), the model's frame, m."""
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    rng = np.random.default_rng(0)
+    samples = []
+    for obj in meshes:
+        evaluated = obj.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh()
+        mesh.calc_loop_triangles()
+        co = np.empty(len(mesh.vertices) * 3, np.float64)
+        mesh.vertices.foreach_get('co', co)
+        tris = np.empty(len(mesh.loop_triangles) * 3, np.int64)
+        mesh.loop_triangles.foreach_get('vertices', tris)
+        evaluated.to_mesh_clear()
+        if not len(tris):
+            continue
+        m = np.array(obj.matrix_world)
+        world = co.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
+        a, b, c = (world[tris.reshape(-1, 3)[:, k]] for k in range(3))
+        cross = np.cross(b - a, c - a)
+        area = 0.5 * np.linalg.norm(cross, axis=1)
+        # Four draws per voxel of area, then one kept per voxel: an even sample of every face.
+        idx = np.repeat(np.arange(len(area)), rng.poisson(area * 4.0 / spacing_m ** 2))
+        u, v = rng.random(len(idx)), rng.random(len(idx))
+        flip = u + v > 1.0
+        u[flip], v[flip] = 1.0 - u[flip], 1.0 - v[flip]
+        points = a[idx] + u[:, None] * (b - a)[idx] + v[:, None] * (c - a)[idx]
+        normals = cross[idx] / np.maximum(2.0 * area[idx], 1e-12)[:, None]
+        samples.append(np.hstack([points, normals]))
+    every = np.vstack(samples)
+    _, first = np.unique(np.floor(every[:, :3] / spacing_m).astype(np.int64), axis=0,
+                         return_index=True)
+    return every[np.sort(first)].astype(np.float32)
+
+
+def write_ply(path: Path, data: np.ndarray) -> None:
+    """Write points with normals (N x 6 float32) as a binary little-endian PLY."""
+    names = ('x', 'y', 'z', 'nx', 'ny', 'nz')
+    header = (f'ply\nformat binary_little_endian 1.0\nelement vertex {len(data)}\n'
+              + ''.join(f'property float {n}\n' for n in names) + 'end_header\n')
+    with path.open('wb') as f:
+        f.write(header.encode('ascii'))
+        f.write(np.ascontiguousarray(data, '<f4').tobytes())
+
+
+def export_models(name: str, builder: str, settings: dict, defects: list[str], out: Path
+                  ) -> None:
     """Write the ladder as glTF for the agent's viewer and report: the whole ladder with its
     materials (`<name>.glb`), each checklist item's parts plain (`<name>/<item>.glb`, tinted where
     a defect is), and `<name>.json` with its type and box and each part's mesh boxes (for the
-    review's part crops), Z up, metres, its base at the origin."""
+    review's part crops) and its surface sample (`<name>.surface.ply`, for the localizer's shape
+    match), Z up, metres, its base at the origin."""
     out.mkdir(parents=True, exist_ok=True)
     meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+    write_ply(out / f'{name}.surface.ply', surface_sample(meshes))
     corners = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
     lo = [min(c[i] for c in corners) for i in range(3)]
     hi = [max(c[i] for c in corners) for i in range(3)]
@@ -1184,8 +1258,10 @@ def export_models(name: str, builder: str, defects: list[str], out: Path) -> Non
     manifest = {'name': name, 'type': CHECKLIST_TYPES.get(builder, CHECKLIST_TYPES.get(name, '')),
                 'size_m': [round(hi[i] - lo[i], 3) for i in range(3)],
                 'min_m': [round(v, 3) for v in lo], 'model': f'{name}.glb', 'parts': parts,
+                'surface': f'{name}.surface.ply',
                 'part_boxes': {item: [mesh_box(o) for o in objs] for item, objs in groups.items()
                                if item != 'other'},
+                'facts': facts_of(builder, settings, [mesh_box(o) for o in groups.get('stiles', [])]),
                 'defects': defects}
     (out / f'{name}.json').write_text(json.dumps(manifest, indent=1))
     unmatched = sorted(o.name for o in groups.get('other', []))
@@ -1296,7 +1372,7 @@ def main() -> None:
         if builder in ('step', 'twin', 'leaning', 'podium', 'extension', 'multi', 'lean_step'):
             map_uvs()
         if args.models:
-            export_models(name, builder, defects, Path(args.models))
+            export_models(name, builder, settings, defects, Path(args.models))
             continue
         path = export(name, Path(args.out))
         print(f'LADDER {name} -> {path} ({len(bpy.context.scene.objects)} objects, '
