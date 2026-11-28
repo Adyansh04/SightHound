@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -101,6 +102,12 @@ STEP_A = {'rails': 'fiberglass_orange', 'cap': 'plastic_yellow', 'feet': 'plasti
 STEP_ALU = {'rails': 'aluminium', 'cap': 'plastic_grey', 'feet': 'plastic_black',
             'spreader': 'strap_red', 'profile': 'box'}
 
+#: The team's reconstruction of a venue ladder: an aluminium double stepladder, 7 rungs a side,
+#: with clamped leg extensions; metric, its parts named. The label on the outer face of a front
+#: rail, midway between rungs A03 and A04 (z 1.135 and 0.909 m), clear of their holes.
+RECONSTRUCTED = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder_01.blend',
+                 'label_at': (0.30, -0.377, 1.022)}
+
 #: The ladders the worlds use: name -> (builder, its settings).
 LADDERS = {
     'step_alu_5': ('step', {'steps': 5, **STEP_ALU}),
@@ -148,6 +155,12 @@ LADDERS = {
         'file': 'sketchfab/fiberglass_step_ladder_6ft_new/scene.gltf', 'scale': 0.01,
         'label_at': (0.19, -0.30, 1.0),
         'recolour': {'Top': 'plastic_yellow'}}),
+    'reconstructed_step_alu_7': ('import_blend', RECONSTRUCTED),
+    'reconstructed_step_alu_7_shoe_missing': ('import_blend', {
+        **RECONSTRUCTED, 'drop': ('Orange extension shoe · FA',), 'defects': ['foot_missing']}),
+    'reconstructed_step_alu_7_strap_missing': ('import_blend', {
+        **RECONSTRUCTED, 'drop': ('Restraint webbing · N', 'Restraint webbing · F'),
+        'defects': ['spreader_missing']}),
 }
 
 #: Points a preview render closes in on (a defect's place), filled while a ladder is built.
@@ -979,8 +992,67 @@ def build_extension(rungs: int, rails: str, profile: str, defects=()) -> None:
     label((0.0, base_w / 2 + width / 2 + 0.002, 1.5), math.pi / 2)
 
 
-def import_model(kind: str, file: str, label_at, recolour=None, scale: float = 1.0) -> None:
-    """Import a downloaded ladder, scaled to metres, and add our label at a point (metres)."""
+def srgb(linear: float) -> float:
+    """Return a linear colour channel (0 to 1) sRGB-encoded, as 8-bit image pixels are."""
+    return 12.92 * linear if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055
+
+
+def flatten_materials(textures: Path) -> None:
+    """Make an imported .blend's materials exportable to USD and glTF, whose exporters read one
+    Principled BSDF on the output: a photo mixed over a plain finish by its alpha becomes one
+    flat texture on the photo's BSDF, and packed images are written to `textures` as PNG."""
+    textures.mkdir(parents=True, exist_ok=True)
+    for mat in [m for m in bpy.data.materials if m.use_nodes]:
+        tree = mat.node_tree
+        name = re.sub(r'[^A-Za-z0-9]+', '_', mat.name).strip('_').lower()
+        tex = next((n for n in tree.nodes if n.type == 'TEX_IMAGE' and n.image), None)
+        mix = next((n for n in tree.nodes if n.type == 'MIX_SHADER'), None)
+        out = next((n for n in tree.nodes if n.type == 'OUTPUT_MATERIAL'), None)
+        if tex is None:
+            continue
+        if mix is not None and out is not None:
+            shaders = {list(mix.inputs).index(link.to_socket): link.from_node
+                       for link in tree.links if link.to_node == mix and link.from_node.type
+                       == 'BSDF_PRINCIPLED'}
+            if sorted(shaders) == [1, 2]:
+                # Factor (the photo's alpha) 1 shows the second shader: the photo.
+                plain, photo = shaders[1], shaders[2]
+                image = tex.image
+                pixels = np.empty(len(image.pixels), np.float32)
+                image.pixels.foreach_get(pixels)
+                pixels = pixels.reshape(-1, 4)
+                colour = np.array([srgb(c) for c in plain.inputs['Base Color'].default_value[:3]])
+                alpha = pixels[:, 3:4]
+                pixels[:, :3] = pixels[:, :3] * alpha + colour * (1.0 - alpha)
+                pixels[:, 3] = 1.0
+                flat = bpy.data.images.new(name, *image.size)
+                flat.pixels.foreach_set(pixels.ravel())
+                flat.filepath_raw = str(textures / f'{name}.png')
+                flat.file_format = 'PNG'
+                flat.save()
+                # As a file image: the exporters reference files, not generated images.
+                tex.image = bpy.data.images.load(flat.filepath_raw)
+                for key in ('Metallic', 'Roughness'):
+                    photo.inputs[key].default_value = (plain.inputs[key].default_value
+                                                       + photo.inputs[key].default_value) / 2
+                tree.links.new(photo.outputs['BSDF'], out.inputs['Surface'])
+                # The USD exporter takes a material's first Principled BSDF, linked or not.
+                tree.nodes.remove(plain)
+                tree.nodes.remove(mix)
+        image = tex.image
+        if image.packed_file is not None or not image.filepath:
+            image.filepath_raw = str(textures / f'{name}.png')
+            image.file_format = 'PNG'
+            image.save()
+            if image.packed_file is not None:
+                image.unpack(method='REMOVE')
+
+
+def import_model(kind: str, file: str, label_at, recolour=None, scale: float = 1.0,
+                 drop=()) -> None:
+    """Import a downloaded ladder, scaled to metres, and add our label at a point (metres).
+    Parts named in `drop` are left out: a defect variant with a part gone. A file is found under
+    the assets folder unless its path is absolute."""
     path = ASSETS / file
     if kind == 'import_blend':
         with bpy.data.libraries.load(str(path)) as (data_from, data_to):
@@ -988,6 +1060,9 @@ def import_model(kind: str, file: str, label_at, recolour=None, scale: float = 1
         for obj in data_to.objects:
             if obj is not None and obj.type == 'MESH':
                 bpy.context.scene.collection.objects.link(obj)
+        # Appended objects get their world matrices only when the scene is evaluated.
+        bpy.context.view_layer.update()
+        flatten_materials(ASSETS / 'ladders' / 'textures' / path.stem)
     elif kind == 'import_usd':
         bpy.ops.wm.usd_import(filepath=str(path))
     else:
@@ -1007,11 +1082,15 @@ def import_model(kind: str, file: str, label_at, recolour=None, scale: float = 1
     lowest = min((o.matrix_world @ Vector(c)).z for o in meshes for c in o.bound_box)
     for obj in meshes:
         obj.location.z -= lowest
+    bpy.context.view_layer.update()
     for obj in meshes:
         for key, mat in (recolour or {}).items():
             if key.lower() in obj.name.lower():
                 obj.data.materials.clear()
                 obj.data.materials.append(material(mat))
+    for obj in [o for o in meshes if o.name in drop]:
+        FOCUS.append(obj.matrix_world @ (sum((Vector(c) for c in obj.bound_box), Vector()) / 8))
+        bpy.data.objects.remove(obj)
     if label_at is not None:
         label_near(label_at)
 
@@ -1040,15 +1119,19 @@ CHECKLIST_TYPES = {
     'lean_step': 'anlegeleiter', 'podium': 'podestleiter', 'extension': 'schiebeleiter',
     'multi': 'mehrzweckleiter', 'polyhaven_sectioned': 'anlegeleiter',
     'polyhaven_wooden': 'anlegeleiter', 'sketchfab_fiberglass_step': 'stehleiter',
+    'reconstructed_step_alu_7': 'stehleiter', 'reconstructed_step_alu_7_shoe_missing': 'stehleiter',
+    'reconstructed_step_alu_7_strap_missing': 'stehleiter',
 }
 
 #: A part's checklist item by words in its object name, first match wins; the rest is `other`.
 PART_ITEMS = [
     ('label', ('label',)), ('tagged_out', ('tag_',)), ('marking', ('decal_', 'print_')),
     ('rung_hooks', ('rung_lock', 'hook')), ('guide_brackets', ('guide',)),
-    ('rope_pulley', ('rope', 'pulley')), ('hinges', ('hinge', 'top_cap', 'ladder_top')),
+    ('fasteners', ('rivet', 'retaining')), ('catches', ('clamp',)),
+    ('stile_joints', ('corner stay',)),
+    ('rope_pulley', ('rope', 'pulley')), ('hinges', ('hinge', 'pivot', 'top_cap', 'ladder_top')),
     ('feet', ('foot', 'feet', 'shoe', 'boot', 'pad', 'spur', 'cap_')),
-    ('spreaders', ('spreader', 'rear_brace', 'rear_cross', 'strap', 'support')),
+    ('spreaders', ('spreader', 'rear_brace', 'rear_cross', 'strap', 'support', 'webbing')),
     ('platform', ('platform', 'toe_board')), ('rungs', ('rung', 'step', 'tread')),
     ('stiles', ('rail', 'stile', 'leg', 'web', 'flange', 'channel', 'rear', 'front', 'bracket',
                 'traverse', 'post', 'tape')),
@@ -1209,7 +1292,7 @@ def main() -> None:
             build_lean_step(settings['steps'], defects)
         else:
             import_model(builder, settings['file'], settings['label_at'], settings.get('recolour'),
-                         settings.get('scale', 1.0))
+                         settings.get('scale', 1.0), settings.get('drop', ()))
         if builder in ('step', 'twin', 'leaning', 'podium', 'extension', 'multi', 'lean_step'):
             map_uvs()
         if args.models:
