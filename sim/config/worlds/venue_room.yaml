@@ -50,7 +50,9 @@ light:
   hdri: hdri/abandoned_construction.hdr
   dome_intensity: 300.0
   dome_yaw_deg: 0.0
-  film_iso: 600
+  # Exposure (ACES film ISO): at site_flat's 600 the white walls clip and wash the aluminium
+  # ladders out (frames' mean 175-200 of 255).
+  film_iso: 300
   sun_intensity: 0.0
   sun_rpy_deg: [55.0, 0.0, -60.0]
   lamps:

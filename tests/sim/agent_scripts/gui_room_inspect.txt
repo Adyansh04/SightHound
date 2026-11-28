@@ -1,0 +1,25 @@
+:tab tree
+:follow on
+:missions 10
+:approve on
+:limit 12
+Explore the room for about ten minutes and map the ladders and everything else you see.
+:shot explored
+Which ladders have you found so far, and which are standing and which lying?
+:shot ladders-found
+What else have you mapped besides the ladders?
+:shot objects-found
+:limit 25
+Inspect the nearest standing ladder and the nearest ladder lying on the floor.
+:shot inspected
+What are the verdicts of the ladders you inspected, and why?
+:shot verdicts
+:tab review
+:wait 5
+:shot review
+:click Open the site report
+:wait 5
+:shot site-report
+:click Back to the 3D view
+:wait 3
+:shot world-end
