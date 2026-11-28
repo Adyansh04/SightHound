@@ -14,3 +14,68 @@ label_reader:
   # Where RapidOCR keeps its PP-OCRv5 models: fetched from ModelScope on the first run, so the
   # first run needs the network (the image's own copy is read-only).
   model_dir: "/sighthound/data/models/rapidocr"
+  # The inspection sticker (sticker.py): a round disc of months 1 to 12 around the year, the due
+  # month punched out. Every value was tuned on synthetic stickers (test/test_sticker.py: 20 to
+  # 140 px across, turned, squashed, blurred, noisy, JPEG) so that no month or year is ever wrong
+  # on the grid and a 1800-image random sweep (3 seeds), and checked on the simulator's frames.
+  sticker:
+    # The year-coloured centre is found as a blob at least this saturated (OpenCV S, 0 to 255) and
+    # bright. 90 keeps a dull green sticker that 120 lost, since a 3 px ring blurs on a grey rail.
+    sat_min: 90
+    val_min: 40
+    # Centre blob diameter range, px: 20 px discs have a 9 px centre; above 90 px it is not one.
+    min_blob_px: 4.0
+    max_blob_px: 90.0
+    # Longest axis over shortest of the centre blob: a 30 degree squash gives 1.15.
+    max_elongation: 2.0
+    max_candidates: 30
+    # The ring is the centre's hue within this (OpenCV hue units, 0 to 179), over this share of
+    # the ring samples; the month band is light (saturation below band_sat_max) over this share.
+    ring_hue_tol: 14.0
+    min_ring_frac: 0.55
+    min_band_frac: 0.35
+    band_sat_max: 90
+    # The ring is at least this much more saturated than the band: rejects wood and cardboard.
+    min_sat_contrast: 70.0
+    # Disc score (0.6 ring share + 0.4 band share) below which a candidate is dropped. The
+    # simulator's own sticker scored 0.90 and the brown blobs in its scenes 0.73 at most.
+    min_disc_score: 0.75
+    # A band pixel is paper when this close (BGR distance) to the band's brightest 40 % colour.
+    paper_tol: 60.0
+    # The punched sector must make a 30 degree window this much less paper-like than the median
+    # window, and no other window may come within it: else no month is returned.
+    min_gap_depth: 0.30
+    # Orientation uncertainty, degrees, when only the projected up is known: a gap this close to
+    # a sector boundary gives no month. The rail leans 10 to 15 degrees on an A-frame.
+    up_uncertainty_deg: 8.0
+    # The rail's edges around the disc (window of this many radii, gradients at least min_rail_edge
+    # strong, at least min_rail_strength of them aligned) give the sticker's up to a few degrees
+    # when within max_rail_lean_deg of the projected up. A real 28 px sticker on a leaning rail
+    # read right with it (rail 22 degrees from up) and was refused without.
+    rail_window_r: 3.0
+    min_rail_strength: 0.45
+    min_rail_edge: 12.0
+    max_rail_lean_deg: 30.0
+    rail_uncertainty_deg: 6.0
+    # The digits are read only on discs at least this wide, px: they are then 13 px tall. On the
+    # grid Tesseract (one line, --psm 7) read 10 of 10 at 90 px and 9 of 10 at 60 px, with none
+    # wrong at any size; below 45 px it read 2 of 10, so those are left to the colour.
+    min_year_disc_px: 48.0
+    # Rectified disc scale for the digits, px per radius.
+    rect_px: 100
+    # Tesseract's least confidence (0 to 100) for the digits, and the years that count.
+    digit_min_conf: 60.0
+    # The crop is read at the nominal up and turned this many degrees either side (the rail's
+    # lean is uncertain anyway); the three reads must agree. With one read an 8 was taken for a 6
+    # four times in 1800 stickers 50 to 60 px across; with three, never.
+    digit_turn_deg: 6.0
+    min_year: 2024
+    max_year: 2040
+    tesseract_lang: "eng"
+    # Year colours, to the year they mean: the simulator's cycle. The venue's stickers are unknown:
+    # replace these, or empty the list to read the year from the digits alone. Colour never makes
+    # a year confirmed on its own.
+    colour_hue_tol: 10.0
+    year_colours:
+      - {year: 2026, rgb: [230, 120, 20]}
+      - {year: 2027, rgb: [40, 120, 200]}

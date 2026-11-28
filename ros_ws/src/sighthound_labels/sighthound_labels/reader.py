@@ -1,11 +1,13 @@
 """Reads the labels on a run's inspected ladders: OCR and barcodes on every evidence frame, the
-models' own readings from the review, and per field whether the sources agree.
+models' own readings from the review, the inspection sticker's due date, and per field whether the
+sources agree.
 
     ros2 run sighthound_labels read_labels /sighthound/data/runs/<run> [--object L1]
 
 Per object it writes `evidence/<object>/label.json` (the fields NervROS's form shows) and
 `label_log.json` beside it: every text box each engine read, its height in pixels and whether it
-was tall enough to count, so a run's reading replays offline. Python because the OCR engines
+was tall enough to count, and what the sticker reader saw per frame (disc, gap angle, scores), so a
+run's reading replays offline. Python because the OCR engines
 (RapidOCR, Tesseract) and the barcode reader (zxing-cpp) are Python libraries; it runs once per
 inspected ladder, not in a loop.
 """
@@ -24,6 +26,7 @@ import yaml
 from ament_index_python.packages import get_package_share_directory
 
 from sighthound_labels.fields import Reading, agree
+from sighthound_labels.sticker import StickerSettings, aggregate, frame_geometry, read_sticker
 
 
 def load_config(path: Path | None) -> dict:
@@ -98,6 +101,7 @@ class Engines:
         from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 
         self.cfg = cfg
+        self.sticker = StickerSettings.from_config(cfg.get('sticker'))
         #: PP-OCRv5 detection and its Latin recognition (German umlauts), on ONNX Runtime.
         self.rapid = RapidOCR(params={
             'Global.model_root_dir': cfg['model_dir'],
@@ -154,6 +158,7 @@ def read_object(folder: Path, verdict: Path, engines: Engines) -> dict:
     readings: list[Reading] = model_readings(verdict)
     barcodes: list[tuple[str, str]] = []
     log: dict[str, list[dict]] = {}
+    stickers, sticker_log = [], {}
     for frame in index['frames']:
         image = cv2.imread(str(folder / frame['file']))
         if image is None:
@@ -162,11 +167,18 @@ def read_object(folder: Path, verdict: Path, engines: Engines) -> dict:
         readings += frame_readings
         barcodes += frame_codes
         log[frame['id']] = frame_log
+        roi, up = frame_geometry(frame, index)
+        sticker = read_sticker(image, roi, up, engines.sticker)
+        sticker_log[frame['id']] = sticker.to_log()
+        if sticker.disc is not None:
+            stickers.append((frame['id'], sticker))
     fields = {name: asdict(value) for name, value in agree(readings, barcodes).items()}
+    fields.update({name: asdict(value) for name, value in aggregate(stickers).items()})
     (folder / 'label.json').write_text(json.dumps(fields, indent=1, ensure_ascii=False))
     (folder / 'label_log.json').write_text(json.dumps(
         {'settings': engines.cfg, 'frames': log, 'barcodes': barcodes,
-         'model': [asdict(r) for r in readings if r.source == 'model']},
+         'model': [asdict(r) for r in readings if r.source == 'model'],
+         'sticker': sticker_log},
         indent=1, ensure_ascii=False))
     return fields
 
