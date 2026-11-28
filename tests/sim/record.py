@@ -1,7 +1,8 @@
-"""Records a simulation run for review: the simulator's chase camera (/sim/follow/color/image_raw)
-beside RViz (tests/sim/record.rviz, drawn under Xvfb), side by side in <out>/video.mp4, both on
-wall time. tests/sim/run.sh starts it in the stack container when RECORD=true and stops it with
-SIGINT, after which it writes the video:
+"""Records a simulation run for review: the simulator's chase camera (/sim/follow/color/image_raw,
+or the frames the simulator saved itself in <out>/follow_frames) beside RViz
+(tests/sim/record.rviz, drawn under Xvfb), side by side in <out>/video.mp4, both on wall time,
+and the chase camera alone on simulation time in <out>/isaac.mp4. tests/sim/run.sh starts it in
+the stack container when RECORD=true and stops it with SIGINT, after which it writes the video:
 
     python3 tests/sim/record.py data/sim/runs/<name>
 
@@ -10,6 +11,7 @@ Sim-only tooling, so Python.
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -86,6 +88,32 @@ class ChaseCamera(Node):
         self.ffmpeg.stdin.write(np.ascontiguousarray(rows[:, :msg.width * depth]).tobytes())
 
 
+def encode_frames(out: Path) -> float | None:
+    """Encode the chase camera's frames the simulator saved (follow_frames/, frames.txt: file,
+    simulation and wall time, s): follow.mp4 on wall time, for the side-by-side video, and
+    isaac.mp4 on simulation time, which runs smoothly however slowly the simulator ran. Return
+    the first frame's wall time, s, or None without frames."""
+    frames = out / 'follow_frames'
+    index = frames / 'frames.txt'
+    rows = [line.split() for line in index.read_text().splitlines()] if index.is_file() else []
+    rows = [r for r in rows if len(r) == 3 and (frames / r[0]).is_file()]
+    if len(rows) < 2:
+        return None
+    for name, column in (('follow.mp4', 2), ('isaac.mp4', 1)):
+        times = [float(r[column]) for r in rows]
+        steps = [b - a for a, b in zip(times, times[1:], strict=False)]
+        lines = [f"file '{r[0]}'\nduration {max(d, 1e-3):.4f}" for r, d in zip(rows, steps,
+                                                                              strict=False)]
+        # The concat demuxer takes the last file's duration only from a repeated entry.
+        lines += [f"file '{rows[-1][0]}'"]
+        playlist = frames / f'{name}.txt'
+        playlist.write_text('\n'.join(lines) + '\n')
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0',
+                        '-i', str(playlist), '-vf', f'fps={FPS}', *ENCODE, str(out / name)],
+                       check=True, stdin=subprocess.DEVNULL)
+    return float(rows[0][2])
+
+
 def compose(out: Path, screen_start_s: float, follow_start_s: float) -> None:
     """Put RViz on the left and the chase camera on the right, the later of the two delayed to
     the same wall time."""
@@ -128,6 +156,8 @@ def main() -> None:
          '-framerate', str(FPS), '-video_size', f'{WIDTH_PX}x{HEIGHT_PX}', '-i', f'{display}.0',
          *ENCODE, str(out / 'rviz.mp4')], stdin=subprocess.PIPE, env=env)
     screen_start_s = time.time()
+    # When RViz's capture began, wall time: other recordings of the run line up with it.
+    (out / 'timing.json').write_text(json.dumps({'rviz_start_s': screen_start_s}))
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     camera = ChaseCamera(out)
     while not stop.is_set():
@@ -141,8 +171,10 @@ def main() -> None:
     xvfb.terminate()
     camera.destroy_node()
     rclpy.shutdown()
-    if camera.start_s is not None:
-        compose(out, screen_start_s, camera.start_s)
+    # The simulator's own frames when it saved them: a subscriber can fall behind or lose the topic.
+    follow_start_s = encode_frames(out) or camera.start_s
+    if follow_start_s is not None:
+        compose(out, screen_start_s, follow_start_s)
         print(f'Video: {out / "video.mp4"}')
     else:
         print(f'No chase camera frames (FOLLOW_CAMERA=true?): RViz alone in {out / "rviz.mp4"}')

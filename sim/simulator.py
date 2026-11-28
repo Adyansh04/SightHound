@@ -384,23 +384,36 @@ class FollowCamera:
         stage: The stage.
         cfg: sim.yaml's ``app.follow_camera``.
         render_hz: Frames rendered a second.
+        frames: Where its frames are also saved on simulation time (sensors.FrameSaver), if
+            anywhere.
     """
 
     PATH = '/World/Follow/camera'
 
-    def __init__(self, stage, cfg: dict, render_hz: float) -> None:
+    def __init__(self, stage, cfg: dict, render_hz: float, frames: Path | None = None) -> None:
         from omni.physx import get_physx_scene_query_interface
         self.stage, self.cfg = stage, cfg
         self.query = get_physx_scene_query_interface()
-        sensors.add_camera(stage, self.PATH, np.eye(4), {
+        product = sensors.add_camera(stage, self.PATH, np.eye(4), {
             'name': 'follow', 'namespace': '/sim/follow', 'depth': False,
             'width_px': cfg['width_px'], 'height_px': cfg['height_px'], 'fx_px': cfg['fx_px'],
             'near_m': 0.05, 'far_m': 200.0, 'rate_hz': cfg['rate_hz']}, render_hz)
+        #: Saves the frames to disk when a folder is given.
+        self.frames = (sensors.FrameSaver(product, frames, float(cfg['rate_hz']))
+                       if frames is not None else None)
         #: The low-passed trunk: simulation time (s), position (m) and heading (rad).
         self.state: tuple[float, np.ndarray, float] | None = None
 
+    def close(self) -> None:
+        """Write the saved frames still queued."""
+        if self.frames is not None:
+            self.frames.close()
+
     def update(self, t_s: float, position: np.ndarray, quat_wxyz: np.ndarray) -> None:
-        """Place the camera for the trunk's pose at simulation time t_s (seconds)."""
+        """Save the frame just rendered when one is due, then place the camera for the trunk's
+        pose at simulation time t_s (seconds)."""
+        if self.frames is not None:
+            self.frames.tick(t_s)
         w, x, y, z = quat_wxyz
         yaw = float(np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
         if self.state is None:
@@ -490,6 +503,7 @@ def run(app, cfg: dict, stop: threading.Event) -> None:
     executor.add_node(node)
     spin_thread = threading.Thread(target=executor.spin, name='rclpy', daemon=True)
     writer = None
+    follow = None
     try:
         stage = omni.usd.get_context().get_stage()
         here = Path(__file__).resolve().parent
@@ -571,7 +585,9 @@ def run(app, cfg: dict, stop: threading.Event) -> None:
                                 'fx_px': 1400.0, 'near_m': 0.05, 'far_m': 200.0,
                                 'rate_hz': 1.0}, render_hz)
         follow_cfg = cfg['app']['follow_camera']
-        follow = FollowCamera(stage, follow_cfg, render_hz) if follow_cfg['enabled'] else None
+        frames = Path(os.environ['FOLLOW_FRAMES']) if os.getenv('FOLLOW_FRAMES') else None
+        follow = (FollowCamera(stage, follow_cfg, render_hz, frames) if follow_cfg['enabled']
+                  else None)
         pub_clock = node.create_publisher(Clock, '/clock', QOS_CLOCK)
         stats = StepStats()
 
@@ -611,6 +627,8 @@ def run(app, cfg: dict, stop: threading.Event) -> None:
     finally:
         if writer is not None:
             writer.shutdown(wait=True)
+        if follow is not None:
+            follow.close()
         app_utils.stop()
         executor.shutdown(timeout_sec=5.0)
         if spin_thread.is_alive():
