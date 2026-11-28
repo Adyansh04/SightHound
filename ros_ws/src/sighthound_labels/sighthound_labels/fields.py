@@ -8,6 +8,7 @@ conflict when they differ (every value kept for a person). A label only ever inf
 
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass, field
 
@@ -15,10 +16,15 @@ from dataclasses import dataclass, field
 MAKERS = ('Layher', 'euroline', 'Hymer', 'Zarges', 'Krause', 'Günzburger', 'Hailo', 'Werner',
           'Little Giant', 'Svelt', 'Facal', 'Altrex')
 
+#: How alike an OCR'd word and a maker's name must be to count as it (difflib's ratio): one slip
+#: in six letters ("Lavher") passes at 0.83, a different word of five ("Hallo", "Hailo") does not.
+MAKER_LIKENESS = 0.83
+
 #: Words of a ladder's type on a label, longest first, to the form's type ids (form.toml).
 TYPES = (('stufenstehleiter', 'stehleiter'), ('stufenanlegeleiter', 'anlegeleiter'),
          ('sprossenstehleiter', 'stehleiter'), ('sprossenanlegeleiter', 'anlegeleiter'),
-         ('mehrzweckleiter', 'mehrzweckleiter'), ('schiebeleiter', 'schiebeleiter'),
+         ('mehrzweckleiter', 'mehrzweckleiter'), ('doppelleiter', 'stehleiter'),
+         ('schiebeleiter', 'schiebeleiter'),
          ('seilzugleiter', 'seilzugleiter'), ('podestleiter', 'podestleiter'),
          ('steckleiter', 'steckleiter'), ('stehleiter', 'stehleiter'),
          ('anlegeleiter', 'anlegeleiter'), ('tritt', 'tritt'))
@@ -100,6 +106,14 @@ def parse(lines: tuple[str, ...] | list[str]) -> dict[str, str]:
         if maker.lower() in low:
             found['maker'] = maker
             break
+    else:
+        # OCR often misreads one letter of a printed name.
+        names = {m.lower(): m for m in MAKERS if len(m) >= 5}
+        for word in re.findall(r'[a-zäöüß]{5,}', low):
+            close = difflib.get_close_matches(word, names, n=1, cutoff=MAKER_LIKENESS)
+            if close:
+                found['maker'] = names[close[0]]
+                break
     for word, type_id in TYPES:
         if word in low.replace('-', '').replace(' ', ''):
             found['type'] = type_id
