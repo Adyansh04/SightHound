@@ -37,7 +37,7 @@ inspect it, saving the evidence of every view.
 - `front_optical`: the front colour camera, level, 0.54 m up. It sees whole ladders across the
   hall and is the one to look through first.
 - `rear_optical`: the same, facing back.
-- `top_depth`: the RealSense D455 on top of the lidar, level, about 0.83 m up and 90 degrees wide.
+- `top_depth`: the RealSense D457 on top of the lidar, level, about 0.83 m up and 90 degrees wide.
   It sees whole ladders, tops included, with their depth from about 0.4 to 6 m.
 - `front_depth` and `rear_depth`: RealSense cameras pointing 45 degrees down. They see the floor
   from about 0.3 to 3 m and the feet of nearby ladders, not their tops; nose up raises the front

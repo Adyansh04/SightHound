@@ -32,7 +32,7 @@ ladder_localizer:
     # ladder's height (the level camera; one looking down sees a lying ladder's far end as its
     # top). min/max_depth_m: the depths its points are taken from, m (the RealSense 0.28 to 3 m:
     # its error grows with the square of the range; the lidar to 8 m, as lidar_depth draws it;
-    # the D455's 95 mm baseline keeps its error under 4 cm to 5 m).
+    # the D457's 95 mm baseline keeps its error under 4 cm to 5 m).
     cameras: ["front_optical", "front_depth", "top_depth"]
     front_optical:
       height_from_top: true
