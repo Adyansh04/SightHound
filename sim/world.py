@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import struct
 from pathlib import Path
 
 import numpy as np
@@ -331,6 +332,7 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
             'face_deg': face,
             'placement': ladder.get('placement', ''), 'defects': ladder.get('defects', []),
             'label': ladder.get('label', 'valid'), 'marker': ladder.get('marker', 'none'),
+            'plate': ladder.get('plate'),
             'expected': ladder.get('expected', 'PASS'),
             'label_xyz': label and label[0], 'label_facing_deg': label and label[1],
             # The world-aligned box around the ladder, m: [min x y z, max x y z].
@@ -530,7 +532,9 @@ def _bind_label(stage: Usd.Stage, ladder_prim: Usd.Prim, ladder: dict, assets: P
 
     The Blender factory names them ``label*``; the texture is ``labels/<id>_<marker>_<state>.png``
     (assets/markers/make.py), so a different marker or label state is a YAML change. A missing
-    label hides the meshes.
+    label hides the meshes. The label takes its texture's size (10 px per mm) about its centre,
+    moved along its long side by the entry's ``label_shift_m`` (up the part when positive), and the
+    texture's transparent parts are cut out (a plate's sticker and number on the rail).
     """
     labels = [p for p in Usd.PrimRange(ladder_prim) if p.GetName().startswith('label')
               and p.IsA(UsdGeom.Mesh)]
@@ -543,6 +547,7 @@ def _bind_label(stage: Usd.Stage, ladder_prim: Usd.Prim, ladder: dict, assets: P
         if not texture.is_file():
             log.warning('Label texture missing (%s): label left as built', texture)
             continue
+        _fit_label(prim, texture, float(ladder.get('label_shift_m', 0.0)))
         folder = f'label_{ladder["id"]}'
         mat = UsdShade.Material.Define(stage, Sdf.Path(f'/World/Looks/{folder}'))
         shader = UsdShade.Shader.Define(stage, Sdf.Path(f'/World/Looks/{folder}/Surface'))
@@ -560,7 +565,50 @@ def _bind_label(stage: Usd.Stage, ladder_prim: Usd.Prim, ladder: dict, assets: P
         shader.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(
             tex.CreateOutput('rgb', Sdf.ValueTypeNames.Float3))
         shader.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(0.45)
+        # A texture without alpha reads as opaque.
+        shader.CreateInput('opacity', Sdf.ValueTypeNames.Float).ConnectToSource(
+            tex.CreateOutput('a', Sdf.ValueTypeNames.Float))
+        shader.CreateInput('opacityThreshold', Sdf.ValueTypeNames.Float).Set(0.5)
         UsdShade.MaterialBindingAPI.Apply(prim).Bind(mat, UsdShade.Tokens.strongerThanDescendants)
+
+
+#: Label textures are drawn at 10 px per mm (assets/markers/make.py).
+LABEL_PX_PER_M = 10000.0
+
+
+def _fit_label(prim: Usd.Prim, texture: Path, shift_m: float) -> None:
+    """Resize a label quad about its centre to its texture's size, the long side along the long
+    side at LABEL_PX_PER_M, and move it `shift_m` along its long side (positive up). A quad
+    already that size and place is left as it is."""
+    with texture.open('rb') as f:
+        width_px, height_px = struct.unpack('>II', f.read(24)[16:24])
+    mesh = UsdGeom.Mesh(prim)
+    points = np.asarray(mesh.GetPointsAttr().Get() or [], dtype=float)
+    order = list(mesh.GetFaceVertexIndicesAttr().Get() or [])[:4]
+    if len(points) != 4 or len(order) != 4:
+        return
+    m = np.array(UsdGeom.XformCache().GetLocalToWorldTransform(prim))[:3, :3]
+    centre = points.mean(axis=0)
+    edges = [points[order[1]] - points[order[0]], points[order[3]] - points[order[0]]]
+    world = [float(np.linalg.norm(e @ m)) for e in edges]
+    target = sorted((width_px / LABEL_PX_PER_M, height_px / LABEL_PX_PER_M))
+    long_first = world[0] >= world[1]
+    gains = [target[1] / world[0], target[0] / world[1]] if long_first else \
+        [target[0] / world[0], target[1] / world[1]]
+    if all(abs(g - 1.0) < 1e-3 for g in gains) and shift_m == 0.0:
+        return
+    units = [e / np.linalg.norm(e) for e in edges]
+    offsets = points - centre
+    along = [offsets @ u for u in units]
+    fitted = centre + offsets + sum((g - 1.0) * a[:, None] * u
+                                    for g, a, u in zip(gains, along, units, strict=True))
+    if shift_m:
+        long_unit = units[0] if long_first else units[1]
+        up = long_unit @ m
+        sign = 1.0 if up[2] >= 0.0 else -1.0
+        fitted = fitted + long_unit * (sign * shift_m / float(np.linalg.norm(up)))
+    mesh.GetPointsAttr().Set(Vt.Vec3fArray([Gf.Vec3f(*map(float, q)) for q in fitted]))
+    mesh.GetExtentAttr().Set(UsdGeom.PointBased.ComputeExtent(mesh.GetPointsAttr().Get()))
 
 
 def _label_pose(ladder_prim: Usd.Prim) -> tuple[list[float], float] | None:
