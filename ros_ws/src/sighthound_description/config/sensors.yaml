@@ -44,12 +44,14 @@ sensors:
   # `intrinsics` (fx, fy, cx, cy, model, d), once calibrated (tests/robot/calibration), is what
   # its driver publishes; fx_px stays the simulator's pinhole.
   cameras:
-    # The B2's optical cameras: 1280 x 720 at 15 Hz over 110 x 62 degrees (Unitree's B2 docs),
-    # which both fit an equidistant lens of f = 666 px (640 px / 0.96 rad, 360 px / 0.54 rad):
-    # 666 px is the centre's focal length and the edges bend, so 3D from the image's edges waits
-    # for a calibration (camera_calibration's fisheye model).
+    # The B2's optical cameras: 1280 x 720 at 15 Hz (Unitree's B2 docs). The front one is
+    # calibrated on the robot (28 Nov 2026: 27 views of the Zivid board, plumb_bob, RMS 0.15 px):
+    # f 498 px, about 106 x 72 degrees, the image shrunk by its lens 2.6 % at the side edges and
+    # 12 % in the corners. The rear one is not calibrated yet: 666 px from Unitree's 110 degrees.
     - {name: front_optical, frame: f_oc_link, namespace: /camera/front_optical, depth: false,
-       width_px: 1280, height_px: 720, fx_px: 666.0, near_m: 0.05, far_m: 100.0, rate_hz: 15.0,
+       width_px: 1280, height_px: 720, fx_px: 498.1, near_m: 0.05, far_m: 100.0, rate_hz: 15.0,
+       intrinsics: {fx: 497.44, fy: 498.82, cx: 638.49, cy: 331.43, model: plumb_bob,
+                    d: [0.005068, -0.051216, -0.001080, -0.000583, 0.011371]},
        robot: {b2_stream: {address: 230.1.1.1, port: 1720}}}
     - {name: rear_optical, frame: r_oc_link, namespace: /camera/rear_optical, depth: false,
        width_px: 1280, height_px: 720, fx_px: 666.0, near_m: 0.05, far_m: 100.0, rate_hz: 15.0,
