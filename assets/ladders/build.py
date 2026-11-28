@@ -108,6 +108,17 @@ STEP_ALU = {'rails': 'aluminium', 'cap': 'plastic_grey', 'feet': 'plastic_black'
 RECONSTRUCTED = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder_01.blend',
                  'label_at': (0.30, -0.377, 1.022),
                  'facts': {'steps': 7, 'material': 'aluminium', 'maker': 'Layher'}}
+#: The team's reconstructions of two more venue ladders (28 Nov 2026), metric, parts named: a HACA
+#: three-section aluminium combination ladder standing as an A-frame (6 rungs a section, its own
+#: safety label modelled), the inspection label on the outer face of the base section's left stile
+#: between rungs 03 and 04; and a two-step aluminium double stepladder, the label on the outer face
+#: of its inspection side's left stile between the treads.
+RECONSTRUCTED_COMBI = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder_02.blend',
+                       'label_at': (-0.385, -0.275, 0.84),
+                       'facts': {'steps': 6, 'material': 'aluminium', 'maker': 'HACA'}}
+RECONSTRUCTED_STEP_2 = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder_03.blend',
+                        'label_at': (-0.201, 0.19, 0.32),
+                        'facts': {'steps': 2, 'material': 'aluminium'}}
 
 #: The ladders the worlds use: name -> (builder, its settings).
 LADDERS = {
@@ -164,6 +175,8 @@ LADDERS = {
     'reconstructed_step_alu_7_strap_missing': ('import_blend', {
         **RECONSTRUCTED, 'drop': ('Restraint webbing · N', 'Restraint webbing · F'),
         'defects': ['spreader_missing']}),
+    'reconstructed_combi_alu_3x6': ('import_blend', RECONSTRUCTED_COMBI),
+    'reconstructed_step_alu_2': ('import_blend', RECONSTRUCTED_STEP_2),
 }
 
 #: Points a preview render closes in on (a defect's place), filled while a ladder is built.
@@ -1124,6 +1137,7 @@ CHECKLIST_TYPES = {
     'polyhaven_wooden': 'anlegeleiter', 'sketchfab_fiberglass_step': 'stehleiter',
     'reconstructed_step_alu_7': 'stehleiter', 'reconstructed_step_alu_7_shoe_missing': 'stehleiter',
     'reconstructed_step_alu_7_strap_missing': 'stehleiter',
+    'reconstructed_combi_alu_3x6': 'mehrzweckleiter', 'reconstructed_step_alu_2': 'stehleiter',
 }
 
 #: Each builder's rail material as the form names it (form.toml), where no `rails` setting says.

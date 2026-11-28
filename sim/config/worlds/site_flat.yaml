@@ -169,6 +169,15 @@ ladders:
      label_shift_m: -0.488,
      plate: {maker: Layher, type: Sprossen-Doppelleiter, article: '1041.007', steps: 7,
              length_m: 1.95, weight_kg: 7.8, number: 3}}
+  # The team's reconstructions of two more venue ladders (28 Nov 2026): the HACA combination
+  # ladder standing as an A-frame, and the two-step double stepladder. Their type plates are not
+  # known yet: an AprilTag names them, as on the generic ladders.
+  - {id: L18, type: reconstructed_combi_alu_3x6, usd: ladders/reconstructed_combi_alu_3x6.usd,
+     xyz: [13.2, 5.9, 0.0], rpy: [0, 0, 0], placement: open, as an A-frame, defects: [],
+     label: valid, marker: apriltag, expected: PASS}
+  - {id: L19, type: reconstructed_step_alu_2, usd: ladders/reconstructed_step_alu_2.usd,
+     xyz: [0.0, 5.5, 0.0], rpy: [0, 0, 30], placement: open, defects: [], label: valid,
+     marker: apriltag, expected: PASS}
 
 light:
   hdri: hdri/abandoned_construction.hdr
