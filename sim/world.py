@@ -4,10 +4,14 @@ A world file (config/worlds/<name>.yaml) lists:
 - ``ground``: a concrete ``slab`` or generated ``terrain`` (terrain.py), with its material;
 - ``boxes`` (walls, columns, slabs, big bags, timber) as UV-mapped meshes, and ``tubes``
   (scaffolding), each a static collider with a PBR material;
-- ``props``: third-party USD models (assets/manifest.yaml), placed and made static colliders;
+- ``props``: third-party USD models (assets/manifest.yaml), placed and made static colliders
+  (``approximation: keep`` leaves the colliders a model brings, as a building's);
 - ``ladders``: the ladder USDs the Blender factory builds (assets/ladders), each with its true
   condition, published as ground truth on ``/sim/ladders``;
 - ``light``: an HDRI dome and a sun.
+Optional: ``robot_start`` (xy, yaw_deg) and ``cameras`` (names of the sensor profile's cameras and
+sim_cameras), read by sim.py; ``keepout`` (zones in the world frame), read by
+tests/sim/world_zones.py.
 Materials are UsdPreviewSurface over CC0 texture sets (``materials``). Lengths in metres, angles
 in degrees in the YAML. Sim-only, so Python.
 """
@@ -206,13 +210,17 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
     UsdGeom.SetStageMetersPerUnit(stage, 1.0)
     mats = {name: material(stage, name, spec, assets) for name, spec in cfg['materials'].items()}
     ground = cfg['ground']
-    ground_at = _flat
+    # Where things stand (level_m, default 0); the slab can lie lower as a safety net
+    # (slab_top_m), for a building with floors of its own.
+    level_m = float(ground.get('level_m', 0.0))
+    ground_at = _level(level_m)
     # Boxes collide as solid convex shapes; a triangle mesh is hollow, and a foot that starts
     # inside it stays inside.
     approximation = 'convexHull'
     if ground['type'] == 'slab':
         prim = box_mesh(stage, '/World/Ground', [*ground['size'], 0.3], ground.get('tile_m', 2.0))
-        _xform(prim, [ground.get('centre', [0, 0])[0], ground.get('centre', [0, 0])[1], -0.15])
+        _xform(prim, [ground.get('centre', [0, 0])[0], ground.get('centre', [0, 0])[1],
+                      float(ground.get('slab_top_m', level_m)) - 0.15])
     else:
         import terrain
 
@@ -284,7 +292,8 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
             for part in prim.GetChildren():
                 part.SetActive(part.GetName().startswith(tuple(prop['keep'])))
         # A building (a scanned room) collides as its triangles: its convex hull would be solid.
-        if prop.get('collision', True):
+        # `approximation: keep` leaves the model's own colliders, authored for its stage.
+        if prop.get('collision', True) and prop.get('approximation') != 'keep':
             _collide_all(prim, prop.get('approximation', 'convexHull'))
     rng = np.random.default_rng(seed) if seed is not None else None
     jitter = cfg.get('ladder_jitter', {'xy_m': 0.5, 'yaw_deg': 20.0})
@@ -385,7 +394,7 @@ def check_placement(stage: Usd.Stage, cfg: dict, tolerance_m: float = 0.01) -> l
     than 3 cm above the ground without a structure or prop within 3 cm under it.
     """
     ground = cfg['ground']
-    ground_at = _flat
+    ground_at = _level(float(ground.get('level_m', 0.0)))
     if ground['type'] != 'slab':
         import terrain
 
@@ -398,9 +407,10 @@ def check_placement(stage: Usd.Stage, cfg: dict, tolerance_m: float = 0.01) -> l
         return list(parent.GetChildren()) if parent else []
 
     boxes = []
-    # A building prop (a scanned room, collision `approximation: none`) holds the ladders: its
-    # bounding box says nothing about where its walls are.
-    buildings = {p['name'] for p in cfg.get('props', []) if p.get('approximation') == 'none'}
+    # A building prop (a scanned room, collision `approximation: none` or `keep`) holds the
+    # ladders: its bounding box says nothing about where its walls are.
+    buildings = {p['name'] for p in cfg.get('props', [])
+                 if p.get('approximation') in ('none', 'keep')}
     for group, path in (('Site', '/World/Site'), ('Props', '/World/Props')):
         for prim in children(path):
             if group == 'Props' and prim.GetName() in buildings:
@@ -418,6 +428,9 @@ def check_placement(stage: Usd.Stage, cfg: dict, tolerance_m: float = 0.01) -> l
     items = ([('Ladder', p) for p in children('/World/Ladders')]
              + [('Prop', p) for p in children('/World/Props')])
     for kind, item in items:
+        # A building has floors of its own at other heights (a sunken courtyard): not checked.
+        if kind == 'Prop' and item.GetName() in buildings:
+            continue
         parts = []
         for prim in Usd.PrimRange(item):
             if not prim.IsA(UsdGeom.Mesh) or prim.GetName().startswith(OVERLAY_PREFIXES):
@@ -504,6 +517,11 @@ def _ground_tilt_deg(ground_at, x: float, y: float) -> np.ndarray:
 
 def _flat(_x: float, _y: float) -> float:
     return 0.0
+
+
+def _level(height_m: float):
+    """Return a ground height function for ground at one height (m)."""
+    return lambda _x, _y: height_m
 
 
 def _sampler(heights: np.ndarray, cell: float, origin):
