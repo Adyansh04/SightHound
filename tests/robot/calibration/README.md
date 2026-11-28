@@ -7,10 +7,10 @@ corners. The D455 needs none: its factory calibration comes with its `camera_inf
 | File | What it does |
 |---|---|
 | `board.py` | The board and its detection (OpenCV's sector-based checkerboard finder, sub-pixel corners) |
-| `capture_frames.py` | Keeps frames of the board that are sharp, held still and add coverage; prints which image cells are still missing |
+| `capture_frames.py` | Keeps frames of the board that are sharp, held still and add coverage; serves a page with the live image, the coverage, what to do next and the steps (`page.html`), and records the camera to a bag meanwhile |
 | `calibrate.py` | Fits pinhole (plumb_bob and rational) and fisheye models, drops outlier views, keeps the model that fits the image's edges best; writes the camera_info YAML, a report and an undistorted frame |
 | `lidar_overlay.py` | Draws the lidar's points on the image with the calibration and the URDF's mount, to check both |
-| `test_calibration.py` | Recovers a known camera from rendered views of the board (`python3 -m pytest tests/robot/calibration`) |
+| `test_calibration.py`, `test_page.py` | Recover a known camera from rendered views of the board; the page's answers (`python3 -m pytest tests/robot/calibration`, the page's test in the stack container) |
 
 ## On the robot
 
@@ -22,12 +22,17 @@ ros2 launch sighthound_bringup robot_sensors.launch.py
 ```
 
 1. Capture 50 frames of the front camera. Hold the board still in each place, 0.4 to 1.2 m away,
-   flat and tilted (up to about 45 degrees), and bring it to every edge and corner of the image
-   until the printed grid shows no `.`:
+   flat and tilted (up to about 45 degrees), and bring it to every edge and corner of the image:
 
    ```bash
    python3 tests/robot/calibration/capture_frames.py /camera/front_optical/color/image_raw data/calibration/front_optical
    ```
+
+   Open http://192.168.123.222:8090 on the laptop (the Orin on the cable; `--port` changes it):
+   the live image with the board's corners and the cells covered, what to do next and the steps.
+   Meanwhile the camera's JPEG stream (raw images when it has none), its `camera_info` and TF go
+   into `data/calibration/front_optical/bag_<time>/` (MCAP; `--no-bag` records nothing). At 50
+   frames the page says Done; Ctrl-C ends the tool and closes the bag.
 
 2. Calibrate (on the robot or on the laptop after copying the folder):
 

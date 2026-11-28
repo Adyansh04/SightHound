@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera calibration</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #ffffff; --text: #1c1c1c; --muted: #5d5d5d; --line: #dcdcd8;
+          --ok: #1f7a3a; --warn: #9a6300; --bad: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161616; --panel: #202020; --text: #ececec; --muted: #a8a8a8; --line: #343434;
+            --ok: #5cc27a; --warn: #e0a640; --bad: #f07067; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex;
+           gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header code { color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 1fr); gap: 16px;
+         padding: 16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .view img { width: 100%; height: auto; display: block; border-radius: 6px; background: #000; }
+  .state { font-size: 22px; font-weight: 600; margin: 12px 0 4px; }
+  .state.ok { color: var(--ok); } .state.warn { color: var(--warn); } .state.bad { color: var(--bad); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+           padding: 12px 14px; margin-bottom: 12px; }
+  .panel h2 { font-size: 14px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
+  .big { font-size: 28px; font-weight: 700; }
+  .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 6px; }
+  .bar div { height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+  .grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; margin-top: 8px; }
+  .grid span { aspect-ratio: 16 / 9; background: var(--line); border-radius: 2px; }
+  .grid span.on { background: var(--ok); }
+  ol { margin: 0; padding-left: 20px; } li { margin-bottom: 6px; }
+  code.cmd { display: block; white-space: pre-wrap; word-break: break-all; font-size: 13px;
+             background: var(--bg); padding: 8px; border-radius: 6px; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Camera calibration</h1><code id="topic"></code>
+  <span class="muted">Zivid ZVD-CB01: 7 x 8 squares of 30 mm, 6 x 7 inner corners</span>
+</header>
+<main>
+  <section class="view">
+    <img src="/stream" alt="The camera's live image: the board's corners drawn when found, the image cells already covered tinted green">
+    <div id="state" class="state">Connecting</div>
+    <div id="missing" class="muted"></div>
+  </section>
+  <aside>
+    <div class="panel">
+      <h2>Frames kept</h2>
+      <div class="big"><span id="kept">0</span> / <span id="count">50</span></div>
+      <div class="bar"><div id="progress"></div></div>
+      <div class="muted" style="margin-top:6px">Image covered: <span id="cells">0</span> of 48 cells,
+        <span id="poses">0</span> board poses</div>
+      <div class="grid" id="grid" aria-label="The image cells covered so far"></div>
+    </div>
+    <div class="panel">
+      <h2>What to do</h2>
+      <ol>
+        <li>The robot stands still (or lies down) for the whole capture; nobody touches it.</li>
+        <li>Hold the board 0.4 to 1.2 m from the camera with the <b>whole</b> board in view:
+          coloured corners mean it is found.</li>
+        <li>Hold it still for about a second in each place until the count goes up.</li>
+        <li>Cover the whole image, the edges and corners most: green cells are done, and the line
+          under the image names the parts still missing.</li>
+        <li>Vary the board: near and far, and tilted up to about 45 degrees left, right, up and
+          down.</li>
+        <li>At the last frame the capture stops by itself. Press Ctrl-C in the terminal, which also
+          closes the recording, then run the command below.</li>
+      </ol>
+    </div>
+    <div class="panel">
+      <h2>Then</h2>
+      <code class="cmd" id="next"></code>
+      <div class="muted" style="margin-top:8px">Recording: <code id="bag"></code></div>
+    </div>
+  </aside>
+</main>
+<script>
+  const grid = document.getElementById('grid');
+  for (let i = 0; i < 48; i++) grid.appendChild(document.createElement('span'));
+  function tone(state) {
+    if (/^(Kept|Done)/.test(state)) return 'ok';
+    if (/^(Board not found|Waiting|Connecting|Lost)/.test(state)) return 'bad';
+    return 'warn';
+  }
+  async function poll() {
+    try {
+      const s = await (await fetch('/status', {cache: 'no-store'})).json();
+      document.getElementById('topic').textContent = s.topic;
+      document.getElementById('kept').textContent = s.kept;
+      document.getElementById('count').textContent = s.count;
+      document.getElementById('progress').style.width = Math.min(100, 100 * s.kept / s.count) + '%';
+      document.getElementById('poses').textContent = s.poses;
+      const flat = (s.covered || []).flat();
+      document.getElementById('cells').textContent = flat.filter(Boolean).length;
+      flat.forEach((on, i) => grid.children[i] && grid.children[i].classList.toggle('on', on));
+      const state = s.done ? 'Done: all frames kept. Press Ctrl-C in the terminal, then calibrate.'
+                           : s.state;
+      const el = document.getElementById('state');
+      el.textContent = state;
+      el.className = 'state ' + tone(state);
+      document.getElementById('missing').textContent = s.done ? '' :
+        (s.missing && s.missing.length ? 'Still missing: ' + s.missing.join(', ')
+                                       : 'The whole image is covered: now vary the distance and tilt.');
+      document.getElementById('next').textContent = s.next;
+      document.getElementById('bag').textContent = s.bag;
+    } catch (e) {
+      const el = document.getElementById('state');
+      el.textContent = 'Lost the capture tool: is it still running?';
+      el.className = 'state bad';
+    }
+  }
+  setInterval(poll, 500);
+  poll();
+</script>
+</body>
+</html>
