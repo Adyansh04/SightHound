@@ -10,7 +10,9 @@ __pycache__/
 # Rust
 target/
 # Large or fetched assets, data and recordings (fetched or recorded locally, never committed)
-data/
+data/*
+# nesseler's ladder form, site checklists and photos: the protocol's reference.
+!data/nesseler-data/
 ros_ws/src/sighthound_description/meshes/*.dae
 *.mcap
 *.db3
