@@ -26,19 +26,25 @@ ladders:
      xyz: [2.6, -1.9, 0.0], rpy: [0, 0, 20], placement: open, jitter: false, defects: [],
      label: valid, marker: strip, expected: PASS,
      strip: {number: 1, height_mm: 34, where: 'Layher step ladder: front face of the 3rd step from the bottom (0.67 m up), centred along it, on one climbing side'},
-     type_plate: {maker: Layher, type: Sprossen-Doppelleiter, article: '1041.007', steps: 7, length_m: 1.95, weight_kg: 7.8, where: 'Layher: outer face of a front stile, between the 4th and 5th step from the bottom (about 1.0 m up)'}}
+     type_plate: {pruefschild: M}}
   - {id: L2, type: reconstructed_combi_alu_3x6, usd: ladders/reconstructed_combi_alu_3x6.usd,
      xyz: [-0.6, -2.2, 0.0], rpy: [0, 0, 0], placement: open as an A-frame, jitter: false,
      defects: [], label: valid, marker: strip, expected: PASS,
      strip: {number: 2, height_mm: 42, where: 'HACA combination ladder (A-frame): front of the 3rd rung of the wide base section (0.70 m up), centred, outer side'},
-     type_plate: {maker: HACA, type: Mehrzweckleiter 3 x 6, steps_word: Sprossen, steps: 6, length_m: 1.81, where: 'HACA: outer face of the base section stile, between rungs 3 and 4 (about 0.85 m up), along it'}}
+     type_plate: {pruefschild: L}}
   # Fallen: the two-step tipped over onto a side, its A-frame flat on the floor (about its
   # depth axis y). Its strip tag on the top step's front still faces sideways when it lies.
   - {id: L3, type: reconstructed_step_alu_2, usd: ladders/reconstructed_step_alu_2.usd,
      xyz: [1.2, 0.9, 0.211], rpy: [0, 90, -30], placement: fallen over onto its side,
      jitter: false, defects: [], label: valid, marker: strip, expected: FAIL,
      strip: {number: 3, height_mm: 31, where: 'Two-step ladder: front face of the top step (0.43 m up), centred, on its inspection side'},
-     type_plate: {maker: euroline, type: Alu-Stufenstehleiter, steps: 2, length_m: 0.69, where: 'Two-step: outer face of the inspection side stile, between the steps (about 0.3 m up), along it'}}
+     type_plate: {pruefschild: B}}
+  # The wooden double ladder lying flat along the east wall, its tagged side to the room.
+  - {id: L4, type: reconstructed_wood_double_10, usd: ladders/reconstructed_wood_double_10.usd,
+     xyz: [3.9, -0.9, 0.0], rpy: [0, 0, 0], placement: lying flat on the floor, jitter: false,
+     defects: [], label: valid, marker: strip, expected: FAIL,
+     strip: {number: 4, height_mm: 58, where: 'Wooden ladder: outer face of a stile, about 0.9 m from its foot, along it'},
+     type_plate: {pruefschild: W}}
 # An indoor room: the scan's nine pendant luminaires light it, one lamp under each opal diffuser
 # strip (6 cm x 1.48 m, 1.5 cm below it), as the scan's own ceiling (2.78-2.87 m) closes the room to
 # the sky. Intensity tuned on renders of the ladders from the B2's camera height.

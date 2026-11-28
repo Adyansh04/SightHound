@@ -572,6 +572,11 @@ def main() -> None:
              ladders(Path(__file__).resolve().parents[2] / 'sim/config/worlds')
              if ladder.get('type_plate')}
     for ladder_id, spec in typed.items():
+        if spec.get('pruefschild'):
+            # The venue's orange inspection label (pruefschilder.pdf), already upright.
+            Image.open(Path(__file__).resolve().parent / 'pruefschilder' /
+                       f'{spec["pruefschild"]}.png').save(out / f'{ladder_id}_typeplate_valid.png')
+            continue
         # Upright on the stile: Layher's strip as it is, a white plate along the rail.
         image = type_plate(spec)
         (image if image.height > image.width else image.rotate(90, expand=True)).save(

@@ -60,6 +60,8 @@ MATERIALS = {
     'duct_tape': {'kit': 'duct_tape', 'colour': (0.55, 0.55, 0.57), 'metallic': 0.2, 'roughness': 0.5},
     'rope': {'colour': (0.85, 0.75, 0.2), 'roughness': 0.85},
     'label': {'colour': (0.96, 0.96, 0.94), 'roughness': 0.5},
+    # Varnished pine: the wooden ladder's own procedural wood does not survive the USD export.
+    'wood': {'colour': (0.62, 0.43, 0.25), 'roughness': 0.6},
 }
 #: Decal and print materials: an RGBA image of the kit, cut out by its alpha, and a roughness.
 OVERLAYS = {
@@ -131,6 +133,20 @@ RECONSTRUCTED_STEP_2 = {'file': Path(__file__).resolve().parent / 'reconstructed
                         'label_normal': (0.0, 0.930, 0.367), 'label_along': (-1.0, 0.0, 0.0),
                         'plate_at': (-0.201, 0.19, 0.32),
                         'facts': {'steps': 2, 'material': 'aluminium'}}
+#: A wooden double ladder, 10 rungs a side, modelled folded and lying flat (2.92 x 0.8 m, 0.15 m
+#: high): its stiles' 64 mm faces stand upright, so the tag and the orange label go on the lower
+#: left stile's outer face, which faces sideways (the label view's way) as the ladder lies.
+RECONSTRUCTED_WOOD = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder_04.blend',
+                      'label_at': (-0.2081, 0.8885, 0.032), 'label_normal': (-0.999, 0.047, 0.0),
+                      'label_along': (0.0, -1.0, 0.0), 'plate_at': (-0.1702, 1.6867, 0.032),
+                      'plate_normal': (-0.999, 0.047, 0.0), 'plate_along': (0.0, 1.0, 0.0),
+                      'recolour': {'wooden stile': 'wood', 'rung': 'wood', 'hinge': 'steel',
+                                   'tie rod': 'steel', 'fixing': 'steel'},
+                      'facts': {'steps': 10, 'material': 'wood'}}
+#: An aluminium platform step ladder, 1.56 m (in the library, not yet in a world).
+RECONSTRUCTED_PLATFORM = {
+    'file': Path(__file__).resolve().parent / 'reconstructed/ladder_05.blend', 'label_at': None,
+    'facts': {'material': 'aluminium'}}
 
 #: The ladders the worlds use: name -> (builder, its settings).
 LADDERS = {
@@ -189,6 +205,8 @@ LADDERS = {
         'defects': ['spreader_missing']}),
     'reconstructed_combi_alu_3x6': ('import_blend', RECONSTRUCTED_COMBI),
     'reconstructed_step_alu_2': ('import_blend', RECONSTRUCTED_STEP_2),
+    'reconstructed_wood_double_10': ('import_blend', RECONSTRUCTED_WOOD),
+    'reconstructed_platform_alu': ('import_blend', RECONSTRUCTED_PLATFORM),
 }
 
 #: Points a preview render closes in on (a defect's place), filled while a ladder is built.
@@ -1078,7 +1096,8 @@ def flatten_materials(textures: Path) -> None:
 
 
 def import_model(kind: str, file: str, label_at, recolour=None, scale: float = 1.0,
-                 drop=(), label_along=None, label_normal=None, plate_at=None) -> None:
+                 drop=(), label_along=None, label_normal=None, plate_at=None,
+                 plate_normal=None, plate_along=None) -> None:
     """Import a downloaded ladder, scaled to metres, and add our label at a point (metres).
     Parts named in `drop` are left out: a defect variant with a part gone. A file is found under
     the assets folder unless its path is absolute."""
@@ -1126,7 +1145,12 @@ def import_model(kind: str, file: str, label_at, recolour=None, scale: float = 1
         stick_label(Vector(label_at) + normal * 0.001, normal, Vector(label_along or (0, 0, 1)))
     elif label_at is not None:
         label_near(label_at, label_along)
-    if plate_at is not None and (plate := label_near(plate_at)) is not None:
+    if plate_at is not None and plate_normal is not None:
+        normal = Vector(plate_normal).normalized()
+        plate = stick_label(Vector(plate_at) + normal * 0.001, normal, Vector(plate_along))
+    else:
+        plate = label_near(plate_at) if plate_at is not None else None
+    if plate is not None:
         plate.name, plate.data.name = 'print_plate', 'print_plate_mesh'
 
 
@@ -1157,6 +1181,7 @@ CHECKLIST_TYPES = {
     'reconstructed_step_alu_7': 'stehleiter', 'reconstructed_step_alu_7_shoe_missing': 'stehleiter',
     'reconstructed_step_alu_7_strap_missing': 'stehleiter',
     'reconstructed_combi_alu_3x6': 'mehrzweckleiter', 'reconstructed_step_alu_2': 'stehleiter',
+    'reconstructed_wood_double_10': 'stehleiter', 'reconstructed_platform_alu': 'podestleiter',
 }
 
 #: Each builder's rail material as the form names it (form.toml), where no `rails` setting says.
@@ -1406,7 +1431,8 @@ def main() -> None:
             import_model(builder, settings['file'], settings['label_at'], settings.get('recolour'),
                          settings.get('scale', 1.0), settings.get('drop', ()),
                          settings.get('label_along'), settings.get('label_normal'),
-                         settings.get('plate_at'))
+                         settings.get('plate_at'), settings.get('plate_normal'),
+                         settings.get('plate_along'))
         if builder in ('step', 'twin', 'leaning', 'podium', 'extension', 'multi', 'lean_step'):
             map_uvs()
         if args.models:
