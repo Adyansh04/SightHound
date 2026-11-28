@@ -113,8 +113,11 @@ ladder_localizer:
     # site_flat run of 28 Nov 2026 (its depth frames cut round each ladder; the ladder-twin
     # notes): the right model fits at 1.1-1.3 cm and the next with other facts 1.3-6.9 cm worse;
     # 12 named right, 0 wrong, 5 left unnamed (a wall or column in the cut, which the localizer's
-    # masks drop; an unlocked stepladder between two models; a lying ladder seen once). About
-    # 0.4 s a match on one core.
+    # masks drop; an unlocked stepladder between two models; a lying ladder seen once). Live in
+    # the localize gate (SAM 3.1 masks, up to 8 views from 4 stations, the robot teleported):
+    # 11 named right, 0 wrong, 6 unnamed; the error grows to 3-5 cm there as the map shifts with
+    # each teleport (a wrong model's best was 7.2 cm), so max_error_m stays 5 cm. About 0.5 s a
+    # match on one core.
     models_dir: "/sighthound/data/assets/ladders/models"
     match:
       voxel_m: 0.025

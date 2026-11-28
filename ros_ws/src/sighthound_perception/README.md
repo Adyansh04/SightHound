@@ -72,7 +72,8 @@ stands, one `ObserveLadder` goal per station:
    scores `match.min_margin_m` worse, and cameras saw the ladder from two places; otherwise
    `model` stays empty. The name, its error and margin, and where the model sits go out with the
    fit (`model`, `model_error`, `model_margin`, `model_pose` on `/ladders`). On the 17-ladder run
-   of 28 Nov 2026: 12 named right, none wrong, 5 left unnamed.
+   of 28 Nov 2026: 12 named right, none wrong, 5 left unnamed; live in the localize gate: 11
+   named right, none wrong, 6 left unnamed.
 
 ## Where to stand
 
