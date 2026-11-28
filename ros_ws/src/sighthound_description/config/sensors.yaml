@@ -68,6 +68,15 @@ sensors:
        optical: {frame: head_color_optical_frame, xyz_m: [0.0, -0.0591, 0.0],
                  rpy_deg: [-90.0, 0.0, -90.0]},
        depth_noise: {baseline_m: 0.095, min_m: 0.4}, robot: realsense}
+  # Cameras only the simulator draws, for a world that names them in its `cameras` (sim/sim.py):
+  # the B2's own depth cameras (f_dc_link and r_dc_link, 45 degrees down), which Unitree does not
+  # stream on the real robot, so they have no `robot` entry and no driver. Their rate is low to
+  # keep the simulator fast.
+  sim_cameras:
+    - {name: front_depth, frame: f_dc_link, namespace: /camera/front, depth: true,
+       width_px: 848, height_px: 480, fx_px: 425.0, near_m: 0.1, far_m: 10.0, rate_hz: 5.0}
+    - {name: rear_depth, frame: r_dc_link, namespace: /camera/rear, depth: true,
+       width_px: 848, height_px: 480, fx_px: 425.0, near_m: 0.1, far_m: 10.0, rate_hz: 5.0}
   depth_noise: {baseline_m: 0.050, subpixel_px: 0.08, min_m: 0.28, max_m: 6.0,
                 # A pixel whose neighbours differ by more than this share of its depth is a hole.
                 edge_ratio: 0.08}

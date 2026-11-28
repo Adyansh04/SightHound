@@ -8,8 +8,8 @@ HEADLESS, LIVESTREAM and SHOWCASE (true or false), WORLD (a file in config/world
 integer) and RUN_S (seconds) override app.headless, app.livestream.enabled, app.showcase,
 world.name, world.seed and app.run_s. REAL_TIME_FACTOR (app.real_time_factor) slows the frames
 against the wall clock, every frame rendered as at full speed, for a GPU that cannot keep up;
-SIM_CAMERAS (sensor profile names, comma separated) keeps only those cameras. KIT_ARGS adds Kit
-arguments, space separated, such as --/plugins/carb.tasking.plugin/threadCount=8 (fewer worker
+SIM_CAMERAS (sensor profile names, comma separated, sim_cameras included) keeps only those
+cameras (over the world's `cameras`). KIT_ARGS adds Kit arguments, space separated, such as --/plugins/carb.tasking.plugin/threadCount=8 (fewer worker
 threads, for a machine with little memory). Python because Isaac Sim's scripting API is Python.
 After piper's sim/sim.py.
 """
@@ -18,10 +18,12 @@ from __future__ import annotations
 
 import argparse
 import logging
+import math
 import os
 import signal
 import sys
 import threading
+from pathlib import Path
 
 import yaml
 
@@ -52,12 +54,25 @@ def load_config(path: str) -> dict:
         cfg['app']['run_s'] = float(os.getenv('RUN_S'))
     if os.getenv('REAL_TIME_FACTOR'):
         cfg['app']['real_time_factor'] = float(os.getenv('REAL_TIME_FACTOR'))
-    if os.getenv('SIM_CAMERAS'):
-        keep = os.getenv('SIM_CAMERAS').split(',')
-        unknown = set(keep) - {c['name'] for c in cfg['sensors']['cameras']}
+    world_file = Path(__file__).resolve().parent / 'config/worlds' / f'{cfg["world"]["name"]}.yaml'
+    world_cfg = yaml.safe_load(world_file.read_text())
+    # A world sets where the robot starts and which cameras it carries (its own `cameras`, which
+    # may name the profile's sim_cameras); SIM_CAMERAS overrides it.
+    if 'robot_start' in world_cfg:
+        start = world_cfg['robot_start']
+        cfg['robot']['start_xy'] = start['xy']
+        cfg['robot']['start_yaw'] = math.radians(float(start['yaw_deg']))
+    cameras = cfg['sensors']['cameras']
+    available = cameras + cfg['sensors'].get('sim_cameras', [])
+    keep = os.getenv('SIM_CAMERAS', '').split(',') if os.getenv('SIM_CAMERAS') \
+        else world_cfg.get('cameras')
+    if keep:
+        unknown = set(keep) - {c['name'] for c in available}
         if unknown:
-            raise ValueError(f'SIM_CAMERAS names no camera of the sensor profile: {sorted(unknown)}')
-        cfg['sensors']['cameras'] = [c for c in cfg['sensors']['cameras'] if c['name'] in keep]
+            raise ValueError(f'SIM_CAMERAS or the world names no camera of the sensor profile: '
+                             f'{sorted(unknown)}')
+        cameras = [c for c in available if c['name'] in keep]
+    cfg['sensors']['cameras'] = cameras
     if os.getenv('FOLLOW_SIZE'):
         # The chase camera at another size, its field of view kept.
         follow = cfg['app']['follow_camera']
