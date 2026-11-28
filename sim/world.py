@@ -5,13 +5,14 @@ A world file (config/worlds/<name>.yaml) lists:
 - ``boxes`` (walls, columns, slabs, big bags, timber) as UV-mapped meshes, and ``tubes``
   (scaffolding), each a static collider with a PBR material;
 - ``props``: third-party USD models (assets/manifest.yaml), placed and made static colliders
-  (``approximation: keep`` leaves the colliders a model brings, as a building's);
+  (``approximation: keep`` leaves the colliders a model brings, as a building's; ``light_scale``
+  multiplies the intensity of the lights it brings, the dome apart);
 - ``ladders``: the ladder USDs the Blender factory builds (assets/ladders), each with its true
   condition, published as ground truth on ``/sim/ladders``;
 - ``light``: an HDRI dome and a sun.
 Optional: ``robot_start`` (xy, yaw_deg) and ``cameras`` (names of the sensor profile's cameras and
 sim_cameras), read by sim.py; ``keepout`` (zones in the world frame), read by
-tests/sim/world_zones.py.
+zones.py.
 Materials are UsdPreviewSurface over CC0 texture sets (``materials``). Lengths in metres, angles
 in degrees in the YAML. Sim-only, so Python.
 """
@@ -287,6 +288,13 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
         if prop.get('align') == 'terrain':
             rpy[:2] += _ground_tilt_deg(ground_at, *xyz[:2])
         _xform(prim, xyz, rpy, prop.get('scale'))
+        # A stage authored for another renderer's exposure: its own lights (the dome, the sky,
+        # left alone) scaled by `light_scale`.
+        if prop.get('light_scale'):
+            for light in Usd.PrimRange(prim):
+                if light.HasAPI(UsdLux.LightAPI) and not light.IsA(UsdLux.DomeLight):
+                    attr = light.GetAttribute('inputs:intensity')
+                    attr.Set(float(attr.Get()) * float(prop['light_scale']))
         # A kit asset (several variants side by side) keeps only the parts named in `keep`.
         if prop.get('keep'):
             for part in prim.GetChildren():

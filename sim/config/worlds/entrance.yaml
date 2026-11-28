@@ -35,7 +35,7 @@ ground:
 props:
   # Entrance.usdc sits at the world origin (its floor 0.034 m up on its own), so z is -level_m.
   - {name: entrance, usd: models/entrance/Entrance.usdc, xyz: [0.0, 0.0, -0.034],
-     approximation: keep}
+     approximation: keep, light_scale: 150.0}
   # Site objects from NVIDIA's SimReady assets (fire extinguishers, first-aid boxes, exit signs,
   # call points, hose cabinets, gas cylinders, scaffolding, helmets) go here once their USDs are
   # in data/assets (xyz is above level_m, along with the ladders; rpy in degrees):
@@ -120,8 +120,9 @@ ladders:
      entrance, jitter: false, defects: [spreader_unlocked], label: valid, marker: apriltag,
      expected: FAIL}
 
-# The stage lights itself (42 RectLights, a DomeLight, a distant light): ours is off. The film ISO
-# is tuned on the cameras' frames.
+# The stage lights itself (42 RectLights, a DomeLight, a distant light), authored for a far dimmer
+# exposure than ours: its lights are scaled (`light_scale` above) and ours is off. Both tuned on
+# the cameras' frames (mean 4 of 255 unscaled).
 light:
   dome_intensity: 0.0
   sun_intensity: 0.0
