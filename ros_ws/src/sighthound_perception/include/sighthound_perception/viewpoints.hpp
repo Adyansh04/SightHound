@@ -53,6 +53,19 @@ struct Station
     double walk_m = -1.0;        ///< The walk to it from the robot (reachFrom()), m; < 0 unknown.
     bool fill = false;           ///< Added where too few were free (fillStations()).
     bool one_viewpoint = false;  ///< A lone free spot's view at another heading.
+    bool label = false;          ///< A close view of the ladder's label (labelStations()).
+};
+
+/// The view number a label's station serves: none of a stance's views.
+inline constexpr std::uint8_t kLabelTarget = 255;
+
+/// Where to stand for a close, square view of a ladder's label.
+struct LabelRule
+{
+    double gap_m = 0.6;           ///< The camera to the label's face, m; 0 for no label view.
+    double camera_ahead_m = 0.4;  ///< The camera ahead of the trunk's centre, m.
+    double step_m = 0.15;         ///< Where blocked, this much further back...
+    double swing_rad = 0.35;      ///< ...after this far round the label either way, rad.
 };
 
 /// How many stations a ladder gets at least, when its views' windows find too few.
@@ -127,6 +140,23 @@ struct Reach
  */
 [[nodiscard]] std::vector<Station> candidateStations(
     const Footprint & footprint, double top_m, const ViewpointRule & rule);
+
+/**
+ * @brief Candidate stations for a close view of a ladder's label: the camera `gap_m` in front of
+ *        its face, then swung round the label either way, then the same `step_m` further back;
+ *        each facing the label, looking level, then nose up.
+ * @param[in] footprint The ladder's footprint (for the bearing and where along it the label is).
+ * @param[in] label     The label's centre, map, m.
+ * @param[in] normal    Its face's outward normal, map.
+ * @param[in] rule      The gaps.
+ * @return The candidates in that order, each `label` and serving kLabelTarget; none when the
+ *         face looks more up or down than sideways, or the rule's gap is 0.
+ */
+[[nodiscard]] std::vector<Station> labelStations(
+    const Footprint & footprint,
+    const std::array<double, 3> & label,
+    const std::array<double, 3> & normal,
+    const LabelRule & rule);
 
 /**
  * @brief Whether the robot can stand at a station: no cell under its footprint, a rectangle along

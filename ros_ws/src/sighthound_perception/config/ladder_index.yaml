@@ -97,6 +97,17 @@ ladders:
     fill_to: 3
     fill_spacing_m: 0.45
     fill_heading_rad: 0.3
+    # A close, square view of the label of the model the localizer named (its manifest's label
+    # box, on /ladders as label_position and label_normal), after the ring, looking level and nose
+    # up: the head camera label_gap_m in front of the label's face (the 40 mm inspection sticker
+    # is then about 43 px across with the D457, 61 px with the simulator's front camera, where the
+    # sticker reader reads the month from 28 px and the year from 60 px), the camera
+    # label_camera_ahead_m ahead of the trunk's centre. Where that spot is blocked, it swings
+    # label_swing_rad round the label either way, then steps label_step_m back. 0 m: no label view.
+    label_gap_m: 0.6
+    label_camera_ahead_m: 0.4
+    label_step_m: 0.15
+    label_swing_rad: 0.35
     view_margin_m: 0.5
     # m: where the sight line from view_margin_m on to this far outside the box crosses a lethal
     # cell (a wall close by the ladder: site_edges' L12, 0.3 m from the south wall, took a station

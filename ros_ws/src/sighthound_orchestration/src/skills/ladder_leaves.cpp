@@ -191,6 +191,10 @@ BT::PortsList NextStation::providedPorts()
         BT::OutputPort<std::string>(
             "postures", "The postures to take a view in there, separated by ';'."),
         BT::OutputPort<int>("station", "The station's index round the ladder, from 0."),
+        BT::OutputPort<std::string>(
+            "purpose",
+            "Why its views are taken, for CaptureEvidence: 'label' for the close view of the "
+            "ladder's label, else 'ring'."),
         BT::OutputPort<std::string>("outcome", "'station', 'done' or 'error'."),
     };
 }
@@ -339,6 +343,7 @@ void NextStation::handOn()
     setOutput("along_m", static_cast<double>(station.along_m));
     setOutput("postures", postures);
     setOutput("station", static_cast<int>(next_));
+    setOutput("purpose", std::string(station.label ? "label" : "ring"));
     setOutput("outcome", std::string("station"));
 }
 

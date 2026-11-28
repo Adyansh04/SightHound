@@ -103,6 +103,14 @@ taken by another view), for the image index and the protocol. After the first ch
 choices, one per view (`alternate`, with its view's number in `target`), which the patrol walks to
 only for a view whose first choice it could not reach.
 
+For a full inspection (all the stance's stations) of a ladder whose model the localizer named, one
+more first choice looks closely at its label (`label` on the station): the model's label box,
+placed on `/ladders` as `label_position` and `label_normal`, seen square from `label_gap_m`
+(0.6 m, camera to label), level and nose up; where that spot is blocked, it swings round the label
+`label_swing_rad` either way, then steps `label_step_m` back. It serves none of the stance's views,
+so the gaps and the one-viewpoint flag stay as they were; the patrol takes its views with the
+purpose `label`.
+
 ## Nodes
 
 | Node | Does |
