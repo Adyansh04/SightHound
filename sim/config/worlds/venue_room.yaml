@@ -23,7 +23,7 @@ props:
 
 ladders:
   - {id: L1, type: reconstructed_step_alu_7, usd: ladders/reconstructed_step_alu_7.usd,
-     xyz: [2.6, -1.9, 0.0], rpy: [0, 0, 20], placement: open, jitter: false, defects: [],
+     xyz: [2.6, -1.9, 0.0], rpy: [0, 0, 200], placement: open, jitter: false, defects: [],
      label: valid, marker: strip, expected: PASS,
      strip: {number: 1, height_mm: 34, where: 'Layher step ladder: front face of the 3rd step from the bottom (0.67 m up), centred along it, on one climbing side'},
      type_plate: {pruefschild: M}}
