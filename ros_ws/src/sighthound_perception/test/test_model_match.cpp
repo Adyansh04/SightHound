@@ -2,11 +2,16 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <ios>
 #include <numbers>
+#include <optional>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -19,6 +24,17 @@ namespace
 {
 
 using Vec = std::array<double, 3>;
+
+// The value of an optional the test asserted is set (the check below keeps the analysis sure).
+template <typename T>
+const T & checked(const std::optional<T> & value)
+{
+    if (!value)
+    {
+        throw std::logic_error("an optional the test asserted is empty");
+    }
+    return *value;
+}
 
 struct Surface
 {
@@ -51,8 +67,10 @@ struct Surface
     // A horizontal plate (a step) from (x0, y0) to (x1, y1) at height z, sampled every step_m.
     void plate(double x0, double x1, double y0, double y1, double z, double step_m)
     {
-        for (double x = x0; x <= x1 + 1e-9; x += step_m)
+        const int columns = static_cast<int>(std::floor(((x1 - x0) / step_m) + 1e-9));
+        for (int i = 0; i <= columns; ++i)
         {
+            const double x = x0 + (i * step_m);
             segment({x, y0, z}, {x, y1, z}, {0.0, 0.0, 1.0}, step_m);
         }
     }
@@ -81,7 +99,7 @@ LibraryModel stepLadder(
         const double x = -spread_m / 2.0 * (1.0 - (z / height_m));
         s.plate(x, x + 0.1, -half, half, z, 0.02);
     }
-    MatchParams params;
+    const MatchParams params;
     return {
         .name = name,
         .type = "stehleiter",
@@ -105,7 +123,7 @@ LibraryModel leaningLadder(const std::string & name, int rungs, double length_m)
         const double z = length_m * i / (rungs + 1);
         s.segment({0.025, -0.25, z}, {0.025, 0.25, z}, {0.0, 0.0, 1.0}, 0.01);
     }
-    MatchParams params;
+    const MatchParams params;
     return {
         .name = name,
         .type = "anlegeleiter",
@@ -254,13 +272,64 @@ TEST(ModelMatch, PicksTheStepLadderAmongOthersOfItsHeight)
     const auto match =
         matchModel(scene.points, scene.views, scene.footprint, 0.0, false, library, MatchParams{});
     ASSERT_TRUE(match.has_value());
-    EXPECT_EQ(match->model, "step5") << match->reason;
-    EXPECT_LT(match->ranked.front().error_m, 0.01);
-    EXPECT_GT(match->margin_m, 0.01);
+    const ModelMatch & got = checked(match);
+    EXPECT_EQ(got.model, "step5") << got.reason;
+    EXPECT_LT(got.ranked.front().error_m, 0.01);
+    EXPECT_GT(got.margin_m, 0.01);
     // The treads face the camera: the heading is the true one, not a half turn off.
     EXPECT_NEAR(
-        std::remainder(yawOf(match->ranked.front().pose) - yaw, 2.0 * std::numbers::pi), 0.0, 0.05);
-    EXPECT_NEAR(match->ranked.front().pose.translation[0], 2.0, 0.05);
+        std::remainder(yawOf(got.ranked.front().pose) - yaw, 2.0 * std::numbers::pi), 0.0, 0.05);
+    EXPECT_NEAR(got.ranked.front().pose.translation[0], 2.0, 0.05);
+}
+
+TEST(ModelMatch, TheLabelFacesAwayFromTheModelsMiddleAlongItsThinSide)
+{
+    // step_alu_5's label box: on a rear leg's side face, thin along y, on the -y side.
+    const LabelFace face =
+        labelFace({0.176, -0.241, 0.806}, {0.084, 0.006, 0.103}, {0.02, 0.0, 0.71});
+    EXPECT_NEAR(face.centre.x, 0.218, 1e-3);
+    EXPECT_NEAR(face.centre.y, -0.238, 1e-3);
+    EXPECT_NEAR(face.centre.z, 0.8575, 1e-3);
+    EXPECT_FLOAT_EQ(face.normal.x, 0.0F);
+    EXPECT_FLOAT_EQ(face.normal.y, -1.0F);
+    EXPECT_FLOAT_EQ(face.normal.z, 0.0F);
+    // Thin along x on the +x side.
+    const LabelFace front = labelFace({0.225, -0.42, 0.97}, {0.005, 0.09, 0.1}, {0.0, 0.0, 0.9});
+    EXPECT_FLOAT_EQ(front.normal.x, 1.0F);
+}
+
+TEST(ModelMatch, TheNamedModelsLabelIsPlacedInTheMap)
+{
+    std::vector<LibraryModel> library{
+        stepLadder("step5", R"({"steps":5})", 5, 1.4),
+        stepLadder("step6", R"({"steps":6})", 6, 1.4)};
+    library[0].label = LabelFace{
+        .centre = {.x = 0.2F, .y = -0.25F, .z = 0.85F},
+        .normal = {.x = 0.0F, .y = -1.0F, .z = 0.0F}};
+    const double yaw = 30.0 * std::numbers::pi / 180.0;
+    const Vec origin{2.0 - (3.0 * std::cos(yaw)), 1.0 - (3.0 * std::sin(yaw)), 1.0};
+    const Scene scene = see(library[0], rotationZ(yaw), 2.0, 1.0, origin);
+    const auto match =
+        matchModel(scene.points, scene.views, scene.footprint, 0.0, false, library, MatchParams{});
+    ASSERT_TRUE(match.has_value());
+    const ModelMatch & got = checked(match);
+    ASSERT_EQ(got.model, "step5") << got.reason;
+    ASSERT_TRUE(got.label.has_value());
+    // The truth: turned by yaw about z, moved to (2, 1).
+    const double c = std::cos(yaw);
+    const double s = std::sin(yaw);
+    EXPECT_NEAR(checked(got.label).centre.x, 2.0 + (c * 0.2) - (s * -0.25), 0.03);  // 3 cm
+    EXPECT_NEAR(checked(got.label).centre.y, 1.0 + (s * 0.2) + (c * -0.25), 0.03);
+    EXPECT_NEAR(checked(got.label).centre.z, 0.85, 0.03);
+    EXPECT_NEAR(checked(got.label).normal.x, s, 0.05);
+    EXPECT_NEAR(checked(got.label).normal.y, -c, 0.05);
+    // A model without a label gives none.
+    library[0].label.reset();
+    const auto plain =
+        matchModel(scene.points, scene.views, scene.footprint, 0.0, false, library, MatchParams{});
+    ASSERT_TRUE(plain.has_value());
+    const ModelMatch & bare = checked(plain);
+    EXPECT_FALSE(bare.label.has_value());
 }
 
 TEST(ModelMatch, NamesNoModelSeenFromOnePlace)
@@ -273,8 +342,9 @@ TEST(ModelMatch, NamesNoModelSeenFromOnePlace)
     const auto match =
         matchModel(scene.points, scene.views, scene.footprint, 0.0, false, library, MatchParams{});
     ASSERT_TRUE(match.has_value());
-    EXPECT_TRUE(match->model.empty());
-    EXPECT_NE(match->reason.find("place"), std::string::npos) << match->reason;
+    const ModelMatch & got = checked(match);
+    EXPECT_TRUE(got.model.empty());
+    EXPECT_NE(got.reason.find("place"), std::string::npos) << got.reason;
 }
 
 TEST(ModelMatch, NamesNoModelWhenOneWithOtherFactsFitsAlike)
@@ -286,8 +356,9 @@ TEST(ModelMatch, NamesNoModelWhenOneWithOtherFactsFitsAlike)
     const auto match =
         matchModel(scene.points, scene.views, scene.footprint, 0.0, false, library, MatchParams{});
     ASSERT_TRUE(match.has_value());
-    EXPECT_TRUE(match->model.empty());
-    EXPECT_NE(match->reason.find("nearly as well"), std::string::npos) << match->reason;
+    const ModelMatch & got = checked(match);
+    EXPECT_TRUE(got.model.empty());
+    EXPECT_NE(got.reason.find("nearly as well"), std::string::npos) << got.reason;
 }
 
 TEST(ModelMatch, NamesAModelWhenItsTwinHasTheSameFacts)
@@ -300,8 +371,9 @@ TEST(ModelMatch, NamesAModelWhenItsTwinHasTheSameFacts)
     const auto match =
         matchModel(scene.points, scene.views, scene.footprint, 0.0, false, library, MatchParams{});
     ASSERT_TRUE(match.has_value());
-    EXPECT_FALSE(match->model.empty()) << match->reason;
-    EXPECT_GT(match->margin_m, 0.01);
+    const ModelMatch & got = checked(match);
+    EXPECT_FALSE(got.model.empty()) << got.reason;
+    EXPECT_GT(got.margin_m, 0.01);
 }
 
 TEST(ModelMatch, NamesNoModelWhenNoneFits)
@@ -309,10 +381,12 @@ TEST(ModelMatch, NamesNoModelWhenNoneFits)
     const std::vector<LibraryModel> library{stepLadder("step5", R"({"steps":5})", 5, 1.4)};
     // A crate: a cube's faces, 1 m.
     std::vector<Point3> crate;
-    for (double a = 0.0; a <= 1.0; a += 0.02)
+    for (int i = 0; i <= 50; ++i)
     {
-        for (double b = 0.0; b <= 1.0; b += 0.02)
+        const double a = i * 0.02;
+        for (int j = 0; j <= 50; ++j)
         {
+            const double b = j * 0.02;
             crate.push_back({.x = 0.0F, .y = static_cast<float>(a), .z = static_cast<float>(b)});
             crate.push_back({.x = static_cast<float>(a), .y = 0.0F, .z = static_cast<float>(b)});
             crate.push_back({.x = static_cast<float>(a), .y = static_cast<float>(b), .z = 1.0F});
@@ -329,8 +403,9 @@ TEST(ModelMatch, NamesNoModelWhenNoneFits)
         library,
         MatchParams{});
     ASSERT_TRUE(match.has_value());
-    EXPECT_TRUE(match->model.empty());
-    EXPECT_NE(match->reason.find("no model fits"), std::string::npos) << match->reason;
+    const ModelMatch & got = checked(match);
+    EXPECT_TRUE(got.model.empty());
+    EXPECT_NE(got.reason.find("no model fits"), std::string::npos) << got.reason;
 }
 
 TEST(ModelMatch, FitsALeaningLadderTiltedTowardsAWall)
@@ -350,8 +425,9 @@ TEST(ModelMatch, FitsALeaningLadderTiltedTowardsAWall)
     const auto match =
         matchModel(scene.points, scene.views, scene.footprint, 0.0, false, library, MatchParams{});
     ASSERT_TRUE(match.has_value());
-    EXPECT_EQ(match->model, "lean10") << match->reason;
-    EXPECT_LT(match->ranked.front().error_m, 0.015);
+    const ModelMatch & got = checked(match);
+    EXPECT_EQ(got.model, "lean10") << got.reason;
+    EXPECT_LT(got.ranked.front().error_m, 0.015);
 }
 
 TEST(ModelMatch, FitsALyingLadderOnItsSide)
@@ -363,7 +439,8 @@ TEST(ModelMatch, FitsALyingLadderOnItsSide)
     const auto match =
         matchModel(scene.points, scene.views, scene.footprint, 0.0, true, library, MatchParams{});
     ASSERT_TRUE(match.has_value());
-    EXPECT_EQ(match->model, "lean10") << match->reason;
+    const ModelMatch & got = checked(match);
+    EXPECT_EQ(got.model, "lean10") << got.reason;
 }
 
 TEST(ModelMatch, TooFewPointsGiveNoMatch)
@@ -390,10 +467,8 @@ void writePly(const std::filesystem::path & path, const LibraryModel & model)
             model.normals[i].x,
             model.normals[i].y,
             model.normals[i].z};
-        out.write(
-            reinterpret_cast<const char *>(
-                row.data()),  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast) raw floats
-            sizeof(row));
+        const auto bytes = std::bit_cast<std::array<char, sizeof(row)>>(row);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     }
 }
 

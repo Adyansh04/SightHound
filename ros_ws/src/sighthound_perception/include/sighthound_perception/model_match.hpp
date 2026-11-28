@@ -99,14 +99,22 @@ private:
 };
 
 /// One model of the asset library, as the localizer matches it.
+/// Where a ladder's label sits: its centre and the outward normal of its face.
+struct LabelFace
+{
+    Point3 centre;  ///< The label's centre, m.
+    Point3 normal;  ///< Its face's outward normal (unit length).
+};
+
 struct LibraryModel
 {
     std::string name;
-    std::string type;             ///< The checklist type, such as "stehleiter".
-    std::string facts;            ///< The manifest's facts, serialised: equal facts read alike.
-    std::vector<Point3> points;   ///< The surface sample, model frame (Z up, base at 0), m.
-    std::vector<Point3> normals;  ///< Each point's face normal.
-    NearestGrid grid;             ///< Nearest surface point by voxel.
+    std::string type;                ///< The checklist type, such as "stehleiter".
+    std::string facts;               ///< The manifest's facts, serialised: equal facts read alike.
+    std::vector<Point3> points;      ///< The surface sample, model frame (Z up, base at 0), m.
+    std::vector<Point3> normals;     ///< Each point's face normal.
+    NearestGrid grid;                ///< Nearest surface point by voxel.
+    std::optional<LabelFace> label;  ///< Its label in the model's frame, when it has one.
 };
 
 /// A rigid placement of a model in the map: map = rotation * model + translation.
@@ -130,12 +138,26 @@ struct ModelFit
 /// The match of one ladder against the library.
 struct ModelMatch
 {
-    std::vector<ModelFit> ranked;  ///< Every model, best first.
-    std::string model;             ///< The best model when it is named, else empty.
-    double margin_m = 0.0;         ///< How much worse the best model with other facts scores, m.
-    std::string reason;            ///< Why no model is named, else empty.
-    std::size_t points = 0;        ///< Points the match used, after thinning.
+    std::vector<ModelFit> ranked;    ///< Every model, best first.
+    std::string model;               ///< The best model when it is named, else empty.
+    double margin_m = 0.0;           ///< How much worse the best model with other facts scores, m.
+    std::string reason;              ///< Why no model is named, else empty.
+    std::size_t points = 0;          ///< Points the match used, after thinning.
+    std::optional<LabelFace> label;  ///< The named model's label in the map, when it has one.
 };
+
+/**
+ * @brief Where a label box of a manifest (`part_boxes.label`) faces: its centre, and the normal
+ *        along the box's thinnest side that points away from the model's middle.
+ * @param[in] min_m   The box's lowest corner, model frame, m.
+ * @param[in] size_m  The box's size, m.
+ * @param[in] middle  The model's middle (its box centre), model frame, m.
+ * @return The label face, in the model's frame.
+ */
+[[nodiscard]] LabelFace labelFace(
+    const std::array<double, 3> & min_m,
+    const std::array<double, 3> & size_m,
+    const std::array<double, 3> & middle);
 
 /**
  * @brief Reads the library's sound models (manifests `<name>.json` naming a `surface` PLY,

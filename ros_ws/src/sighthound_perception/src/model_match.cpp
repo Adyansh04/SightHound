@@ -6,17 +6,31 @@
 #include "sighthound_perception/model_match.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cctype>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <format>
 #include <fstream>
+#include <ios>
+#include <iterator>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <numbers>
+#include <optional>
+#include <span>
 #include <stdexcept>
+#include <string>
+#include <system_error>
 #include <unordered_set>
+#include <utility>
+#include <vector>
+
+#include "sighthound_perception/ladder_fit.hpp"
 
 namespace sighthound_perception
 {
@@ -31,9 +45,9 @@ constexpr double kDegToRad = std::numbers::pi / 180.0;
 // Pairs fewer than this end an ICP run: the pose would follow noise.
 constexpr std::size_t kMinPairs = 20;
 // The points' height range grows by this before the surface in it counts as seen, m.
-constexpr double kHeightPad_m = 0.05;
+constexpr double kHeightPadMetres = 0.05;
 // Cameras this close count as one viewpoint in the facing test, m.
-constexpr double kSameOrigin_m = 0.2;
+constexpr double kSameOriginMetres = 0.2;
 
 [[nodiscard]] Mat3 multiply(const Mat3 & a, const Mat3 & b)
 {
@@ -102,6 +116,55 @@ constexpr double kSameOrigin_m = 0.2;
 [[nodiscard]] double separation(const Vec3 & a, const Vec3 & b)
 {
     return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+/// The points' box: its lowest and highest corner, m.
+[[nodiscard]] std::pair<Vec3, Vec3> bounds(std::span<const Point3> points)
+{
+    Vec3 lo{
+        std::numeric_limits<double>::max(),
+        std::numeric_limits<double>::max(),
+        std::numeric_limits<double>::max()};
+    Vec3 hi{-lo[0], -lo[1], -lo[2]};
+    for (const Point3 & p : points)
+    {
+        const Vec3 v = vec(p);
+        for (std::size_t k = 0; k < 3; ++k)
+        {
+            lo[k] = std::min(lo[k], v[k]);
+            hi[k] = std::max(hi[k], v[k]);
+        }
+    }
+    return {lo, hi};
+}
+
+/// A manifest's first label box as a face, the normal away from the model's middle; none without
+/// one, and a note in @p skipped when it is malformed.
+[[nodiscard]] std::optional<LabelFace> labelOf(
+    const nlohmann::json & manifest,
+    std::span<const Point3> points,
+    const std::string & name,
+    std::vector<std::string> & skipped)
+{
+    const auto boxes = manifest.value("part_boxes", nlohmann::json::object());
+    if (!boxes.contains("label") || !boxes["label"].is_array() || boxes["label"].empty())
+    {
+        return std::nullopt;
+    }
+    try
+    {
+        const auto & box = boxes["label"][0];
+        const auto [lo, hi] = bounds(points);
+        return labelFace(
+            box.at("min_m").get<std::array<double, 3>>(),
+            box.at("size_m").get<std::array<double, 3>>(),
+            {(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0});
+    }
+    catch (const nlohmann::json::exception & bad)
+    {
+        skipped.push_back(std::format("{}: label box unreadable ({})", name, bad.what()));
+        return std::nullopt;
+    }
 }
 
 /// The points, one per voxel, then every k-th so that at most @p max are left.
@@ -273,10 +336,10 @@ struct Pair
     }
     else if (leans(model, params))
     {
-        for (double tilt = -params.lean_max_deg; tilt <= params.lean_max_deg + 1e-9;
-             tilt += params.lean_step_deg)
+        const int steps = static_cast<int>(std::floor(params.lean_max_deg / params.lean_step_deg));
+        for (int k = -steps; k <= steps; ++k)
         {
-            bases.push_back(leanAbout(model, tilt * kDegToRad));
+            bases.push_back(leanAbout(model, k * params.lean_step_deg * kDegToRad));
         }
     }
     else
@@ -494,6 +557,170 @@ void refine(
     return fit;
 }
 
+/// The cameras that saw the points, one per pose, and how many places apart they stood at.
+struct Views
+{
+    std::vector<ViewCone> distinct;
+    std::size_t stations = 0;
+};
+
+/// @p views, with the cameras at (nearly) one pose counted once; places @p gap_m apart count as
+/// stations.
+[[nodiscard]] Views viewsOf(std::span<const ViewCone> views, double gap_m)
+{
+    Views out;
+    std::vector<Vec3> places;
+    for (const ViewCone & v : views)
+    {
+        const Vec3 o = vec(v.origin);
+        const bool same = std::ranges::any_of(out.distinct, [&](const ViewCone & u) {
+            return separation(vec(u.origin), o) < kSameOriginMetres
+                   && (u.axis.x * v.axis.x) + (u.axis.y * v.axis.y) + (u.axis.z * v.axis.z) > 0.995;
+        });
+        if (!same)
+        {
+            out.distinct.push_back(v);
+        }
+        const bool apart = std::ranges::none_of(
+            places, [&](const Vec3 & q) { return std::hypot(q[0] - o[0], q[1] - o[1]) < gap_m; });
+        if (apart)
+        {
+            places.push_back(o);
+        }
+    }
+    out.stations = places.size();
+    return out;
+}
+
+/// The points' height range, padded, m: the model's surface outside it counts as unseen.
+[[nodiscard]] std::pair<double, double> heightsOf(std::span<const Point3> seen)
+{
+    const auto [lo, hi] = bounds(seen);
+    return {lo[2] - kHeightPadMetres, hi[2] + kHeightPadMetres};
+}
+
+/// What every model is fitted to: the points, the cameras and where points are.
+struct Scene
+{
+    std::span<const Point3> seen;
+    Views views;
+    std::pair<double, double> heights;
+    Occupancy occupancy;
+};
+
+/// @p model fitted to the scene: every start refined briefly, the best one fully, and for a type
+/// that leans, tilts of 1 and 2 deg either way from it.
+[[nodiscard]] ModelFit fitModel(
+    const LibraryModel & model,
+    const Scene & scene,
+    const Footprint & footprint,
+    double floor_z,
+    bool lying,
+    const MatchParams & params,
+    std::vector<Pair> & pairs)
+{
+    const auto fit_at = [&](Pose & pose, std::size_t steps) {
+        refine(model, scene.seen, pose, steps, params, pairs);
+        return score(
+            model,
+            scene.seen,
+            scene.views.distinct,
+            pose,
+            scene.occupancy,
+            scene.heights.first,
+            scene.heights.second,
+            params);
+    };
+    std::optional<ModelFit> best_start;
+    Pose best_pose;
+    for (Pose pose : starts(model, footprint, floor_z, lying, params))
+    {
+        ModelFit fit = fit_at(pose, params.coarse_steps);
+        if (!best_start || fit.score < best_start->score)
+        {
+            best_start = std::move(fit);
+            best_pose = pose;
+        }
+    }
+    ModelFit fit = fit_at(best_pose, params.fine_steps);
+    if (lying || !leans(model, params))
+    {
+        return fit;
+    }
+    // The starts' tilts are coarse; ICP keeps the tilt, so nearby ones are tried here.
+    for (const double delta_deg : {-2.0, -1.0, 1.0, 2.0})
+    {
+        Pose pose = best_pose;
+        pose.rotation = multiply(pose.rotation, leanAbout(model, delta_deg * kDegToRad));
+        double min_z = std::numeric_limits<double>::max();
+        for (const Point3 & p : model.points)
+        {
+            min_z = std::min(min_z, rotated(pose.rotation, vec(p))[2]);
+        }
+        pose.translation[2] = floor_z - min_z;
+        ModelFit tried = fit_at(pose, params.fine_steps);
+        if (tried.score < fit.score)
+        {
+            fit = std::move(tried);
+        }
+    }
+    return fit;
+}
+
+/// Names the best of @p match's ranking when it fits well, alone and from enough places, with its
+/// label in the map; otherwise says why not.
+void decide(
+    ModelMatch & match,
+    std::span<const LibraryModel> library,
+    std::size_t stations,
+    const MatchParams & params)
+{
+    const ModelFit & best = match.ranked.front();
+    const auto facts_of = [&library](const std::string & name) -> const std::string & {
+        return std::ranges::find(library, name, &LibraryModel::name)->facts;
+    };
+    const std::string & best_facts = facts_of(best.name);
+    const auto runner = std::ranges::find_if(
+        match.ranked.begin() + 1, match.ranked.end(), [&](const ModelFit & fit) {
+            return facts_of(fit.name) != best_facts;
+        });
+    match.margin_m = runner != match.ranked.end() ? runner->score - best.score
+                                                  : std::numeric_limits<double>::infinity();
+    if (stations < params.min_stations)
+    {
+        match.reason =
+            std::format("seen from {} place(s), {} needed", stations, params.min_stations);
+        return;
+    }
+    if (best.error_m > params.max_error_m)
+    {
+        match.reason = std::format(
+            "no model fits within {:.3f} m (best {} at {:.3f} m)",
+            params.max_error_m,
+            best.name,
+            best.error_m);
+        return;
+    }
+    if (match.margin_m < params.min_margin_m)
+    {
+        match.reason = std::format(
+            "{} fits nearly as well as {} ({:.3f} m)", runner->name, best.name, match.margin_m);
+        return;
+    }
+    match.model = best.name;
+    const LibraryModel & named = *std::ranges::find(library, best.name, &LibraryModel::name);
+    if (named.label)
+    {
+        const Vec3 c = rotated(best.pose.rotation, vec(named.label->centre));
+        match.label = LabelFace{
+            .centre = point(
+                {c[0] + best.pose.translation[0],
+                 c[1] + best.pose.translation[1],
+                 c[2] + best.pose.translation[2]}),
+            .normal = point(rotated(best.pose.rotation, vec(named.label->normal)))};
+    }
+}
+
 }  // namespace
 
 void validate(const MatchParams & params)
@@ -541,20 +768,7 @@ NearestGrid::NearestGrid(std::span<const Point3> points, double voxel_m, double 
     {
         return;
     }
-    Vec3 lo{
-        std::numeric_limits<double>::max(),
-        std::numeric_limits<double>::max(),
-        std::numeric_limits<double>::max()};
-    Vec3 hi{-lo[0], -lo[1], -lo[2]};
-    for (const Point3 & p : points)
-    {
-        const Vec3 v = vec(p);
-        for (std::size_t k = 0; k < 3; ++k)
-        {
-            lo[k] = std::min(lo[k], v[k]);
-            hi[k] = std::max(hi[k], v[k]);
-        }
-    }
+    const auto [lo, hi] = bounds(points);
     for (std::size_t k = 0; k < 3; ++k)
     {
         origin_[k] = lo[k] - reach_m;
@@ -686,15 +900,14 @@ bool readSurfacePly(
     {
         return false;
     }
-    std::vector<float> data(count * 6);
-    in.read(
-        reinterpret_cast<char *>(
-            data.data()),  // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast) raw float file
-        static_cast<std::streamsize>(data.size() * sizeof(float)));
+    std::vector<char> bytes(count * 6 * sizeof(float));
+    in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     if (!in)
     {
         return false;
     }
+    std::vector<float> data(count * 6);
+    std::memcpy(data.data(), bytes.data(), bytes.size());
     points.resize(count);
     normals.resize(count);
     for (std::size_t i = 0; i < count; ++i)
@@ -764,6 +977,7 @@ std::vector<LibraryModel> loadLibrary(
             continue;
         }
         model.grid = NearestGrid(model.points, params.voxel_m, params.reach_m);
+        model.label = labelOf(manifest, model.points, name, skipped);
         library.push_back(std::move(model));
     }
     return library;
@@ -787,115 +1001,36 @@ std::optional<ModelMatch> matchModel(
     {
         return std::nullopt;
     }
-    double z_lo = std::numeric_limits<double>::max();
-    double z_hi = -z_lo;
-    for (const Point3 & p : seen)
-    {
-        z_lo = std::min<double>(z_lo, p.z);
-        z_hi = std::max<double>(z_hi, p.z);
-    }
-    z_lo -= kHeightPad_m;
-    z_hi += kHeightPad_m;
-    // Cameras that saw from (nearly) one pose count once; places apart count as stations.
-    std::vector<ViewCone> distinct;
-    std::vector<Vec3> stations;
-    for (const ViewCone & v : views)
-    {
-        const Vec3 o = vec(v.origin);
-        const bool same = std::ranges::any_of(distinct, [&](const ViewCone & u) {
-            return separation(vec(u.origin), o) < kSameOrigin_m
-                   && (u.axis.x * v.axis.x) + (u.axis.y * v.axis.y) + (u.axis.z * v.axis.z) > 0.995;
-        });
-        if (!same)
-        {
-            distinct.push_back(v);
-        }
-        if (std::ranges::none_of(stations, [&](const Vec3 & s) {
-                return std::hypot(s[0] - o[0], s[1] - o[1]) < params.station_gap_m;
-            }))
-        {
-            stations.push_back(o);
-        }
-    }
-    const Occupancy occupancy(seen, params.voxel_m, params.cover_m);
+    const Scene scene{
+        .seen = seen,
+        .views = viewsOf(views, params.station_gap_m),
+        .heights = heightsOf(seen),
+        .occupancy = Occupancy(seen, params.voxel_m, params.cover_m)};
     ModelMatch match;
     match.points = seen.size();
     std::vector<Pair> pairs;
     for (const LibraryModel & model : library)
     {
-        std::optional<ModelFit> best_start;
-        Pose best_pose;
-        for (Pose pose : starts(model, footprint, floor_z, lying, params))
-        {
-            refine(model, seen, pose, params.coarse_steps, params, pairs);
-            ModelFit fit = score(model, seen, distinct, pose, occupancy, z_lo, z_hi, params);
-            if (!best_start || fit.score < best_start->score)
-            {
-                best_start = std::move(fit);
-                best_pose = pose;
-            }
-        }
-        refine(model, seen, best_pose, params.fine_steps, params, pairs);
-        ModelFit fit = score(model, seen, distinct, best_pose, occupancy, z_lo, z_hi, params);
-        if (!lying && leans(model, params))
-        {
-            // The starts' tilts are coarse; ICP keeps the tilt, so nearby ones are tried here.
-            for (const double delta_deg : {-2.0, -1.0, 1.0, 2.0})
-            {
-                Pose pose = best_pose;
-                pose.rotation = multiply(pose.rotation, leanAbout(model, delta_deg * kDegToRad));
-                double min_z = std::numeric_limits<double>::max();
-                for (const Point3 & p : model.points)
-                {
-                    min_z = std::min(min_z, rotated(pose.rotation, vec(p))[2]);
-                }
-                pose.translation[2] = floor_z - min_z;
-                refine(model, seen, pose, params.fine_steps, params, pairs);
-                ModelFit tried = score(model, seen, distinct, pose, occupancy, z_lo, z_hi, params);
-                if (tried.score < fit.score)
-                {
-                    fit = std::move(tried);
-                }
-            }
-        }
-        match.ranked.push_back(std::move(fit));
+        match.ranked.push_back(fitModel(model, scene, footprint, floor_z, lying, params, pairs));
     }
     std::ranges::sort(
         match.ranked, [](const ModelFit & a, const ModelFit & b) { return a.score < b.score; });
-    const ModelFit & best = match.ranked.front();
-    const auto facts_of = [&library](const std::string & name) -> const std::string & {
-        return std::ranges::find(library, name, &LibraryModel::name)->facts;
-    };
-    const std::string & best_facts = facts_of(best.name);
-    const auto runner = std::ranges::find_if(
-        match.ranked.begin() + 1, match.ranked.end(), [&](const ModelFit & fit) {
-            return facts_of(fit.name) != best_facts;
-        });
-    match.margin_m = runner != match.ranked.end() ? runner->score - best.score
-                                                  : std::numeric_limits<double>::infinity();
-    if (stations.size() < params.min_stations)
-    {
-        match.reason =
-            std::format("seen from {} place(s), {} needed", stations.size(), params.min_stations);
-    }
-    else if (best.error_m > params.max_error_m)
-    {
-        match.reason = std::format(
-            "no model fits within {:.3f} m (best {} at {:.3f} m)",
-            params.max_error_m,
-            best.name,
-            best.error_m);
-    }
-    else if (match.margin_m < params.min_margin_m)
-    {
-        match.reason = std::format(
-            "{} fits nearly as well as {} ({:.3f} m)", runner->name, best.name, match.margin_m);
-    }
-    else
-    {
-        match.model = best.name;
-    }
+    decide(match, library, scene.views.stations, params);
     return match;
+}
+
+LabelFace labelFace(
+    const std::array<double, 3> & min_m,
+    const std::array<double, 3> & size_m,
+    const std::array<double, 3> & middle)
+{
+    const Vec3 centre{
+        min_m[0] + (size_m[0] / 2.0), min_m[1] + (size_m[1] / 2.0), min_m[2] + (size_m[2] / 2.0)};
+    const auto thin =
+        static_cast<std::size_t>(std::distance(size_m.begin(), std::ranges::min_element(size_m)));
+    Vec3 normal{};
+    normal[thin] = centre[thin] >= middle[thin] ? 1.0 : -1.0;
+    return {.centre = point(centre), .normal = point(normal)};
 }
 
 }  // namespace sighthound_perception

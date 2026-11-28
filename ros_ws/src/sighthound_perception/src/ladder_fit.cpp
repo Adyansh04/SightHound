@@ -62,6 +62,28 @@ void require(bool ok, std::string_view name, double value)
     }
 }
 
+/// Adds @p camera's points in its front band that are off the floor and near the prior to
+/// @p points; returns how many.
+std::size_t keepPoints(
+    const SensorPoints & camera,
+    const Prior & prior,
+    double gate_m,
+    const FitParams & params,
+    std::vector<Point3> & points)
+{
+    std::size_t kept = 0;
+    for (const Point3 & p : frontBand(camera.points, camera.origin, params))
+    {
+        const bool off_floor = p.z > prior.floor_z + params.floor_clearance_m;
+        const bool near_prior = std::hypot(p.x - prior.centre[0], p.y - prior.centre[1]) < gate_m;
+        if (off_floor && near_prior)
+        {
+            points.push_back(p);
+            ++kept;
+        }
+    }
+    return kept;
+}
 }  // namespace
 
 void validate(const FitParams & params)
@@ -291,19 +313,8 @@ std::optional<LadderEstimate> LadderFit::addView(
     std::size_t added = 0;
     for (const SensorPoints & camera : cameras)
     {
-        const std::size_t before = added;
-        for (const Point3 & p : frontBand(camera.points, camera.origin, params_))
-        {
-            const bool off_floor = p.z > prior_.floor_z + params_.floor_clearance_m;
-            const bool near_prior =
-                std::hypot(p.x - prior_.centre[0], p.y - prior_.centre[1]) < gate_m_;
-            if (off_floor && near_prior)
-            {
-                points_.push_back(p);
-                ++added;
-            }
-        }
-        if (added > before)
+        const std::size_t kept = keepPoints(camera, prior_, gate_m_, params_, points_);
+        if (kept > 0)
         {
             cones_.push_back(
                 {.origin = camera.origin,
@@ -311,6 +322,7 @@ std::optional<LadderEstimate> LadderFit::addView(
                  .half_fov_rad = camera.half_fov_rad,
                  .range_m = camera.range_m});
         }
+        added += kept;
     }
     tops_.insert(tops_.end(), tops.begin(), tops.end());
     if (added == 0)
