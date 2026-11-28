@@ -32,7 +32,9 @@ def optical_frame(camera: dict) -> str:
 
 
 def write_camera_info(camera: dict, folder: Path) -> str:
-    """Write a camera's pinhole calibration from the profile for camera_info_manager.
+    """Write a camera's calibration from the profile for camera_info_manager: its `intrinsics`
+    (tests/robot/calibration/calibrate.py's values) when it has them, else a pinhole of fx_px
+    centred on the image.
 
     Args:
         camera: One entry of the profile's cameras.
@@ -41,18 +43,23 @@ def write_camera_info(camera: dict, folder: Path) -> str:
     Returns:
         The file's URL, for gscam's camera_info_url.
     """
-    fx = float(camera['fx_px'])
     width, height = int(camera['width_px']), int(camera['height_px'])
-    cx, cy = width / 2.0, height / 2.0
+    cal = camera.get('intrinsics') or {}
+    fx = float(cal.get('fx', camera['fx_px']))
+    fy = float(cal.get('fy', fx))
+    cx = float(cal.get('cx', width / 2.0))
+    cy = float(cal.get('cy', height / 2.0))
+    model = cal.get('model', 'plumb_bob')
+    d = [float(v) for v in cal.get('d', [0.0] * 5)]
     calibration = {
         'image_width': width, 'image_height': height, 'camera_name': camera['name'],
-        'camera_matrix': {'rows': 3, 'cols': 3, 'data': [fx, 0.0, cx, 0.0, fx, cy, 0.0, 0.0, 1.0]},
-        'distortion_model': 'plumb_bob',
-        'distortion_coefficients': {'rows': 1, 'cols': 5, 'data': [0.0] * 5},
+        'camera_matrix': {'rows': 3, 'cols': 3, 'data': [fx, 0.0, cx, 0.0, fy, cy, 0.0, 0.0, 1.0]},
+        'distortion_model': model,
+        'distortion_coefficients': {'rows': 1, 'cols': len(d), 'data': d},
         'rectification_matrix': {'rows': 3, 'cols': 3,
                                  'data': [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]},
         'projection_matrix': {'rows': 3, 'cols': 4,
-                              'data': [fx, 0.0, cx, 0.0, 0.0, fx, cy, 0.0, 0.0, 0.0, 1.0, 0.0]},
+                              'data': [fx, 0.0, cx, 0.0, 0.0, fy, cy, 0.0, 0.0, 0.0, 1.0, 0.0]},
     }
     path = folder / f'{camera["name"]}.yaml'
     path.write_text(yaml.safe_dump(calibration))
