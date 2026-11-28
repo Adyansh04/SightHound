@@ -8,6 +8,7 @@ with ``python3 sim/zones.py <world>`` and add them to a NervROS profile. Sim-onl
 from __future__ import annotations
 
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -36,7 +37,7 @@ def write_profile(world_cfg: dict, base: Path, out: Path) -> Path:
     """Write the NervROS profile ``base`` plus the world's zones into the folder ``out``, and return it.
 
     The profile's own files (persona, models, review rules) are linked beside it, since it names
-    them relative to itself. The world's zones apply to its runs only, not to the shared profile.
+    them relative to itself (its `../` paths become absolute). The world's zones apply to its runs only, not to the shared profile.
     """
     out.mkdir(parents=True, exist_ok=True)
     for sibling in base.parent.iterdir():
@@ -44,7 +45,9 @@ def write_profile(world_cfg: dict, base: Path, out: Path) -> Path:
         if sibling != base and not link.exists() and sibling.name != 'eval':
             link.symlink_to(sibling)
     profile = out / base.name
-    profile.write_text(base.read_text().rstrip('\n') + '\n\n' + to_toml(map_frame_zones(world_cfg)))
+    # Paths that climb out of the profile's folder (the message packages, the URDF) made absolute.
+    text = re.sub(r'"(\.\./[^"]*)"', lambda m: f'"{(base.parent / m[1]).resolve()}"', base.read_text())
+    profile.write_text(text.rstrip('\n') + '\n\n' + to_toml(map_frame_zones(world_cfg)))
     return profile
 
 

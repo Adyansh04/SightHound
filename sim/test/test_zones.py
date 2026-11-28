@@ -35,9 +35,10 @@ def test_the_entrance_zones_keep_the_start_inside_and_the_stairs_out():
 def test_a_worlds_profile_is_the_base_plus_its_zones(tmp_path):
     base = tmp_path / 'cfg' / 'nervros.toml'
     base.parent.mkdir()
-    base.write_text('persona = "site.md"\n')
+    base.write_text('persona = "site.md"\nurdf = "../x/b2.urdf"\n')
     (base.parent / 'site.md').write_text('x')
     cfg = yaml.safe_load((WORLDS / 'entrance.yaml').read_text())
     profile = zones.write_profile(cfg, base, tmp_path / 'out')
     assert profile.read_text().startswith('persona') and 'keep_in = true' in profile.read_text()
     assert (profile.parent / 'site.md').is_symlink()
+    assert f'"{tmp_path / "x/b2.urdf"}"' in profile.read_text()
