@@ -98,6 +98,7 @@ main() {
     # The simulator in the background; its log next to the results.
     docker exec -d sighthound-sim bash -c "cd /sighthound && WORLD=${WORLD} RUN_S=${RUN_S} \
         SHOWCASE=${SHOWCASE:-true} FOLLOW_CAMERA=${FOLLOW_CAMERA:-${RECORD:-false}} \
+        FOLLOW_FRAMES=$([[ ${RECORD:-false} == true ]] && echo "${OUT}/follow_frames") \
         INITIAL_PHASE=${INITIAL_PHASE:-} GT_MASKS=${GT_MASKS_DIR} FOLLOW_SIZE=${RECORD_SIZE:-} \
         KIT_ARGS='${KIT_ARGS:-}' REAL_TIME_FACTOR=${REAL_TIME_FACTOR:-} SIM_CAMERAS=${SIM_CAMERAS:-} \
         /isaac-sim/python.sh sim/sim.py > ${OUT}/sim.log 2>&1"

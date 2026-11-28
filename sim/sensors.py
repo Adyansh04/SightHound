@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from pathlib import Path
 
 import numpy as np
@@ -193,6 +194,67 @@ class DepthPublisher:
         msg.step = mm.shape[1] * 2
         msg.data = mm.tobytes()
         self.pub.publish(msg)
+
+
+class FrameSaver:
+    """Saves a camera's colour frames as JPEG files on simulation time, so a video of the run does
+    not depend on a ROS subscriber keeping up: ``<out>/<simulation ms>.jpg`` every ``1 / rate_hz``
+    of simulation time, and per frame written a line of ``frames.txt`` (file, simulation time and
+    wall time, s). A background thread writes them; a frame is dropped while too many wait.
+
+    Args:
+        render_product: The camera's render product path.
+        out: The directory frames go to.
+        rate_hz: Frames saved per second of simulation time.
+    """
+
+    #: Frames waiting to be written before new ones are dropped.
+    MAX_PENDING = 16
+
+    def __init__(self, render_product: str, out: Path, rate_hz: float) -> None:
+        import omni.replicator.core as rep
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.rgb = rep.AnnotatorRegistry.get_annotator('rgb')
+        self.rgb.attach([render_product])
+        out.mkdir(parents=True, exist_ok=True)
+        self.out, self.period_s, self.next_s = out, 1.0 / rate_hz, 0.0
+        # One writer: frames.txt stays in order without a lock.
+        self.writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix='frames')
+        self.index = (out / 'frames.txt').open('a')
+        self.pending: list = []
+        #: Frames dropped because the writer fell behind.
+        self.dropped = 0
+
+    def tick(self, sim_s: float) -> None:
+        """Queue the frame just rendered when its time has come."""
+        if sim_s < self.next_s:
+            return
+        self.next_s = max(self.next_s + self.period_s, sim_s)
+        self.pending = [f for f in self.pending if not f.done()]
+        if len(self.pending) >= self.MAX_PENDING:
+            self.dropped += 1
+            if self.dropped % 50 == 1:
+                log.warning('Frame saver behind: %d frames dropped', self.dropped)
+            return
+        rgba = np.asarray(self.rgb.get_data())
+        if rgba.ndim != 3:
+            return
+        self.pending.append(self.writer.submit(self._write, sim_s, time.time(),
+                                               np.ascontiguousarray(rgba[..., :3])))
+
+    def _write(self, sim_s: float, wall_s: float, rgb: np.ndarray) -> None:
+        from PIL import Image
+
+        name = f'{round(sim_s * 1000):09d}.jpg'
+        Image.fromarray(rgb).save(self.out / name, quality=90)
+        self.index.write(f'{name} {sim_s:.4f} {wall_s:.4f}\n')
+        self.index.flush()
+
+    def close(self) -> None:
+        """Write what is queued and close the index."""
+        self.writer.shutdown(wait=True)
+        self.index.close()
 
 
 class MaskRecorder:
