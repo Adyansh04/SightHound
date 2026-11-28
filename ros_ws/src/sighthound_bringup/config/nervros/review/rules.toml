@@ -15,9 +15,11 @@ recheck_lone_defects = true
 # A criterion the models call defect is DEFECT (and fails the ladder) only when at least this
 # share of its answers say defect; a smaller share is uncertain, so the ladder reads NEEDS_REVIEW
 # and never PASS. 29 Nov venue run: a Layher's feet were DEFECT at 0.33 (2 of 6 answers) on a
-# sound foot; true defects there came at 0.57 to 1.0. Set to 0.5, between them. Re-tune only
-# while the labelled set's false-safe count stays zero.
-min_defect_share = 0.5
+# sound foot. Re-tune only while the labelled set's false-safe count stays zero.
+# Off (29 Nov 2026, the user): re-scored offline at 0.25, 0.34, 0.40 and 0.5, no threshold
+# separates real defects (agreement 0.23 to 0.46) from a false one at 0.33; every cut moved real
+# defects from FAIL to NEEDS_REVIEW while false alarms fell by at most one (16 of 19 real FAIL off).
+min_defect_share = 0.0
 # A checklist item whose part the localizer's matched library model lacks is NOT_APPLICABLE
 # ("the matched model has no such part"), whatever the models claim, when the model fits within
 # model_fit_max_error_m (m; the venue run's fits were 0.027 to 0.045) and is a sound one; without
