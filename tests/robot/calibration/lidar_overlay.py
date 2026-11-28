@@ -27,7 +27,7 @@ from sensor_msgs_py import point_cloud2
 from tf2_ros import Buffer, TransformListener
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from capture_frames import to_gray  # noqa: E402
+from capture_frames import to_bgr  # noqa: E402
 
 
 def quat2mat(wxyz: list[float]) -> np.ndarray:
@@ -93,10 +93,11 @@ class Overlay(Node):
         pixels = pixels.reshape(-1, 2)
         w, h = self.info.width, self.info.height
         inside = (pixels[:, 0] >= 0) & (pixels[:, 0] < w) & (pixels[:, 1] >= 0) & (pixels[:, 1] < h)
-        gray = to_gray(self.image)
-        if gray is None:
+        bgr = to_bgr(self.image)
+        if bgr is None:
             return
-        canvas = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+        # A grey image under the points, so their range colours stand out.
+        canvas = cv2.cvtColor(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
         ranges = np.linalg.norm(points[inside], axis=1)
         colours = cv2.applyColorMap(np.clip(ranges / 8.0 * 255, 0, 255).astype(np.uint8)
                                     .reshape(-1, 1), cv2.COLORMAP_JET).reshape(-1, 3)

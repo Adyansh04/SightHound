@@ -28,7 +28,7 @@ import cv2
 import numpy as np
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -36,8 +36,10 @@ from board import INNER, Board, Detection  # noqa: E402
 
 #: The coverage grid over the image, cells across and down.
 GRID = (8, 6)
-#: A frame counts as still when the board moved less than this since the last frame, px.
-STILL_PX = 0.7
+#: A frame counts as still when the board moved less than this since the last detection, px. A
+#: hand-held board drifts 1 to 2 px between two detections on the Orin (0.3 s apart); the
+#: sharpness test still rejects motion blur.
+STILL_PX = 2.0
 #: Variance of the Laplacian over the board below this is a blurred frame.
 MIN_SHARPNESS = 40.0
 #: Seconds between two kept frames at least, so each is a separate pose.
@@ -196,8 +198,27 @@ class Capture(Node):
         self.poses: set[tuple[int, int, int, int]] = set()
         self.kept, self.last_kept_s, self.last_view_s, self.busy = 0, 0.0, 0.0, False
         out.mkdir(parents=True, exist_ok=True)
-        self.create_subscription(Image, topic, self.on_image, qos_profile_sensor_data)
+        self.resume()
+        # Only the newest image: a detection takes about 0.3 s on the Orin, and a queue of older
+        # images would put the page seconds behind the board.
+        newest = QoSProfile(
+            depth=1, history=HistoryPolicy.KEEP_LAST, reliability=ReliabilityPolicy.BEST_EFFORT
+        )
+        self.create_subscription(Image, topic, self.on_image, newest)
         self.get_logger().info(f'Waiting for {topic}; hold the board still in each place')
+
+    def resume(self) -> None:
+        """Count the frames an earlier run kept in the output folder again, cells and poses too."""
+        for path in sorted(self.out.glob('[0-9][0-9][0-9].png')):
+            gray = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+            found = self.board.detect(gray) if gray is not None else None
+            if found is not None:
+                h, w = gray.shape
+                self.covered.reshape(-1)[self.cells(found, w, h)] = True
+                self.poses.add(self.pose_bucket(found, w, h))
+            self.kept += 1
+        if self.kept:
+            self.get_logger().info(f'Resumed with the {self.kept} frames already in {self.out}')
 
     def on_image(self, msg: Image) -> None:
         if self.busy:
@@ -239,13 +260,11 @@ class Capture(Node):
         if cv2.Laplacian(gray[y0 : y1 + 1, x0 : x1 + 1], cv2.CV_64F).var() < MIN_SHARPNESS:
             return 'Blurred: hold it still, or add light'
         h, w = gray.shape
-        cells = np.unique(
-            (np.minimum(found.image_points[:, 1] / h * GRID[1], GRID[1] - 1)).astype(int) * GRID[0]
-            + np.minimum(found.image_points[:, 0] / w * GRID[0], GRID[0] - 1).astype(int)
-        )
+        cells = self.cells(found, w, h)
         new_cells = (~self.covered.reshape(-1)[cells]).sum()
         pose = self.pose_bucket(found, w, h)
-        if new_cells < 3 and pose in self.poses:
+        # One new cell is worth a frame: the last ones, at the image's edges, come one at a time.
+        if new_cells == 0 and pose in self.poses:
             return 'Nothing new here: move to a missing part of the image, or tilt the board'
         self.covered.reshape(-1)[cells] = True
         self.poses.add(pose)
@@ -291,6 +310,13 @@ class Capture(Node):
             cv2.drawChessboardCorners(image, INNER, found.image_points.reshape(-1, 1, 2), True)
         ok, jpeg = cv2.imencode('.jpg', image, [cv2.IMWRITE_JPEG_QUALITY, 75])
         self.view.show(jpeg.tobytes() if ok else None, **status)
+
+    @staticmethod
+    def cells(found: Detection, w: int, h: int) -> np.ndarray:
+        """Return the coverage grid's cells (row-major indices) that the board's corners fall in."""
+        rows = np.minimum(found.image_points[:, 1] / h * GRID[1], GRID[1] - 1).astype(int)
+        columns = np.minimum(found.image_points[:, 0] / w * GRID[0], GRID[0] - 1).astype(int)
+        return np.unique(rows * GRID[0] + columns)
 
     @staticmethod
     def pose_bucket(found: Detection, w: int, h: int) -> tuple[int, int, int, int]:
