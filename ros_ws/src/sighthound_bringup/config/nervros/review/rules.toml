@@ -12,6 +12,21 @@ min_defect_votes = 2
 # each look a vote: 18 Nov, only Sonnet saw L2's bare foot (Haiku and the free models said ok
 # twice), which left it NEEDS_REVIEW on one vote.
 recheck_lone_defects = true
+# A criterion the models call defect is DEFECT (and fails the ladder) only when at least this
+# share of its answers say defect; a smaller share is uncertain, so the ladder reads NEEDS_REVIEW
+# and never PASS. 29 Nov venue run: a Layher's feet were DEFECT at 0.33 (2 of 6 answers) on a
+# sound foot; true defects there came at 0.57 to 1.0. Set to 0.5, between them. Re-tune only
+# while the labelled set's false-safe count stays zero.
+min_defect_share = 0.5
+# A checklist item whose part the localizer's matched library model lacks is NOT_APPLICABLE
+# ("the matched model has no such part"), whatever the models claim, when the model fits within
+# model_fit_max_error_m (m; the venue run's fits were 0.027 to 0.045) and is a sound one; without
+# a good match the type-based rule alone applies. Only spreaders: 29 Nov, the models took the
+# combination ladders' cross bracing for spreaders, which those ladders (and their reconstructed
+# models) do not have.
+model_part_items = ["spreaders"]
+model_fit_max_error_m = 0.10
+
 # A criterion is OK only when this many independent screening answers say ok with high
 # confidence, the confirming answer agrees, their frames cover the item's sides, and no answer
 # says defect.
