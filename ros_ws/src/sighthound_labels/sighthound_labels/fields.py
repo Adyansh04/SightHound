@@ -66,12 +66,14 @@ class FieldValue:
         status: `confirmed`, `single` or `conflict`.
         sources: The sources that read it.
         evidence: The frames it was read in.
+        others: Values a single source read against a confirmed value, kept for a person.
     """
 
     value: str
     status: str
     sources: list[str] = field(default_factory=list)
     evidence: list[str] = field(default_factory=list)
+    others: list[str] = field(default_factory=list)
 
 
 def ean13_valid(digits: str) -> bool:
@@ -133,7 +135,9 @@ def agree(readings: list[Reading], barcodes: list[tuple[str, str]] | None = None
 
     A field is confirmed when two different sources give the same value, single when one source
     alone read it, a conflict when sources give different values: then every value is kept, most
-    often read first, for a person.
+    often read first, for a person. A disagreement is settled for the value the review's model read
+    with an OCR engine or the barcode when every other value has a single source: the model makes
+    the call only where the code agrees with it.
 
     Args:
         readings: Every source's text, frame by frame.
@@ -156,6 +160,14 @@ def agree(readings: list[Reading], barcodes: list[tuple[str, str]] | None = None
     out: dict[str, FieldValue] = {}
     for name, values in votes.items():
         ranked = sorted(values.items(), key=lambda kv: (-len(kv[1][0]), -len(kv[1][1]), kv[0]))
+        top_sources = ranked[0][1][0]
+        settled = (len(ranked) > 1 and 'model' in top_sources and len(top_sources) > 1
+                   and all(len(srcs) == 1 for _, (srcs, _) in ranked[1:]))
+        if settled:
+            value, (sources, frames) = ranked[0]
+            out[name] = FieldValue(value=value, status='confirmed', sources=sorted(sources),
+                                   evidence=frames, others=[v for v, _ in ranked[1:]])
+            continue
         if len(ranked) > 1:
             out[name] = FieldValue(
                 value=' / '.join(v for v, _ in ranked), status='conflict',

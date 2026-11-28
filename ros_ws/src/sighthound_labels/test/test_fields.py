@@ -37,7 +37,7 @@ def test_ean13_check_digits_from_the_photos():
 
 def test_two_sources_confirm_one_is_single_and_a_disagreement_keeps_both_values():
     readings = [Reading('rapidocr', ('euroline', 'Stufen 8'), 'L1-003'),
-                Reading('model', ('euroline Alu-Stufenstehleiter', 'Stufen 8'), 'L1-004'),
+                Reading('model', ('euroline Alu-Stufenstehleiter',), 'L1-004'),
                 Reading('tesseract', ('Stufen 9',), 'L1-003')]
     fields = agree(readings, barcodes=[('4003311325080', 'L1-003'), ('123', 'L1-003')])
     assert fields['maker'].status == 'confirmed'
@@ -52,3 +52,14 @@ def test_two_sources_confirm_one_is_single_and_a_disagreement_keeps_both_values(
 def test_common_ocr_slips_still_parse():
     assert parse(('Nt. 1',))['inventory'] == '1'
     assert parse(('Leiternlange 2,65 m',))['length'] == '2.65 m'
+
+
+def test_the_model_settles_a_disagreement_only_where_an_ocr_engine_agrees():
+    readings = [Reading('rapidocr', ('Alu-Stufenanlegeleiter 3017813',), 'L6-001'),
+                Reading('tesseract', ('Alu-Stufenanlegeleiter 3017818',), 'L6-001'),
+                Reading('model', ('Alu-Stufenanlegeleiter 3017818',), 'L6-001')]
+    article = agree(readings)['article']
+    assert (article.value, article.status, article.others) == ('3017818', 'confirmed', ['3017813'])
+    # Without an engine behind it the model is one voice among others.
+    alone = agree([readings[0], Reading('model', ('Alu-Stufenanlegeleiter 3017818',), 'L6-001')])
+    assert alone['article'].status == 'conflict'
