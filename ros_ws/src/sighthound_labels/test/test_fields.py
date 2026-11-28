@@ -72,3 +72,9 @@ def test_a_double_ladder_is_a_stepladder_with_its_rungs_length_and_number():
     fields = parse(LAYHER_DOUBLE)
     assert fields == {'maker': 'Layher', 'type': 'stehleiter', 'article': '1041.007', 'steps': '7',
                       'length': '1.95 m', 'inventory': '2'}
+
+
+def test_a_maker_misread_by_one_letter_still_counts_and_a_different_word_does_not():
+    assert parse(('Lavher',))['maker'] == 'Layher'
+    assert parse(('eurolne Alu-Stufenstehleiter',))['maker'] == 'euroline'
+    assert 'maker' not in parse(('Hallo', 'Leiter'))
