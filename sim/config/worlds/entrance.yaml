@@ -36,10 +36,46 @@ props:
   # Entrance.usdc sits at the world origin (its floor 0.034 m up on its own), so z is -level_m.
   - {name: entrance, usd: models/entrance/Entrance.usdc, xyz: [0.0, 0.0, -0.034],
      approximation: keep, light_scale: 150.0}
-  # Site objects from NVIDIA's SimReady assets (fire extinguishers, first-aid boxes, exit signs,
-  # call points, hose cabinets, gas cylinders, scaffolding, helmets) go here once their USDs are
-  # in data/assets (xyz is above level_m, along with the ladders; rpy in degrees):
-  #   - {name: extinguisher_1, usd: simready/<asset>.usd, xyz: [x, y, 0.0], rpy: [0, 0, yaw]}
+  # Site objects from NVIDIA's SimReady assets (CC BY 4.0), static: wall cabinets (z 1.3) hang on
+  # walls, kit boxes and hard hats sit on the reception counter (z 0.78 above level_m).
+  - {name: extinguisher_1, usd: simready/Industrial/Safety/Fire_Protection_Extinguisher_Portable_A01/sm_fireProtection_extinguisher_portable_a01_01.usd,
+     xyz: [18.7, 4.68, 0], rpy: [0, 0, 0], static: true}
+  - {name: extinguisher_2, usd: simready/Industrial/Safety/Fire_Protection_Extinguisher_Portable_B01/sm_fireProtection_extinguisher_portable_b01_01.usd,
+     xyz: [21.3, 4.68, 0], rpy: [0, 0, 0], static: true}
+  - {name: extinguisher_3, usd: simready/Industrial/Warehouse/Equipment/Fire_Extinguisher_ABC_A03/sm_fireExtinguisher_abc_a03_01.usd,
+     xyz: [23.4, 4.68, 0], rpy: [0, 0, 0], static: true}
+  - {name: extinguisher_4, usd: simready/Industrial/Warehouse/Equipment/Fire_Extinguisher_Stand_A01/sm_fireExtinguisher_stand_a01_01.usd,
+     xyz: [2.2, -1.6, 0], rpy: [0, 0, 0], static: true}
+  - {name: extinguisher_5, usd: simready/Industrial/Safety/Fire_Protection_Extinguisher_Portable_A01/sm_fireProtection_extinguisher_portable_a01_01.usd,
+     xyz: [-4.35, -6.3, 0], rpy: [0, 0, 0], static: true}
+  - {name: extinguisher_6, usd: simready/Industrial/Safety/Fire_Protection_Extinguisher_Portable_B01/sm_fireProtection_extinguisher_portable_b01_01.usd,
+     xyz: [5.8, 12.5, 0], rpy: [0, 0, 0], static: true}
+  - {name: first_aid_cabinet_1, usd: simready/Industrial/Safety/First_Aid_Cabinet_Wall_Mounted_A01/sm_safety_firstAidCabinet_wallMounted_a01_01.usd,
+     xyz: [10.5, 4.5, 1.3], rpy: [0, 0, 90], static: true, mounted: true}
+  - {name: first_aid_cabinet_2, usd: simready/Industrial/Safety/First_Aid_Cabinet_Wall_Mounted_A01/sm_safety_firstAidCabinet_wallMounted_a01_01.usd,
+     xyz: [7.6, 7.5, 1.3], rpy: [0, 0, -90], static: true, mounted: true}
+  - {name: first_aid_kit_1, usd: simready/Industrial/Safety/First_Aid_Kit_Box_Plastic_A01/sm_safety_firstAidKit_box_plastic_a01_01.usd,
+     xyz: [4.4, 0.2, 0.78], rpy: [0, 0, 90], static: true, mounted: true}
+  - {name: first_aid_kit_2, usd: simready/Industrial/Safety/First_Aid_Kit_Box_Plastic_A01/sm_safety_firstAidKit_box_plastic_a01_01.usd,
+     xyz: [4.4, 2.0, 0.78], rpy: [0, 0, 80], static: true, mounted: true}
+  - {name: hard_hat_1, usd: simready/Industrial/Safety/Hard_Hat_A01/sm_ppe_helmet_hardHat_a01_01.usd,
+     xyz: [4.3, 1.1, 0.78], rpy: [0, 0, 20], static: true, mounted: true}
+  - {name: hard_hat_2, usd: simready/Industrial/Safety/Hard_Hat_A01/sm_ppe_helmet_hardHat_a01_01.usd,
+     xyz: [4.5, -0.6, 0.78], rpy: [0, 0, -40], static: true, mounted: true}
+  - {name: hard_hat_3, usd: simready/Industrial/Safety/Hard_Hat_A01/sm_ppe_helmet_hardHat_a01_01.usd,
+     xyz: [2.4, 8.4, 0.0], rpy: [0, 0, 70], static: true}
+  - {name: gas_cylinder_1, usd: simready/Industrial/Safety/Fire_Protection_Suppression_Cylinder_Fixed_A01/sm_fireProtection_suppressionCylinder_fixed_a01_01.usd,
+     xyz: [12.4, 4.72, 0], rpy: [0, 0, 0], static: true}
+  - {name: gas_cylinder_2, usd: simready/Industrial/Safety/Fire_Protection_Suppression_Cylinder_Fixed_A01/sm_fireProtection_suppressionCylinder_fixed_a01_01.usd,
+     xyz: [5.75, 10.8, 0], rpy: [0, 0, 90], static: true}
+  - {name: gas_cylinder_3, usd: simready/Industrial/Safety/Fire_Protection_Suppression_Cylinder_Fixed_A01/sm_fireProtection_suppressionCylinder_fixed_a01_01.usd,
+     xyz: [4.0, 13.4, 0], rpy: [0, 0, 20], static: true}
+  - {name: scaffold_1, usd: simready/Industrial/Warehouse/Equipment/Rolling_Steel_Scaffold_A01/sm_scaffold_rolling_steel_a01_01.usd,
+     xyz: [1.5, 9.0, 0], rpy: [0, 0, 0], static: true}
+  - {name: scaffold_2, usd: simready/Industrial/Warehouse/Equipment/Rolling_Steel_Scaffold_A01/sm_scaffold_rolling_steel_a01_01.usd,
+     xyz: [0.0, -1.8, 0], rpy: [0, 0, 90], static: true}
+  - {name: barrier_1, usd: simready/Industrial/Warehouse/Barriers/Barrier_Wall_Plastic_Orange_A03/sm_barrier_wall_plastic_orange_a03_01.usd,
+     xyz: [-2.5, 11.7, 0], rpy: [0, 0, 0], static: true}
 
 # Keep-out in the world frame (m), as NervROS's [[geofence.zone]] with `keep_in` or not: the robot
 # stays inside the keep-in zone, which leaves out the stairs and the courtyard's guard, the drum
@@ -127,3 +163,21 @@ light:
   dome_intensity: 0.0
   sun_intensity: 0.0
   film_iso: 400
+
+# Review renders of the site equipment, from about 1.5 m (SHOWCASE=true; world frame, z absolute).
+showcase:
+  - {name: ext_1, eye: [18.7, 6.3, 1.0], target: [18.7, 4.68, 0.3]}
+  - {name: ext_2_3, eye: [22.3, 6.6, 1.2], target: [22.3, 4.68, 0.3]}
+  - {name: cabinet_1, eye: [10.5, 6.3, 1.4], target: [10.5, 4.5, 1.35]}
+  - {name: cabinet_2, eye: [7.6, 5.6, 1.4], target: [7.6, 7.5, 1.35]}
+  - {name: cylinder_1, eye: [12.4, 6.3, 0.9], target: [12.4, 4.72, 0.1]}
+  - {name: reception, eye: [2.2, 1.0, 1.4], target: [4.4, 1.0, 0.8]}
+  - {name: ext_stand, eye: [0.8, 5.0, 1.4], target: [2.3, 6.5, 0.7]}
+  - {name: ext_5, eye: [-4.35, -4.5, 1.0], target: [-4.35, -6.3, 0.3]}
+  - {name: ext_6_cylinder_2, eye: [3.5, 11.6, 1.0], target: [5.8, 11.6, 0.3]}
+  - {name: scaffold_1, eye: [-0.5, 10.8, 1.5], target: [1.5, 9.0, 0.9]}
+  - {name: scaffold_2, eye: [-1.5, -3.5, 1.5], target: [0.0, -1.8, 0.9]}
+  - {name: barrier, eye: [-0.8, 9.5, 1.5], target: [-0.8, 11.7, 1.0]}
+  - {name: kits_hats, eye: [3.0, 0.7, 1.5], target: [4.4, 0.6, 0.8]}
+  - {name: cylinder_3, eye: [4.0, 11.5, 0.9], target: [4.0, 13.4, 0.1]}
+  - {name: hard_hat_3, eye: [3.8, 7.0, 0.9], target: [2.4, 8.4, 0.1]}

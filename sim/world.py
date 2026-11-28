@@ -6,7 +6,8 @@ A world file (config/worlds/<name>.yaml) lists:
   (scaffolding), each a static collider with a PBR material;
 - ``props``: third-party USD models (assets/manifest.yaml), placed and made static colliders
   (``approximation: keep`` leaves the colliders a model brings, as a building's; ``light_scale``
-  multiplies the intensity of the lights it brings, the dome apart);
+  multiplies the intensity of the lights it brings, the dome apart; ``static`` makes its rigid
+  bodies kinematic; ``mounted`` exempts it from the floating check);
 - ``ladders``: the ladder USDs the Blender factory builds (assets/ladders), each with its true
   condition, published as ground truth on ``/sim/ladders``;
 - ``light``: an HDRI dome and a sun.
@@ -300,6 +301,14 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
             for part in prim.GetChildren():
                 part.SetActive(part.GetName().startswith(tuple(prop['keep'])))
         # A building (a scanned room) collides as its triangles: its convex hull would be solid.
+        # A SimReady asset carries a rigid body per part: `static` makes them kinematic, so they
+        # stay where they are placed and still collide.
+        if prop.get('static'):
+            for body in Usd.PrimRange(prim):
+                if body.HasAPI(UsdPhysics.RigidBodyAPI):
+                    UsdPhysics.RigidBodyAPI(body).CreateKinematicEnabledAttr(True)
+                elif body.IsA(UsdPhysics.Joint):
+                    body.SetActive(False)  # a joint between fixed parts would only log errors
         # `approximation: keep` leaves the model's own colliders, authored for its stage.
         if prop.get('collision', True) and prop.get('approximation') != 'keep':
             _collide_all(prim, prop.get('approximation', 'convexHull'))
@@ -431,6 +440,8 @@ def check_placement(stage: Usd.Stage, cfg: dict, tolerance_m: float = 0.01) -> l
             boxes.append((group, prim.GetName(), np.array(box.GetInverseMatrix()), scale,
                           np.array(box.GetRange().GetMin()), np.array(box.GetRange().GetMax())))
     problems = []
+    # Props hung on a wall (`mounted: true`) or set on furniture float by design.
+    mounted = {p['name'] for p in cfg.get('props', []) if p.get('mounted')}
     rng = np.random.default_rng(0)
     entries = {lad['id']: lad for lad in cfg.get('ladders', [])}
     items = ([('Ladder', p) for p in children('/World/Ladders')]
@@ -479,7 +490,7 @@ def check_placement(stage: Usd.Stage, cfg: dict, tolerance_m: float = 0.01) -> l
         if below > 0.03:
             problems.append(f'{kind} {name} reaches {below * 100:.0f} cm into the ground')
         lift = min(z - ground_at(x, y) for x, y, z in bottom[:: max(1, len(bottom) // 200)])
-        if lift > 0.03 and support > 0.03:
+        if lift > 0.03 and support > 0.03 and name not in mounted:
             problems.append(f'{kind} {name} floats {lift * 100:.0f} cm above the ground')
         r, p = np.radians(entries.get(name, {}).get('rpy', (0.0, 0.0, 0.0))[:2])
         if (kind == 'Ladder' and 0.5 < np.cos(r) * np.cos(p) < np.cos(np.radians(5.0))
