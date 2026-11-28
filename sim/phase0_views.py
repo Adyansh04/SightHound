@@ -66,6 +66,10 @@ POSTURE = {'neutral': (0.0, 0.0), 'look_up': (-0.3, 0.05)}
 #: The pinhole the lidar is sampled through: 100 x 70 deg.
 LIDAR_CAM = {'name': 'lidar', 'width_px': 1000, 'height_px': 600, 'fx_px': 420.0,
              'near_m': 0.05, 'far_m': 60.0}
+#: Phase 0's RealSense D435i 45 deg down at the nose (MOUNTS['realsense']), which the robot's
+#: profile does not carry.
+REALSENSE_CAM = {'name': 'realsense', 'width_px': 848, 'height_px': 480, 'fx_px': 425.0,
+                 'near_m': 0.1, 'far_m': 10.0}
 
 
 def station_poses(ladder: dict, ground_at) -> list[tuple[dict, np.ndarray]]:
@@ -165,8 +169,7 @@ def main() -> None:
         product = rep.create.render_product(path, (w, h))
         extra = {}
         if mode == 'sensors':
-            rs = next(c for c in cfg['sensors']['cameras'] if c['name'] == 'front_depth')
-            for name, ccfg in (('realsense', rs), ('lidar', LIDAR_CAM)):
+            for name, ccfg in (('realsense', REALSENSE_CAM), ('lidar', LIDAR_CAM)):
                 cpath = f'/World/LadderView_{name}'
                 sensors.define_camera(stage, cpath, np.eye(4), ccfg)
                 cprod = rep.create.render_product(cpath, (int(ccfg['width_px']),

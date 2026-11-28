@@ -51,9 +51,9 @@ from nav_gate import Trace, turn_once  # noqa: E402
 
 PROFILE = Path('ros_ws/src/sighthound_description/config/sensors.yaml')
 #: The look-around at each heading, as SetPosture goals (the adapter's limits: pitch 0.3 rad,
-#: height -0.10 to +0.05 m), in order; LOOK_AROUND names them, comma-separated. Nose up lifts the
-#: front RealSense's view, nose down the rear one's; the level view is taken on arrival, and the
-#: B2 goes back to level before it walks on.
+#: height -0.10 to +0.05 m), in order; LOOK_AROUND names them, comma-separated. Nose down tilts
+#: the top RealSense toward the floor near the robot, nose up toward ladder tops; the level view is
+#: taken on arrival, and the B2 goes back to level before it walks on.
 POSTURES = {'up': {'pitch_rad': -0.3, 'height_offset_m': 0.05},
             'down': {'pitch_rad': 0.3, 'height_offset_m': -0.10},
             'level': {'preset': 'neutral'}}

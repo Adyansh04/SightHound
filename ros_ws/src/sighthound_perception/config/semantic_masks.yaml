@@ -3,9 +3,9 @@
 # (sighthound_description's config/sensors.yaml).
 semantic_masks:
   ros__parameters:
-    # The semantic layer's cameras (sighthound_navigation's nav2_semantic.yaml reads their topics):
-    # the RealSenses 45 deg down, which the stride and ranges below are tuned for.
-    cameras: ["front_depth", "rear_depth"]
+    # The semantic layer's camera (sighthound_navigation's nav2_semantic.yaml reads its topics): the
+    # D455 on top, the robot's one depth camera.
+    cameras: ["top_depth"]
     # One class per phrase, in this order (class 1 the first); the layer's class types in
     # sighthound_navigation's config/nav2_semantic.yaml name them. A ladder lying on the floor
     # and what lies under the lidar's 0.15 m marking floor. To be chosen on the simulator's
@@ -18,7 +18,7 @@ semantic_masks:
     period_s: 0.3
     # Every 4th pixel: 212 x 120 cells of an 848 x 480 image, a few centimetres a cell at 2 m.
     stride_px: 4
-    min_range_m: 0.28
+    min_range_m: 0.4
     # m: past this the stereo depth is too coarse to place a class on the floor.
     max_range_m: 3.0
     segment_service: "/segment_objects"

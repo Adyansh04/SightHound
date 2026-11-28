@@ -376,28 +376,28 @@ Visualization Manager:
       Max Value: 1
       Median window: 5
       Min Value: 0
-      Name: Front RGB
+      Name: Top RealSense
       Normalize Range: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Best Effort
-        Value: /camera/front/color/image_raw
+        Value: /camera_depth/head/color/image_raw
       Value: true
     - Class: rviz_default_plugins/Image
       Enabled: true
       Max Value: 1
       Median window: 5
       Min Value: 0
-      Name: Rear RGB
+      Name: Rear camera
       Normalize Range: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Best Effort
-        Value: /camera/rear/color/image_raw
+        Value: /camera/rear_optical/color/image_raw
       Value: true
     - Class: rviz_default_plugins/Image
       Enabled: false

@@ -4,7 +4,7 @@ writing beside it, and the remote's buttons for snapshots, marks and postures. E
 
     ros2 launch sighthound_dataset record.launch.py profile:=gait
     ros2 launch sighthound_dataset record.launch.py profile:=ladder \\
-        cameras:=front_optical,front_depth
+        cameras:=front_optical,top_depth
 """
 
 import time

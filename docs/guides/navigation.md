@@ -51,7 +51,8 @@ ros2 launch sighthound_bringup bringup.launch.py sim:=true odometry:=fast_lio mo
 
 Two RViz views in `sighthound_navigation/rviz/`, made from Nav2's `nav2_default_view.rviz`
 (nav2_bringup) with the B2's lidar cloud, Regulated Pure Pursuit's arc and point, the collision
-monitor's polygon, and the front and rear RealSense colour feeds as panels in the right column:
+monitor's polygon, and the top RealSense's and the rear camera's colour feeds as panels in the
+right column:
 
 - `navigation.rviz`: on a saved map with AMCL (its particles), top down.
 - `mapping.rviz`: while slam_toolbox maps, with slam_toolbox's panel (from its

@@ -121,7 +121,7 @@ Visualization Manager:
     Name: TF
     Enabled: false
   - Class: rviz_default_plugins/Image
-    Name: Top RealSense D457, SAM 3.1
+    Name: Top RealSense D455, SAM 3.1
     Enabled: true
     Topic:
       Value: /detector_top_depth/overlay
@@ -143,24 +143,6 @@ Visualization Manager:
     Enabled: true
     Topic:
       Value: /detector_rear_optical/overlay
-      Depth: 5
-      Durability Policy: Volatile
-      Reliability Policy: Best Effort
-    Normalize Range: true
-  - Class: rviz_default_plugins/Image
-    Name: Front RealSense, SAM 3.1
-    Enabled: true
-    Topic:
-      Value: /detector_front_depth/overlay
-      Depth: 5
-      Durability Policy: Volatile
-      Reliability Policy: Best Effort
-    Normalize Range: true
-  - Class: rviz_default_plugins/Image
-    Name: Rear RealSense, SAM 3.1
-    Enabled: true
-    Topic:
-      Value: /detector_rear_depth/overlay
       Depth: 5
       Durability Policy: Volatile
       Reliability Policy: Best Effort
@@ -192,7 +174,7 @@ Window Geometry:
   Y: 0
   Hide Left Dock: true
   Hide Right Dock: false
-  Top RealSense D457, SAM 3.1:
+  Top RealSense D455, SAM 3.1:
     collapsed: false
   Front camera, SAM 3.1:
     collapsed: false

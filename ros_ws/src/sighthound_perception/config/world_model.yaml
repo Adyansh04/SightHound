@@ -72,8 +72,8 @@
       # seen 3 to 56 times; the false ladders and stray fragments that reached the map, twice.
       min_observations: 3
       # The B2's body in base_footprint, [min x, y, z, max x, y, z], m: 1.2 x 0.6 m and up to
-      # 0.8 m with 5 cm round. The rear RealSense sees the hind legs, which SAM 3.1 can call a
-      # ladder lying on the ground.
+      # 0.8 m with 5 cm round: a camera that sees the robot's own legs must not map them (SAM 3.1
+      # can call a leg a ladder lying on the ground).
       self_box_m: [-0.65, -0.35, 0.0, 0.65, 0.35, 0.8]
       # Ladder objects whose boxes come this close are parts of one ladder, m. SAM 3.1 masks a
       # see-through ladder in parts (feet in a RealSense, the top in a level camera), and in the

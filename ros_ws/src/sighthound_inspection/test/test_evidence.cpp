@@ -224,7 +224,7 @@ TEST_F(EvidenceStoreTest, IndexListsPlacedFramesWithSidesBandsAndCodes)
     store.save(
         "L3",
         jpeg,
-        {{"camera", "front_depth"},
+        {{"camera", "top_depth"},
          {"station", 2},
          {"posture", "look_down"},
          {"intrinsics", intrinsics()},

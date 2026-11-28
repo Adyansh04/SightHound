@@ -326,8 +326,8 @@ private:
 
     void subscribeCameras()
     {
-        const auto names = declare_parameter<std::vector<std::string>>(
-            "cameras", {"front_optical", "front_depth", "rear_optical", "rear_depth"});
+        const auto names =
+            declare_parameter<std::vector<std::string>>("cameras", {"front_optical", "top_depth"});
         const auto color_topic = declare_parameter<std::string>("color_topic", "color/image_raw");
         const auto depth_topic =
             declare_parameter<std::string>("depth_topic", "aligned_depth_to_color/image_raw");

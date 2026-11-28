@@ -100,7 +100,7 @@ ladders:
     # A close, square view of the label of the model the localizer named (its manifest's label
     # box, on /ladders as label_position and label_normal), after the ring, looking level and nose
     # up: the head camera label_gap_m in front of the label's face (the 40 mm inspection sticker
-    # is then about 43 px across with the D457, 61 px with the simulator's front camera, where the
+    # is then about 43 px across with the D455, 45 px with the front camera (666 px), where the
     # sticker reader reads the month from 28 px and the year from 60 px), the camera
     # label_camera_ahead_m ahead of the trunk's centre. Where that spot is blocked, it swings
     # label_swing_rad round the label either way, then steps label_step_m back. 0 m: no label view.

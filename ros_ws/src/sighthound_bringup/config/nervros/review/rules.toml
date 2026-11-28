@@ -55,10 +55,9 @@ call_timeout_s = 60
 # fail-overs), so 300 s cut L1 short after 9 of its 11 calls.
 object_timeout_s = 900
 
-# Frames the review leaves out: (camera, posture) pairs that never show the object. The RealSense
-# looking down sees only the floor in front of the robot (27 of 28 views of the laptop run,
-# 18 Nov).
-skip_frames = [{ camera = "front_depth", posture = "look_down" }]
+# Frames the review leaves out: (camera, posture) pairs that never show the object. None: the
+# robot's cameras are level, and the top one looking down still shows a nearby ladder's feet.
+skip_frames = []
 
 # The decision model's P(defect) per item ([review] decider): a defect vote from defect_p, an ok
 # up to ok_p (never counted toward a pass), nothing between. 18 Nov probe on the 14 laptop ladders

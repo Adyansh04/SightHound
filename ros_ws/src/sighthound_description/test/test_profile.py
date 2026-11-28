@@ -54,4 +54,4 @@ def test_every_camera_says_how_the_robot_reads_it():
             stream = robot['b2_stream']
             assert stream['address'] and 0 < int(stream['port']) < 65536, camera['name']
         else:
-            assert robot in (None, 'realsense'), camera['name']
+            assert robot == 'realsense', camera['name']

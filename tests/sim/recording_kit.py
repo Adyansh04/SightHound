@@ -55,7 +55,7 @@ SESSION = [
     {'walk': [0, 0.3, 0], 's': 3},
     {'stop': 4},
 ]
-CAMERAS = 'front_optical,front_depth'
+CAMERAS = 'front_optical,top_depth'
 #: The recording profile: sensors by default; replay records the raw sensors only, for a bag to
 #: replay into the stack elsewhere (its checks then fail where it holds less).
 PROFILE = os.environ.get('KIT_PROFILE', 'sensors')
@@ -90,8 +90,8 @@ def checks(session: Path, report: dict) -> list[tuple[str, bool, str]]:
     complete = [
         m
         for m in metas
-        if {'front_optical', 'front_depth'} <= m['cameras'].keys()
-        and 'depth' in m['cameras']['front_depth']
+        if {'front_optical', 'top_depth'} <= m['cameras'].keys()
+        and 'depth' in m['cameras']['top_depth']
     ]
     marks = [m['text'] for m in report['marks']]
     topics = report['topics']
@@ -130,9 +130,9 @@ def checks(session: Path, report: dict) -> list[tuple[str, bool, str]]:
         (
             'colour and depth recorded',
             rate('/camera/front_optical/color/image_raw') > 2.0
-            and rate('/camera/front/aligned_depth_to_color/image_raw') > 2.0,
+            and rate('/camera_depth/head/aligned_depth_to_color/image_raw') > 2.0,
             f'{rate("/camera/front_optical/color/image_raw"):.1f} and '
-            f'{rate("/camera/front/aligned_depth_to_color/image_raw"):.1f} Hz',
+            f'{rate("/camera_depth/head/aligned_depth_to_color/image_raw"):.1f} Hz',
         ),
         ('gait steps measured', len(moving) >= 6, f'{len(moving)} moving steps'),
         ('stops measured', len(stops) >= 5, f'{len(stops)} stops'),

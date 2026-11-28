@@ -33,7 +33,7 @@ TF), `mapping` (and the lidar), `sensors` and `ladder` (and every camera raw, ab
 the front cameras).
 
 ```bash
-ros2 launch sighthound_dataset record.launch.py profile:=ladder cameras:=front_optical,front_depth
+ros2 launch sighthound_dataset record.launch.py profile:=ladder cameras:=front_optical,top_depth
 ```
 
 ```bash
