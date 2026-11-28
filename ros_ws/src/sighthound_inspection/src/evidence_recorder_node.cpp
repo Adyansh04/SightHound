@@ -119,7 +119,19 @@ LadderBox ladderBox(const Ladder & ladder)
         .yaw_rad = std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - (2.0 * (q.y * q.y + q.z * q.z))),
         .size_m = {ladder.size.x, ladder.size.y, ladder.size.z},
         .flags = {},
-        .gaps = {}};
+        .gaps = {},
+        .model = std::nullopt};
+    if (!ladder.model.empty())
+    {
+        const auto & p = ladder.model_pose.position;
+        const auto & o = ladder.model_pose.orientation;
+        box.model = MatchedModel{
+            .name = ladder.model,
+            .error_m = ladder.model_error,
+            .margin_m = ladder.model_margin,
+            .position_m = {p.x, p.y, p.z},
+            .orientation_xyzw = {o.x, o.y, o.z, o.w}};
+    }
     if (ladder.stance == Ladder::STANCE_LYING)
     {
         box.flags.emplace_back("lying");

@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <vector>
@@ -70,8 +71,20 @@ struct Prior
 /// One camera's points of the ladder in one view, and where the camera was.
 struct SensorPoints
 {
-    Point3 origin;               ///< The camera's centre, map, m.
-    std::vector<Point3> points;  ///< Depth inside the ladder's mask, map, m.
+    Point3 origin;                                 ///< The camera's centre, map, m.
+    std::vector<Point3> points;                    ///< Depth inside the ladder's mask, map, m.
+    Point3 axis{.x = 0.0F, .y = 0.0F, .z = 1.0F};  ///< Its optical axis, map (unit length).
+    double half_fov_rad = std::numbers::pi;        ///< Half its narrower field of view, rad.
+    double range_m = 1e9;                          ///< The farthest depth it takes points from, m.
+};
+
+/// What a camera that added points could see: the shape match counts only the surface in it.
+struct ViewCone
+{
+    Point3 origin;                                 ///< The camera's centre, map, m.
+    Point3 axis{.x = 0.0F, .y = 0.0F, .z = 1.0F};  ///< Its optical axis, map (unit length).
+    double half_fov_rad = std::numbers::pi;        ///< Half its narrower field of view, rad.
+    double range_m = 1e9;                          ///< The farthest depth it takes, m.
 };
 
 /// Where one view's ladder mask ends on top: the ray through its topmost pixel, in the map.
@@ -201,6 +214,18 @@ public:
         return points_.size();
     }
 
+    /// The points behind the fit so far, after the filters, map, m.
+    [[nodiscard]] std::span<const Point3> cloud() const
+    {
+        return points_;
+    }
+
+    /// The views of the cameras that added points.
+    [[nodiscard]] std::span<const ViewCone> views() const
+    {
+        return cones_;
+    }
+
     /// Views added so far, with points or without.
     [[nodiscard]] std::size_t attempts() const
     {
@@ -222,6 +247,7 @@ private:
     FitParams params_;
     StanceRule stance_;
     std::vector<Point3> points_;
+    std::vector<ViewCone> cones_;
     std::vector<MaskTop> tops_;
     std::size_t views_ = 0;
     std::size_t attempts_ = 0;

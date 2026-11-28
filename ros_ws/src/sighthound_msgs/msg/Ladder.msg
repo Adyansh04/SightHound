@@ -49,3 +49,11 @@ uint8 local_flags
 # it NEEDS_REVIEW at best.
 sighthound_msgs/ViewGap[] gaps
 bool one_viewpoint
+# The asset library's model the local fit's points match by shape (ladder_localizer): its name,
+# empty while none fits within the localizer's limit or another with other facts fits nearly as
+# well; the points' trimmed mean distance to its surface (m); how much worse the best model with
+# other facts fits (m); and where the model's own frame sits in the map.
+string model
+float32 model_error
+float32 model_margin
+geometry_msgs/Pose model_pose

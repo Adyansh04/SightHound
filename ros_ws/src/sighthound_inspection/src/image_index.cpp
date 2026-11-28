@@ -247,7 +247,10 @@ bool boxMoved(const LadderBox & before, const LadderBox & after, double max_m, d
     // A box turned half round is the same box.
     const double turned =
         std::abs(std::remainder(after.yaw_rad - before.yaw_rad, std::numbers::pi));
-    return shift > max_m || resized > max_m || turned > max_rad;
+    const auto model = [](const LadderBox & box) {
+        return box.model ? box.model->name : "";
+    };
+    return shift > max_m || resized > max_m || turned > max_rad || model(before) != model(after);
 }
 
 nlohmann::json imageIndex(
@@ -370,6 +373,13 @@ nlohmann::json imageIndex(
         {"size", {ladder.size_m[0], ladder.size_m[1], ladder.size_m[2]}},
         {"flags", ladder.flags},
         {"model", nullptr},
+        {"matched_model",
+         ladder.model ? nlohmann::json{{"name", ladder.model->name},
+                                       {"error_m", ladder.model->error_m},
+                                       {"margin_m", ladder.model->margin_m},
+                                       {"position_m", ladder.model->position_m},
+                                       {"orientation_xyzw", ladder.model->orientation_xyzw}}
+                      : nlohmann::json(nullptr)},
         {"frames", frames},
         {"codes", codes},
         {"gaps", gapsJson(ladder.gaps)}};

@@ -64,6 +64,16 @@ stands, one `ObserveLadder` goal per station:
    The fit is converged when a view moved it under 5 cm, 5 deg and 10 %. No mask in two views, or
    a fit too small for a ladder, flags it not confirmed; a ladder not lying with a footprint wider
    than one ladder flags it possibly two.
+6. The shape match names the ladder's model in the asset library (`models_dir`: build.py's
+   manifests and their `surface` samples). Every sound model is fitted to the points by ICP from
+   the footprint (heading, position, a tilt for leaning types); the score is the points' mean
+   distance to its surface plus a share for its surface a camera had in view with no point near
+   it. A model is named only when it fits within `match.max_error_m`, the best with other facts
+   scores `match.min_margin_m` worse, and cameras saw the ladder from two places; otherwise
+   `model` stays empty. The name, its error and margin, and where the model sits go out with the
+   fit (`model`, `model_error`, `model_margin`, `model_pose` on `/ladders`). On the 17-ladder run
+   of 28 Nov 2026: 12 named right, none wrong, 5 left unnamed; live in the localize gate: 11
+   named right, none wrong, 6 left unnamed.
 
 ## Where to stand
 
@@ -139,8 +149,8 @@ only for a view whose first choice it could not reach.
   rule's camera and limits, the smallest object listed as a ladder, and how free a station must
   be.
 - `config/ladder_localizer.yaml`: the cameras (by sensor profile name; the launch file looks up
-  their namespaces), SAM 3.1's phrases and timeout, and the fit's filters, convergence and doubts,
-  with how each was measured.
+  their namespaces), SAM 3.1's phrases and timeout, the fit's filters, convergence and doubts,
+  and the shape match's library and limits (`models_dir`, `match.*`), with how each was measured.
 - `config/lidar_depth.yaml`: how lidar points become depth pixels (splat size, depth limits).
 - `config/floor_obstacles.yaml`: the depth range, the robot's own footprint, the floor fit and the
   heights an obstacle stands at, and how many images keep it, with how each was chosen.
@@ -156,7 +166,9 @@ only for a view whose first choice it could not reach.
 colcon test --packages-select sighthound_perception
 ```
 
-runs `test_ladder_index` (stable ids, fragments, the standoff rule), `test_stance` (the stance
+runs `test_model_match` (the shape match on synthetic ladders: the right one among others of its
+height, look-alikes with other facts, one place, leaning and lying ladders, the library's files),
+`test_ladder_index` (stable ids, fragments, the standoff rule), `test_stance` (the stance
 rule on the simulator's ladder boxes, the keepout grid), `test_lidar_depth` (points
 land on their pixels, nearest first, within the depth limits), `test_ladder_fit` (the local fit on
 synthetic step ladders at seven headings with the floor and a wall in view, a leaning ladder, long
@@ -166,4 +178,7 @@ parameters), `test_masked_view` (masked depth to points, the mask's top), `test_
 wall, the walk's flood fill, the corner fill, why a view has no station, the walking order),
 `test_floor_obstacles` (a floor seen by a tilted camera, the fit under a shaken trunk, the split
 by height, persistence), `test_semantic_mask` (instances on the label grid, the best score winning,
-the points on the same grid) and the lint tests.
+the points on the same grid) and the lint tests. The tests also build `match_clouds` (not
+installed): `match_clouds <models dir> <clouds dir>` runs the shape match on saved ladder clouds
+(`<id>.xyz` float32 points with an `<id>.json` of the floor, views and truth) and prints each
+ranking.
