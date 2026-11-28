@@ -109,6 +109,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ros-jazzy-robot-localization ros-jazzy-geographic-msgs ros-jazzy-example-interfaces \
     && rm -rf /var/lib/apt/lists/*
 
+# WeasyPrint prints the review's protocol, HTML laid out as A4 pages, to PDF (nervros-core's
+# review/protocol.rs runs `weasyprint` when it is installed).
+RUN apt-get update && apt-get install -y --no-install-recommends weasyprint \
+    && rm -rf /var/lib/apt/lists/*
+
+# The label reader (sighthound_labels): Tesseract with its German model, and RapidOCR (PaddleOCR's
+# PP-OCRv5 models on ONNX Runtime; Apache-2.0) and zxing-cpp (barcodes; Apache-2.0), which have no
+# Ubuntu packages. RapidOCR goes in without its dependencies: its opencv-python-headless wheel needs
+# numpy 2, which would shadow the numpy 1.26 that ROS and the image's OpenCV are built against.
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu \
+        python3-shapely python3-tqdm python3-requests python3-six \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip3 install --no-cache-dir --break-system-packages onnxruntime==1.31.1 zxing-cpp==3.1.1 \
+        pyclipper==1.4.0 omegaconf==2.3.0 colorlog==6.9.0 \
+    && pip3 install --no-cache-dir --break-system-packages --no-deps rapidocr==3.10.0
+
 # Rust at the version NervROS's rust-toolchain.toml pins. The toolchain is read-only in the image;
 # cargo's registry and build output go to a writable CARGO_HOME and CARGO_TARGET_DIR at run time.
 ARG RUST_VERSION=1.97.1

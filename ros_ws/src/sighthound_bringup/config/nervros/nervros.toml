@@ -275,6 +275,8 @@ rules = "review/rules.toml"
 prompts = "review/prompts"
 register = "review/register.toml"
 protocol = "review/protocol.toml"
+# nesseler's control sheet for ladders (BGI 694): the sheets and the object pages fill it.
+form = "review/form.toml"
 objects = { topic = "/ladders", type = "sighthound_msgs/msg/LadderArray", list = "ladders", id = "id" }
 # Every ladder on /ladders, as the evidence recorder writes it: one the patrol never reached is a
 # NEEDS_REVIEW row, not inspected, instead of missing from the protocol.

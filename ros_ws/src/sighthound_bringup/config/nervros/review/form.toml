@@ -1,0 +1,175 @@
+# The protocol's printed form ([review] form in nervros.toml): nesseler's control sheet for
+# ladders and steps after BGI 694 (data/nesseler-data/kontrollblatt_checkliste_leitern_tritte.pdf),
+# its rows word for word in German, in English beside them. Each row rests on checklist items
+# (checklist.toml) and shows the worst of their states; a row on no item is checked by hand.
+
+title = { de = "Kontrollblatt / Checkliste zur Überprüfung von Leitern und Tritten", en = "Control sheet / checklist for inspecting ladders and steps" }
+basis = { de = "Nach dem Muster aus der „Handlungsanleitung für den Umgang mit Leitern und Tritten BGI 694“; Sichtprüfung durch den Roboter, Funktionsprüfung von Hand.", en = "After the template in the guidance on the use of ladders and steps, BGI 694; visual inspection by the robot, functional inspection by hand." }
+
+# Page 1: the ladder's data. from: where the value comes from: label.<field> (the label reading),
+# type and material (the review's answers, as one of the choices), place (the map), operator,
+# next_due (the inspection sticker or the register), none (left for a person).
+[[field]]
+id = "inventory"
+de = "Inventar – Nummer der Leiter"
+en = "Inventory number of the ladder"
+from = "label.inventory"
+[[field]]
+id = "place"
+de = "Standort/Abteilung"
+en = "Location/department"
+from = "place"
+[[field]]
+id = "type"
+de = "Aufstiegsart"
+en = "Type of ladder"
+from = "type"
+choices = [
+    { id = "anlegeleiter", de = "Anlegeleiter", en = "Leaning ladder" },
+    { id = "mehrzweckleiter", de = "Mehrzweckleiter", en = "Multi-purpose ladder" },
+    { id = "schiebeleiter", de = "Schiebeleiter", en = "Extension ladder" },
+    { id = "podestleiter", de = "Podestleitern", en = "Platform ladder" },
+    { id = "seilzugleiter", de = "Seilzugleiter", en = "Rope-operated ladder" },
+    { id = "steckleiter", de = "Steckleiter", en = "Sectional ladder" },
+    { id = "stehleiter", de = "Stehleiter", en = "Stepladder" },
+    { id = "tritt", de = "Tritt", en = "Step stool" },
+    { id = "sonstige", de = "Sonstige", en = "Other" },
+]
+[[field]]
+id = "material"
+de = "Werkstoff der Leiter"
+en = "Material of the ladder"
+from = "material"
+choices = [
+    { id = "aluminium", de = "Aluminium", en = "Aluminium" },
+    { id = "stahl", de = "Stahl", en = "Steel" },
+    { id = "kunststoff", de = "Kunststoff", en = "Plastic" },
+    { id = "edelstahl", de = "Edelstahl", en = "Stainless steel" },
+    { id = "holz", de = "Holz", en = "Wood" },
+]
+[[field]]
+id = "steps"
+de = "Anzahl der Sprossen/Stufen"
+en = "Number of rungs/steps"
+from = "label.steps"
+[[field]]
+id = "length"
+de = "Leiterlänge / Leiter gekürzt auf"
+en = "Ladder length / shortened to"
+from = "label.length"
+[[field]]
+id = "maker"
+de = "Hersteller / Händler"
+en = "Manufacturer / supplier"
+from = "label.maker"
+[[field]]
+id = "article"
+de = "Artikel- / Typ - Nummer"
+en = "Article / type number"
+from = "label.article"
+[[field]]
+id = "bought"
+de = "Datum der Anschaffung"
+en = "Date of purchase"
+from = "label.bought"
+[[field]]
+id = "withdrawn"
+de = "Datum der Aussonderung"
+en = "Date of withdrawal"
+from = "none"
+[[field]]
+id = "inspector"
+de = "Name des Sachkundigen/Beauftragten"
+en = "Name of the competent/appointed person"
+from = "operator"
+[[field]]
+id = "next_due"
+de = "Nächste Prüfung"
+en = "Next inspection"
+from = "next_due"
+
+# Pages 2 and 3: the check criteria. items: the checklist items a row rests on; by_hand: a
+# function a camera cannot check; material: a row that applies to that material only.
+[[group]]
+de = "1. Holme"
+en = "1. Rails"
+rows = [
+    { de = "Verformung", en = "Deformation", items = ["stiles"] },
+    { de = "Beschädigung (z.B. Risse)", en = "Damage (e.g. cracks)", items = ["stiles", "stile_joints"] },
+    { de = "Scharfe Kanten, Splitter, Grat", en = "Sharp edges, splinters, burrs", items = ["edges"] },
+    { de = "Abnutzung", en = "Wear", items = ["stiles"] },
+    { de = "Schutzbehandlung (bei Holz)", en = "Protective treatment (wood)", by_hand = true, material = "holz" },
+]
+[[group]]
+de = "2. Sprossen/Stufen/Plattform"
+en = "2. Rungs/steps/platform"
+rows = [
+    { de = "Verformung", en = "Deformation", items = ["rungs", "platform"] },
+    { de = "Beschädigung", en = "Damage", items = ["rungs", "platform"] },
+    { de = "Scharfe Kanten, Splitter, Grat", en = "Sharp edges, splinters, burrs", items = ["edges"] },
+    { de = "Verbindung zum Holm (z.B. Bördelung, Schraub-/Niet-Verbindung, Schweißnaht)", en = "Joint to the rail (e.g. flanging, screw/rivet joint, weld)", items = ["stile_joints", "fasteners"] },
+    { de = "Abnutzung (z.B. Trittfläche, Plattformauflage)", en = "Wear (e.g. tread, platform support)", items = ["rungs", "platform"] },
+]
+[[group]]
+de = "3. Spreizsicherung"
+en = "3. Spreader"
+rows = [
+    { de = "Vollständigkeit/Befestigung", en = "Complete/fixed", items = ["spreaders"] },
+    { de = "Funktionsfähigkeit", en = "Works", by_hand = true },
+    { de = "Beschädigung", en = "Damage", items = ["spreaders"] },
+]
+[[group]]
+de = "4. Beschlagteile"
+en = "4. Fittings"
+rows = [
+    { de = "Beschädigung/Korrosion", en = "Damage/corrosion", items = ["hinges", "catches", "rung_hooks", "guide_brackets", "rope_pulley"] },
+    { de = "Vollständigkeit/Befestigung", en = "Complete/fixed", items = ["hinges", "rung_hooks", "guide_brackets", "fasteners"] },
+    { de = "Funktionsfähigkeit", en = "Works", by_hand = true },
+    { de = "Abnutzung", en = "Wear", items = ["hinges", "rope_pulley"] },
+    { de = "Schmierung (mechanische Teile)", en = "Lubrication (mechanical parts)", by_hand = true },
+]
+[[group]]
+de = "5. Leiter-/Trittfüße/Rollen"
+en = "5. Ladder/step feet, rollers"
+rows = [
+    { de = "Vollständigkeit/Befestigung", en = "Complete/fixed", items = ["feet"] },
+    { de = "Abnutzung/Beschädigung", en = "Wear/damage", items = ["feet"] },
+    { de = "Funktionsfähigkeit", en = "Works", by_hand = true },
+]
+[[group]]
+de = "6. Zubehör (z.B. Holmverlängerung, Fußverbreiterung, Wandabstützung)"
+en = "6. Accessories (e.g. rail extension, wider feet, wall support)"
+rows = [
+    { de = "Vollständigkeit/Befestigung", en = "Complete/fixed", items = ["accessories"] },
+]
+[[group]]
+de = "7. Kennzeichnung"
+en = "7. Marking"
+rows = [
+    { de = "Betriebsanleitung (z.B. Piktogramm)", en = "Instructions (e.g. pictograms)", items = ["marking"] },
+]
+
+# 8. The result (team decisions, 28 Nov). A failed item in take_out takes the ladder out of use
+# now: the rails, rungs/steps, platform, spreader, hinges, fittings that hold sections, feet, a
+# do-not-use tag. Any other failed item (marking, dirt, accessories, edges) means a repair. A
+# ladder the review left for a person ticks none of the three and says so on a fourth line.
+[outcome]
+take_out = ["stiles", "stile_joints", "fasteners", "rungs", "platform", "spreaders", "hinges", "catches", "rung_hooks", "guide_brackets", "rope_pulley", "feet", "tagged_out"]
+heading = { de = "8. Kontrollergebnis", en = "8. Inspection result" }
+ok = { de = "Leiter i. O. und verwendungsfähig", en = "Ladder in order and fit for use" }
+repair = { de = "Reparatur notwendig", en = "Repair needed" }
+take_out_now = { de = "Leiter sofort aussondern", en = "Take the ladder out of use now" }
+needs_review = { de = "Prüfung durch Sachkundigen erforderlich", en = "Needs a competent person's check" }
+remarks = { de = "Bemerkungen", en = "Remarks" }
+next_due = { de = "Nächste Prüfung (Monat/Jahr)", en = "Next inspection (month/year)" }
+checked_on = { de = "Leiter überprüft Datum", en = "Ladder checked on" }
+by_hand_note = { de = "Funktionsprüfung nicht per Kamera möglich: von Hand prüfen.", en = "Function checks cannot be done by camera: check them by hand." }
+open_rows = { de = "{} Prüfpunkte waren auf den Fotos nicht beurteilbar: die mit ? markierten Zeilen von Hand prüfen.", en = "{} criteria could not be judged from the photos: check the rows marked ? by hand." }
+
+# The row marks and their legend.
+[marks]
+ok = { mark = "✓", de = "in Ordnung", en = "in order" }
+defect = { mark = "✗", de = "Mangel", en = "defect" }
+uncertain = { mark = "?", de = "nicht beurteilbar", en = "could not be judged" }
+by_hand = { mark = "H", de = "von Hand prüfen", en = "check by hand" }
+not_applicable = { mark = "–", de = "entfällt", en = "does not apply" }
