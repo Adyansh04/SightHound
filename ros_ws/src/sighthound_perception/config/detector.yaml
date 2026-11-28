@@ -1,6 +1,7 @@
 # Over canopy_perception's config/detector.yaml: masks from SAM 3.1 in TensorRT (sam3_inference's
-# segment_objects) for the ladder words alone. Scored on 951 simulator frames with the true masks
-# (tests/sim/score_segmentation.py, 15 Nov 2026): at 0.6 the ladder words find 97 % of whole
+# segment_objects) for the ladder words and the furniture and fittings of a room. Scored on 951
+# simulator frames with the true masks (tests/sim/score_segmentation.py, 15 Nov 2026, the ladder
+# words alone): at 0.6 the ladder words find 97 % of whole
 # ladders within 4 m with under 0.01 false ladders a frame (scaffold frames, a hand truck, tripod
 # lights). "ladder lying on the ground" finds lying ladders but also the B2's own legs: left out
 # until canopy's self box has been checked on the robot.
@@ -15,3 +16,13 @@
       - ladder=step ladder
       - ladder=stepladder
       - ladder=extension ladder
+      # The venue room's furniture and fittings, so the semantic map holds more than the ladders
+      # (canopy's room typer reads a desk and chairs as an office); only label "ladder" reaches
+      # /ladders. Each phrase is one more pass of SAM 3.1's decoder a frame, about 6 ms on an
+      # RTX 5090.
+      - desk
+      - chair
+      - door
+      - column=pillar
+      - radiator
+      - window

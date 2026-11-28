@@ -7,6 +7,8 @@ Explore the site for a few minutes and map the ladders you see.
 :shot explored
 Which ladders have you found so far?
 :shot ladders-found
+What else have you mapped besides the ladders?
+:shot objects-found
 :limit 25
 Inspect the two ladders nearest to you.
 :shot inspected

@@ -193,7 +193,7 @@ name = "find_objects"
 kind = "service"
 ros_name = "/canopy/find_objects"
 type = "canopy_msgs/srv/FindObjects"
-description = """Finds objects in the world model, best first: by id, label, name or words in `query`. On this site every object is a ladder; the ladder ids the operator uses (L1, L2, ...) are on the `ladders` tool."""
+description = """Finds objects in the world model, best first: by id, label, name or words in `query`. Besides the ladders the map holds furniture and fittings (desk, chair, door, column, radiator, window); the ladder ids the operator uses (L1, L2, ...) are on the `ladders` tool."""
 risk = "observe"
 hide_fields = ["query_embedding"]
 defaults = { max_results = 5 }
