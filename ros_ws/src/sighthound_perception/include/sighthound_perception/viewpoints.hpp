@@ -62,10 +62,13 @@ inline constexpr std::uint8_t kLabelTarget = 255;
 /// Where to stand for a close, square view of a ladder's label.
 struct LabelRule
 {
-    double gap_m = 0.6;           ///< The camera to the label's face, m; 0 for no label view.
+    double gap_m = 0.5;           ///< The camera to the label's face, m; 0 for no label view.
     double camera_ahead_m = 0.4;  ///< The camera ahead of the trunk's centre, m.
     double step_m = 0.15;         ///< Where blocked, this much further back...
     double swing_rad = 0.35;      ///< ...after this far round the label either way, rad.
+    /// A label lower than this, m above the floor, is looked at nose down (a fallen ladder's or a
+    /// low step's), else level and nose up.
+    double look_down_below_m = 0.55;
 };
 
 /// How many stations a ladder gets at least, when its views' windows find too few.

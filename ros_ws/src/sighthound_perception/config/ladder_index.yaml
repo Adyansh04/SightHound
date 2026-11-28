@@ -98,16 +98,21 @@ ladders:
     fill_spacing_m: 0.45
     fill_heading_rad: 0.3
     # A close, square view of the label of the model the localizer named (its manifest's label
-    # box, on /ladders as label_position and label_normal), after the ring, looking level and nose
-    # up: the head camera label_gap_m in front of the label's face (the 40 mm inspection sticker
-    # is then about 43 px across with the D455, 45 px with the front camera (666 px), where the
-    # sticker reader reads the month from 28 px and the year from 60 px), the camera
-    # label_camera_ahead_m ahead of the trunk's centre. Where that spot is blocked, it swings
-    # label_swing_rad round the label either way, then steps label_step_m back. 0 m: no label view.
-    label_gap_m: 0.6
+    # box, on /ladders as label_position and label_normal), after the ring: the head camera
+    # label_gap_m in front of the label's face, the camera label_camera_ahead_m ahead of the trunk's
+    # centre. At 0.5 m the venue tags (assets/markers/make.py strips) read with the D455 (643 px):
+    # their 1.6 mm EAN-13 modules about 2 px (zxing-cpp from 1.6 px), the "Nr." text about 20 px
+    # (the label reader's min_text_px), a 30 mm inspection sticker 39 px (its month from 28 px).
+    # Where that spot is blocked, it swings label_swing_rad round the label either way, then steps
+    # label_step_m back. 0 m: no label view.
+    label_gap_m: 0.5
     label_camera_ahead_m: 0.4
     label_step_m: 0.15
     label_swing_rad: 0.35
+    # m above the floor: a label lower than this is viewed nose down (look_down), else level and
+    # nose up. The D455 sits about 0.77 m up with a 29 deg half field down: a fallen ladder's tag
+    # (0.2 to 0.5 m) and the two-step's (0.44 m) are out of its view 0.5 m away unless it looks down.
+    label_look_down_below_m: 0.55
     view_margin_m: 0.5
     # m: where the sight line from view_margin_m on to this far outside the box crosses a lethal
     # cell (a wall close by the ladder: site_edges' L12, 0.3 m from the south wall, took a station

@@ -550,11 +550,11 @@ TEST(LabelStations, CameraSquareInFrontOfTheLabelThenSwungThenFurtherBack)
 {
     // A ladder along x round the origin; its label on the +x end, facing +x, 1 m up.
     const Footprint footprint{.x = 0.0, .y = 0.0, .length = 1.0, .width = 0.6, .yaw = 0.0};
-    const LabelRule rule;  // camera 0.6 m from the label, 0.4 m ahead of the trunk's centre
+    const LabelRule rule;  // camera 0.5 m from the label, 0.4 m ahead of the trunk's centre
     const auto stations = labelStations(footprint, {0.5, 0.0, 1.0}, {1.0, 0.0, 0.0}, rule);
     ASSERT_EQ(stations.size(), 6U);
     const Station & square = stations.front();
-    EXPECT_NEAR(square.x, 1.5, 1e-9);  // 0.5 + 0.6 + 0.4
+    EXPECT_NEAR(square.x, 1.4, 1e-9);  // 0.5 + 0.5 + 0.4
     EXPECT_NEAR(square.y, 0.0, 1e-9);
     EXPECT_NEAR(std::abs(square.yaw), std::numbers::pi, 1e-9);  // facing -x, the label
     EXPECT_NEAR(square.along_m, 0.5, 1e-9);
@@ -564,11 +564,11 @@ TEST(LabelStations, CameraSquareInFrontOfTheLabelThenSwungThenFurtherBack)
     ASSERT_EQ(square.postures.size(), 2U);
     EXPECT_EQ(square.postures[0], Posture::kNeutral);
     EXPECT_EQ(square.postures[1], Posture::kLookUp);
-    // Swung round the label, still 1 m from it and facing it.
+    // Swung round the label, still 0.9 m from it and facing it.
     for (std::size_t i = 1; i < 3; ++i)
     {
         const Station & s = stations[i];
-        EXPECT_NEAR(std::hypot(s.x - 0.5, s.y), 1.0, 1e-9);
+        EXPECT_NEAR(std::hypot(s.x - 0.5, s.y), 0.9, 1e-9);
         EXPECT_NEAR(
             std::remainder(std::atan2(0.0 - s.y, 0.5 - s.x) - s.yaw, 2.0 * std::numbers::pi),
             0.0,
@@ -576,7 +576,17 @@ TEST(LabelStations, CameraSquareInFrontOfTheLabelThenSwungThenFurtherBack)
     }
     EXPECT_LT(stations[1].y * stations[2].y, 0.0);
     // Then the same, a step further back.
-    EXPECT_NEAR(stations[3].x, 1.65, 1e-9);
+    EXPECT_NEAR(stations[3].x, 1.55, 1e-9);
+}
+
+TEST(LabelStations, LookDownAtALowLabel)
+{
+    // A fallen ladder's tag, 0.3 m up on a step facing +x: looked at nose down.
+    const Footprint footprint{.x = 0.0, .y = 0.0, .length = 1.0, .width = 0.6, .yaw = 0.0};
+    const auto stations = labelStations(footprint, {0.5, 0.0, 0.3}, {1.0, 0.0, 0.0}, LabelRule{});
+    ASSERT_FALSE(stations.empty());
+    ASSERT_EQ(stations.front().postures.size(), 2U);
+    EXPECT_EQ(stations.front().postures[1], Posture::kLookDown);
 }
 
 TEST(LabelStations, NoneForAFaceLookingUpOrWithoutAGap)
