@@ -283,8 +283,9 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
         if prop.get('keep'):
             for part in prim.GetChildren():
                 part.SetActive(part.GetName().startswith(tuple(prop['keep'])))
+        # A building (a scanned room) collides as its triangles: its convex hull would be solid.
         if prop.get('collision', True):
-            _collide_all(prim, 'convexHull')
+            _collide_all(prim, prop.get('approximation', 'convexHull'))
     rng = np.random.default_rng(seed) if seed is not None else None
     jitter = cfg.get('ladder_jitter', {'xy_m': 0.5, 'yaw_deg': 20.0})
     truth = []
@@ -397,8 +398,13 @@ def check_placement(stage: Usd.Stage, cfg: dict, tolerance_m: float = 0.01) -> l
         return list(parent.GetChildren()) if parent else []
 
     boxes = []
+    # A building prop (a scanned room, collision `approximation: none`) holds the ladders: its
+    # bounding box says nothing about where its walls are.
+    buildings = {p['name'] for p in cfg.get('props', []) if p.get('approximation') == 'none'}
     for group, path in (('Site', '/World/Site'), ('Props', '/World/Props')):
         for prim in children(path):
+            if group == 'Props' and prim.GetName() in buildings:
+                continue
             box = bounds.ComputeWorldBound(prim)
             if box.GetRange().IsEmpty():
                 continue

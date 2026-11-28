@@ -246,7 +246,7 @@ watch = [
     { name = "top RealSense", topic = "/camera_depth/head/color/camera_info", type = "sensor_msgs/msg/CameraInfo", min_hz = 1.0 },
     { name = "lidar", topic = "/scan", type = "sensor_msgs/msg/LaserScan", min_hz = 2.0 },
 ]
-nodes = ["canopy", "detector_front_optical", "detector_rear_optical", "detector_top_depth", "nervros_executor", "controller_server"]
+nodes = ["canopy", "detector_front_optical", "detector_top_depth", "nervros_executor", "controller_server"]
 
 [models]
 file = "models.toml"

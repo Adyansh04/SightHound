@@ -47,7 +47,7 @@ def generate_launch_description() -> LaunchDescription:
                               description="Start canopy's world model with a SAM 3.1 detector per "
                                           'depth camera (sighthound_perception); needs SAM 3.1 '
                                           'running'),
-        DeclareLaunchArgument('lidar_depth_cameras', default_value='front_optical,rear_optical',
+        DeclareLaunchArgument('lidar_depth_cameras', default_value='front_optical',
                               description='Colour cameras the semantic map uses with depth from '
                                           "the lidar (comma-separated); 'none' for the depth "
                                           'cameras alone'),
