@@ -29,6 +29,7 @@ unseen = "Nicht aufgenommene Ansichten"
 not_read = "nicht gelesen"
 one_source = "nur eine Quelle"
 conflict = "Quellen widersprechen sich: von Hand prüfen"
+matched_model = "vom erkannten Leitermodell"
 this_inspection = "Diese Prüfung"
 legend = "Zeichen"
 
