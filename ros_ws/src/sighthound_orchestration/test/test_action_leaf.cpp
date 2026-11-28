@@ -317,6 +317,42 @@ private:
     rclcpp::Service<sighthound_msgs::srv::LadderViewpoints>::SharedPtr service_;
 };
 
+/// A ladder index whose first answer is one station, and every later one adds the close view of
+/// the ladder's label: its model was named in between.
+class LateLabelViewpoints
+{
+public:
+    LateLabelViewpoints()
+    {
+        using Srv = sighthound_msgs::srv::LadderViewpoints;
+        service_ = node->create_service<Srv>(
+            "/test_late_label",
+            [this](const Srv::Request::SharedPtr &, const Srv::Response::SharedPtr & response) {
+                sighthound_msgs::msg::Viewpoint ring;
+                ring.pose.header.frame_id = "map";
+                ring.pose.pose.orientation.w = 1.0;
+                ring.postures = {"neutral"};
+                response->stations.push_back(ring);
+                if (calls_++ > 0)
+                {
+                    sighthound_msgs::msg::Viewpoint label = ring;
+                    label.pose.pose.position.x = 2.0;
+                    label.target = 255;
+                    label.label = true;
+                    response->stations.push_back(label);
+                }
+                response->success = true;
+            });
+    }
+
+    // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes): the test spins it
+    rclcpp::Node::SharedPtr node = std::make_shared<rclcpp::Node>("test_late_label_viewpoints");
+
+private:
+    int calls_ = 0;
+    rclcpp::Service<sighthound_msgs::srv::LadderViewpoints>::SharedPtr service_;
+};
+
 /// Ticks a NextStation tree until it is done with one tick's work; returns its status.
 BT::NodeStatus tickNextStation(BT::Tree & tree)
 {
@@ -380,6 +416,42 @@ TEST(NextStation, HandsOnAPausedStationAgainAndASecondChoiceOnlyForAViewNotReach
         ASSERT_NE(report, nullptr);
         EXPECT_THAT(
             report->failureText(), ::testing::HasSubstr("never reached a view at bearing 0"));
+    }
+    spinner.stop();
+    executor.remove_node(tree_node);
+    executor.remove_node(index.node);
+}
+
+TEST(NextStation, AsksOnceMoreForTheLabelsViewAfterTheLastStation)
+{
+    const LateLabelViewpoints index;
+    auto tree_node = std::make_shared<rclcpp::Node>("test_next_station_label");
+    rclcpp::executors::SingleThreadedExecutor executor;
+    executor.add_node(index.node);
+    executor.add_node(tree_node);
+    Spinner spinner(executor);
+    {
+        BT::BehaviorTreeFactory factory;
+        const sighthound_orchestration::RosContext context{tree_node};
+        sighthound_orchestration::registerSkillNodes(factory, context);
+        BT::Tree tree = factory.createTreeFromText(
+            R"(<root BTCPP_format="4"><BehaviorTree ID="M">
+                 <NextStation ladder="L1" service="/test_late_label" goal="{goal}" yaw="{yaw}"
+                              along_m="{along_m}" postures="{postures}" station="{station}"
+                              purpose="{purpose}" outcome="{outcome}" reached="{reached}"
+                              finished="{finished}"/>
+               </BehaviorTree></root>)");
+        auto board = tree.rootBlackboard();
+        board->set("reached", true);
+        ASSERT_EQ(tickNextStation(tree), BT::NodeStatus::SUCCESS);
+        EXPECT_EQ(board->get<std::string>("purpose"), "ring");
+        // The first answer had no label view; the second, after the ring, has one.
+        ASSERT_EQ(tickNextStation(tree), BT::NodeStatus::SUCCESS);
+        EXPECT_EQ(board->get<std::string>("purpose"), "label");
+        EXPECT_EQ(board->get<int>("station"), 1);
+        // Handed on once: the loop then ends.
+        EXPECT_EQ(tickNextStation(tree), BT::NodeStatus::FAILURE);
+        EXPECT_EQ(board->get<std::string>("outcome"), "done");
     }
     spinner.stop();
     executor.remove_node(tree_node);

@@ -21,6 +21,7 @@
 #include <sighthound_msgs/msg/ladder.hpp>
 #include <sighthound_msgs/msg/ladder_array.hpp>
 #include <sighthound_msgs/msg/viewpoint.hpp>
+#include <sighthound_msgs/srv/ladder_viewpoints.hpp>
 #include <string>
 #include <vector>
 
@@ -91,7 +92,9 @@ protected:
 /**
  * @brief Hands on a ladder's inspection stations one per tick: on the first, it asks the ladder
  * index for them (free in the costmap with a clear view, chosen for the ladder's stance, in walking
- * order, then second choices); on each later tick, the next one.
+ * order, then second choices); on each later tick, the next one; after the last, when no close
+ * view of the ladder's label was among them, it asks once more and hands that view on if the
+ * index now has one (the localizer may have named the model during the ring).
  *
  * A second choice (an alternate) is handed on only when the tree reported (`reached`) that the
  * station serving the same view was not reached; without reports, none is. A station the tree
@@ -111,6 +114,13 @@ private:
     /// Asks the ladder index for @p ladder's stations; false, with the outcome and why set, when
     /// it gives none.
     bool fetch(const std::string & ladder);
+    /// Asks the ladder index once more, after the last station, for the close view of the
+    /// ladder's label when none was handed on (its model may have been named during the ring);
+    /// appends it when there is one.
+    void fetchLabel();
+    /// The ladder index's answer for @p ladder, or null when it did not answer.
+    std::shared_ptr<sighthound_msgs::srv::LadderViewpoints::Response> ask(
+        const std::string & ladder);
     /// Takes in what became of the station handed on last (`finished`, `reached`).
     void recordLast();
     /// Ends the loop: outcome "done", and the views never reached logged and named.
@@ -122,7 +132,9 @@ private:
     std::vector<sighthound_msgs::msg::Viewpoint> stations_;
     std::size_t next_ = 0;
     bool fetched_ = false;
-    std::vector<bool> served_;  // By view: a station of it was reached (or not reported).
+    std::vector<bool> served_;   // By view: a station of it was reached (or not reported).
+    bool label_handed_ = false;  // A close view of the label was handed on.
+    bool label_asked_ = false;   // The index was asked again for one after the last station.
 };
 
 /**
