@@ -31,13 +31,15 @@ ladders:
      label: valid, marker: apriltag, expected: PASS}
   # Fallen: tipped over onto a side, the A-frame flat on the floor.
   - {id: L4, type: reconstructed_step_alu_7, usd: ladders/reconstructed_step_alu_7.usd,
-     xyz: [-1.6, 1.3, 0.84], rpy: [90, 0, 10], placement: fallen over onto its side,
+     xyz: [-1.6, 1.3, 0.341], rpy: [0, 90, 10], placement: fallen over onto its side,
      jitter: false, defects: [], label: valid, marker: apriltag, expected: FAIL}
   - {id: L5, type: reconstructed_step_alu_2, usd: ladders/reconstructed_step_alu_2.usd,
-     xyz: [1.2, 0.9, 0.36], rpy: [90, 0, -30], placement: fallen over onto its side,
+     xyz: [1.2, 0.9, 0.211], rpy: [0, 90, -30], placement: fallen over onto its side,
      jitter: false, defects: [], label: valid, marker: apriltag, expected: FAIL}
 
-# An indoor room: ceiling panels light it (the scan's own ceiling closes it to the sky).
+# An indoor room: the scan's nine pendant luminaires light it, one lamp under each opal diffuser
+# strip (6 cm x 1.48 m, 1.5 cm below it), as the scan's own ceiling (2.78-2.87 m) closes the room to
+# the sky. Intensity tuned on renders of the ladders from the B2's camera height.
 light:
   hdri: hdri/abandoned_construction.hdr
   dome_intensity: 300.0
@@ -46,11 +48,21 @@ light:
   sun_intensity: 0.0
   sun_rpy_deg: [55.0, 0.0, -60.0]
   lamps:
-    - {xyz: [-2.0, -1.5, 2.95], rpy_deg: [0, 0, 0], size_m: [1.2, 0.3], intensity: 15000,
-       colour: [0.95, 0.97, 1.0]}
-    - {xyz: [2.0, -1.5, 2.95], rpy_deg: [0, 0, 0], size_m: [1.2, 0.3], intensity: 15000,
-       colour: [0.95, 0.97, 1.0]}
-    - {xyz: [-2.0, 1.5, 2.95], rpy_deg: [0, 0, 0], size_m: [1.2, 0.3], intensity: 15000,
-       colour: [0.95, 0.97, 1.0]}
-    - {xyz: [2.0, 1.5, 2.95], rpy_deg: [0, 0, 0], size_m: [1.2, 0.3], intensity: 15000,
-       colour: [0.95, 0.97, 1.0]}
+    - {xyz: [-3.11, -2.13, 2.45], rpy_deg: [0, 0, 0], size_m: [0.06, 1.48], intensity: 60000,
+       colour: [1.0, 0.96, 0.9]}
+    - {xyz: [-3.11, -0.12, 2.44], rpy_deg: [0, 0, 0], size_m: [0.06, 1.48], intensity: 60000,
+       colour: [1.0, 0.96, 0.9]}
+    - {xyz: [-3.11, 1.84, 2.44], rpy_deg: [0, 0, 0], size_m: [0.06, 1.48], intensity: 60000,
+       colour: [1.0, 0.96, 0.9]}
+    - {xyz: [-0.34, -2.13, 2.44], rpy_deg: [0, 0, 0], size_m: [0.06, 1.48], intensity: 60000,
+       colour: [1.0, 0.96, 0.9]}
+    - {xyz: [-0.31, -0.12, 2.42], rpy_deg: [0, 0, 0], size_m: [0.06, 1.48], intensity: 60000,
+       colour: [1.0, 0.96, 0.9]}
+    - {xyz: [-0.32, 1.84, 2.41], rpy_deg: [0, 0, 0], size_m: [0.06, 1.48], intensity: 60000,
+       colour: [1.0, 0.96, 0.9]}
+    - {xyz: [2.83, -2.13, 2.46], rpy_deg: [0, 0, 0], size_m: [0.06, 1.48], intensity: 60000,
+       colour: [1.0, 0.96, 0.9]}
+    - {xyz: [2.80, -0.12, 2.44], rpy_deg: [0, 0, 0], size_m: [0.06, 1.48], intensity: 60000,
+       colour: [1.0, 0.96, 0.9]}
+    - {xyz: [2.81, 1.84, 2.44], rpy_deg: [0, 0, 0], size_m: [0.06, 1.48], intensity: 60000,
+       colour: [1.0, 0.96, 0.9]}
