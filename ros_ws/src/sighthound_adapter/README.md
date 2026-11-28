@@ -8,6 +8,7 @@ serves the same API.
 |---|---|---|
 | `cmd_vel` (in, remapped to `/cmd_vel`) | `geometry_msgs/Twist` | Body velocity; clamped, deadband lifted, watchdog |
 | `/api/sport/request` (out), `/api/sport/response` (in) | `unitree_api` | Move, StopMove, BalanceStand, Euler, BodyHeight, StandUp, StandDown |
+| `/api/motion_switcher/request` (out), `/api/motion_switcher/response` (in) | `unitree_api` | CheckMode once a second until the robot runs `motion_mode` |
 | `/lowstate`, `/sportmodestate` (in) | `unitree_go` | The robot's state |
 | `/imu` (out) | `sensor_msgs/Imu` | Trunk IMU, stamped on receipt, frame `imu_link`, reliable |
 | `/joint_states` (out) | `sensor_msgs/JointState` | 12 joints by URDF name, 50 Hz |
@@ -17,6 +18,9 @@ serves the same API.
 | `~/stand_up`, `~/stand_down` | `std_srvs/Trigger` | Refused while the robot moves (stand down also while a posture is held) |
 | `~/stop`, `~/resume` | `std_srvs/Trigger` | Stop holds until resume: no velocity or posture command is obeyed |
 
+- Motion mode: with `motion_mode` set (`ai` on the robot, `motion_mode:=` of the launch), only
+  StopMove goes out until the motion switcher reports that controller. The adapter never selects
+  it, since a switch makes the robot squat: select it by hand, the robot lying down.
 - Velocity: no fresh command for `velocity.command_timeout_s` (0.25 s, ROS clock) or
   `velocity.command_timeout_wall_s` (0.5 s, steady clock) stops the robot. With `use_sim_time` set
   and no `/clock`, all motion is refused. Commands are clamped to `velocity.*_max_*`, the planar

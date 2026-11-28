@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -234,6 +235,14 @@ struct ImuCheck
  *          recovering robot is never stood up by a velocity command: that takes ~/stand_up.
  */
 [[nodiscard]] bool modeAllowsBalanceStand(std::uint8_t mode);
+
+/**
+ * @brief Reads the controller's name from the motion switcher's CheckMode reply.
+ * @param[in] data The reply's data, JSON such as `{"form":"0","name":"ai"}`.
+ * @return The name (`ai`, `normal`, or empty while no controller is selected), or std::nullopt
+ *         when the reply carries no name.
+ */
+[[nodiscard]] std::optional<std::string> motionModeName(std::string_view data);
 
 }  // namespace sighthound_adapter
 

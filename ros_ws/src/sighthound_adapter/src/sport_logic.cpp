@@ -11,7 +11,9 @@
 #include <cstdint>
 #include <format>
 #include <numbers>
+#include <optional>
 #include <string>
+#include <string_view>
 
 namespace sighthound_adapter
 {
@@ -164,6 +166,30 @@ std::string eulerParameter(const Attitude & a)
 std::string bodyHeightParameter(double offset_m)
 {
     return std::format(R"({{"data":{:.4f}}})", offset_m);
+}
+
+std::optional<std::string> motionModeName(std::string_view data)
+{
+    // The reply is flat JSON of strings without escapes: the value after "name" and a colon.
+    constexpr std::string_view kKey = R"("name")";
+    const auto key = data.find(kKey);
+    if (key == std::string_view::npos)
+    {
+        return std::nullopt;
+    }
+    const auto rest = data.substr(key + kKey.size());
+    const auto colon = rest.find(':');
+    const auto open = rest.find('"');
+    if (colon == std::string_view::npos || open == std::string_view::npos || open < colon)
+    {
+        return std::nullopt;
+    }
+    const auto close = rest.find('"', open + 1);
+    if (close == std::string_view::npos)
+    {
+        return std::nullopt;
+    }
+    return std::string(rest.substr(open + 1, close - open - 1));
 }
 
 ImuCheck checkImu(const std::array<float, 4> & quat_wxyz, const std::array<float, 3> & accel)

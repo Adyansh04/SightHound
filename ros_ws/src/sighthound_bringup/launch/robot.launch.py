@@ -21,6 +21,8 @@ def generate_launch_description() -> LaunchDescription:
             PathJoinSubstitution([launch, 'bringup.launch.py']),
             launch_arguments={
                 'sim': 'false',
+                # adapter.launch.py's: the adapter waits for the B2's learned gait.
+                'motion_mode': 'ai',
                 'front_end_params': PathJoinSubstitution(
                     [FindPackageShare('sighthound_localization'), 'config',
                      'lidar_front_end.yaml']),

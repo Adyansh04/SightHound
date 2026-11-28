@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <limits>
+#include <optional>
 
 #include "sighthound_adapter/sport_logic.hpp"
 
@@ -213,6 +214,19 @@ TEST(Joints, FollowUnitreesMotorOrder)
     EXPECT_EQ(kJointNames[3], "FL_hip_joint");
     EXPECT_EQ(kJointNames[6], "RR_hip_joint");
     EXPECT_EQ(kJointNames[11], "RL_calf_joint");
+}
+
+TEST(MotionMode, ReadsTheNameFromCheckModesReply)
+{
+    // The B2's reply on 28 Nov 2026, the organisers' FSM having selected the learned gait.
+    EXPECT_EQ(motionModeName(R"({"form":"0","name":"ai"})"), "ai");
+    EXPECT_EQ(motionModeName(R"({"name": "normal", "form": "0"})"), "normal");
+    // No controller selected.
+    EXPECT_EQ(motionModeName(R"({"form":"0","name":""})"), "");
+    EXPECT_EQ(motionModeName(R"({"form":"0"})"), std::nullopt);
+    EXPECT_EQ(motionModeName(""), std::nullopt);
+    EXPECT_EQ(motionModeName(R"({"name":)"), std::nullopt);
+    EXPECT_EQ(motionModeName(R"({"name":"ai)"), std::nullopt);
 }
 
 }  // namespace

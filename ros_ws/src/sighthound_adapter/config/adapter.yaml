@@ -77,3 +77,9 @@ adapter:
     control_rate_hz: 20.0
     joint_state_rate_hz: 50.0
     sport_odom_rate_hz: 50.0
+    # The controller the robot must run before any sport request but StopMove goes out, as the
+    # motion switcher's CheckMode names it ("ai": Unitree's learned gait, which the organisers'
+    # FSM selects). Empty: no check, the simulator has no motion switcher; the robot's launch
+    # sets "ai" (adapter.launch.py's motion_mode). The adapter never selects it: a switch makes
+    # the robot squat.
+    motion_mode: ""

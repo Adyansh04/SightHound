@@ -18,9 +18,14 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('cmd_vel', default_value='/cmd_vel',
                               description='The velocity topic the adapter obeys (the collision '
                                           "monitor's output when Nav2 runs)"),
+        DeclareLaunchArgument('motion_mode', default_value='',
+                              description="The controller the robot must run before the adapter "
+                                          "sends it anything but StopMove ('ai' on the B2); "
+                                          'empty: no check, as in the simulator'),
         Node(package='sighthound_adapter', executable='adapter', name='adapter', output='screen',
              parameters=[PathJoinSubstitution([FindPackageShare('sighthound_adapter'), 'config',
                                                'adapter.yaml']),
-                         {'use_sim_time': LaunchConfiguration('use_sim_time')}],
+                         {'use_sim_time': LaunchConfiguration('use_sim_time'),
+                          'motion_mode': LaunchConfiguration('motion_mode')}],
              remappings=[('cmd_vel', LaunchConfiguration('cmd_vel'))]),
     ])
