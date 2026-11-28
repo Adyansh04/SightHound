@@ -102,21 +102,27 @@ main() {
         INITIAL_PHASE=${INITIAL_PHASE:-} GT_MASKS=${GT_MASKS_DIR} FOLLOW_SIZE=${RECORD_SIZE:-} \
         KIT_ARGS='${KIT_ARGS:-}' REAL_TIME_FACTOR=${REAL_TIME_FACTOR:-} SIM_CAMERAS=${SIM_CAMERAS:-} \
         /isaac-sim/python.sh sim/sim.py > ${OUT}/sim.log 2>&1"
-    echo "Simulator starting (log ${OUT}/sim.log); waiting for /sportmodestate"
-    # A cold start compiles shaders for minutes.
+    echo "Simulator starting (log ${OUT}/sim.log); waiting for /sportmodestate and the lidar"
+    # A cold start compiles shaders for minutes. The lidar renders, so its first cloud can come a
+    # minute after the physics' first state: started before it, FAST-LIO has no odometry and Nav2's
+    # bring-up aborts (28 Nov 2026).
     local -r deadline=$((SECONDS + 900))
-    until docker exec -w /sighthound sighthound-stack bash -c \
-        "${ROS} && timeout 10 ros2 topic echo --once /sportmodestate unitree_go/msg/SportModeState" \
-        >/dev/null 2>&1; do
-        if ((SECONDS > deadline)); then
-            echo "No /sportmodestate after 15 min: see ${OUT}/sim.log" >&2
-            exit 1
-        fi
-        if ! docker exec sighthound-sim bash -c "pgrep -f '[s]im/sim.py'" >/dev/null 2>&1; then
-            echo "The simulator exited: see ${OUT}/sim.log" >&2
-            exit 1
-        fi
-        sleep 5
+    local topic
+    # The cloud's stamp only: printing a whole cloud takes seconds.
+    for topic in "/sportmodestate unitree_go/msg/SportModeState" \
+        "/scan_cloud sensor_msgs/msg/PointCloud2 --field header.stamp --qos-reliability best_effort"; do
+        until docker exec -w /sighthound sighthound-stack bash -c \
+            "${ROS} && timeout 10 ros2 topic echo --once ${topic}" >/dev/null 2>&1; do
+            if ((SECONDS > deadline)); then
+                echo "No ${topic%% *} after 15 min: see ${OUT}/sim.log" >&2
+                exit 1
+            fi
+            if ! docker exec sighthound-sim bash -c "pgrep -f '[s]im/sim.py'" >/dev/null 2>&1; then
+                echo "The simulator exited: see ${OUT}/sim.log" >&2
+                exit 1
+            fi
+            sleep 5
+        done
     done
     if [[ ${TEST} =~ ^(semantic_gate|agent_run|localize_gate|inspect_gate|patrol_gate)$ ]]; then
         if ! docker exec -w /sighthound sighthound-stack bash -c "${ROS} && \

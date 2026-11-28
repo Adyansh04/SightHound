@@ -1,0 +1,21 @@
+:tab tree
+:follow on
+:missions 10
+:approve on
+:limit 10
+Which ladders do you know of on the saved map, and which are standing and which lying?
+:shot ladders-known
+:limit 75
+Inspect every ladder on the map one after another, the standing ones and any lying on the floor, and read their tags.
+:shot inspected
+What are the verdicts of the ladders you inspected, and what do their tags say?
+:shot verdicts
+:tab review
+:wait 5
+:shot review
+:click Open the site report
+:wait 5
+:shot site-report
+:click Back to the 3D view
+:wait 3
+:shot world-end
