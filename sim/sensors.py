@@ -94,6 +94,12 @@ def _graph(graph: str, nodes: list[tuple[str, str]], connect: list, values: list
     return og.Controller.attribute(f'{graph}/RenderProduct.outputs:renderProductPath').get()
 
 
+def optical_frame(cfg: dict) -> str:
+    """Return the frame a camera's images are stamped in: its driver's when the profile names it
+    (``optical.frame``), else ``<name>_color_optical_frame``."""
+    return cfg.get('optical', {}).get('frame', f'{cfg["name"]}_color_optical_frame')
+
+
 def add_camera(stage: Usd.Stage, path: str, T_optical: np.ndarray, cfg: dict,
                render_hz: float) -> str:
     """Add one camera, its colour publishers and, when ``cfg['depth']``, the aligned depth's
@@ -107,7 +113,7 @@ def add_camera(stage: Usd.Stage, path: str, T_optical: np.ndarray, cfg: dict,
         render_hz: Frames rendered a second.
     """
     define_camera(stage, path, T_optical, cfg)
-    frame_id = f'{cfg["name"]}_color_optical_frame'
+    frame_id = optical_frame(cfg)
     helpers = {'Rgb': (CAMERA_HELPER, 'color/image_raw', 'rgb'),
                'RgbInfo': (CAMERA_INFO_HELPER, 'color/camera_info', None)}
     if cfg['depth']:
@@ -161,7 +167,7 @@ class DepthPublisher:
         self.pub = node.create_publisher(
             Image, f'{cfg["namespace"]}/aligned_depth_to_color/image_raw', qos)
         self.msg = Image()
-        self.msg.header.frame_id = f'{cfg["name"]}_color_optical_frame'
+        self.msg.header.frame_id = optical_frame(cfg)
         self.msg.encoding = '16UC1'
         self.period_s = 1.0 / float(cfg['rate_hz'])
         self.next_s = 0.0
@@ -322,11 +328,15 @@ def add_lidar(stage: Usd.Stage, path: str, T: np.ndarray, cfg: dict, assets: Pat
         lidar = Lidar.create(path=lidar_path, config='OS1', variant='OS1_REV6_32ch20hz512res',
                              tick_rate=float(cfg['rate_hz']), accumulate_outputs=True)
     if cfg.get('elevation_deg'):
-        # The model's beams, spread evenly over its vertical field, top first.
+        # The model's beams, top first: its measured table, or spread evenly between two values.
         attr = stage.GetPrimAtPath(lidar.paths[0]).GetAttribute(
             'omni:sensor:Core:emitterState:s001:elevationDeg')
-        top, bottom = cfg['elevation_deg']
-        attr.Set(Vt.FloatArray([float(v) for v in np.linspace(top, bottom, len(attr.Get()))]))
+        beams, angles = len(attr.Get()), list(cfg['elevation_deg'])
+        if len(angles) == 2:
+            angles = list(np.linspace(angles[0], angles[1], beams))
+        elif len(angles) != beams:
+            raise ValueError(f'elevation_deg lists {len(angles)} beams; the RTX profile has {beams}')
+        attr.Set(Vt.FloatArray([float(v) for v in angles]))
     # The asset may nest its OmniLidar prim below the reference root: the render product needs it.
     values = [
         ('RenderProduct.inputs:cameraPrim', [usdrt.Sdf.Path(lidar.paths[0])]),

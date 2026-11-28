@@ -128,10 +128,10 @@ Exactly the robot's: DDS topic `rt/x` is ROS 2 topic `/x`, with Unitree's own ty
 | `/api/motion_switcher/request`, `/response` | `unitree_api` | mode service (answers "normal") |
 | `/lowstate` | `unitree_go/msg/LowState` | motors 0 to 11, IMU, 200 Hz |
 | `/sportmodestate`, `/lf/sportmodestate` | `unitree_go/msg/SportModeState` | mode, odometry, feet, 200 Hz and 20 Hz |
-| `/rslidar_points` | `sensor_msgs/PointCloud2`, frame `rslidar` | lidar, 10 Hz |
+| `/scan_cloud` | `sensor_msgs/PointCloud2`, frame `rslidar` (the emitter, 9 cm above `lidar_link`; the robot's driver uses `lidar_link`) | lidar, 10 Hz, 32 beams at the robot's measured elevations |
 | `/camera/{front,rear}/color/image_raw`, `.../aligned_depth_to_color/image_raw` (16UC1, mm), `camera_info` | `sensor_msgs` | depth cameras (45 degrees down) |
 | `/camera/{front,rear}_optical/color/image_raw`, `camera_info` | `sensor_msgs` | optical cameras (level) |
-| `/camera/top/color/image_raw`, `.../aligned_depth_to_color/image_raw` (16UC1, mm), `camera_info` | `sensor_msgs` | the RealSense D457 on top of the lidar (level) |
+| `/camera_depth/head/color/image_raw`, `.../aligned_depth_to_color/image_raw` (16UC1, mm), `camera_info` | `sensor_msgs` | the RealSense D457 on top of the lidar (level), frame `head_color_optical_frame` as the robot's driver names it |
 | `/clock` | `rosgraph_msgs/Clock` | simulation time |
 | `/sim/ground_truth/odom`, `/sim/ladders`, `/sim/showcase/*`, `/sim/teleport` (in, `geometry_msgs/Pose2D`; refused where the B2 would stand in something) | ground truth, review cameras, placing the B2 | simulation only |
 

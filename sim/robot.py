@@ -34,12 +34,9 @@ def clean_urdf(xml: str) -> str:
     return ET.tostring(root, encoding='unicode')
 
 
-def origin_matrix(element: ET.Element) -> np.ndarray:
-    """Return the 4 x 4 transform of an element's ``origin`` (identity without one)."""
-    origin = element.find('origin')
-    attrs = origin.attrib if origin is not None else {}
-    xyz = [float(v) for v in attrs.get('xyz', '0 0 0').split()]
-    roll, pitch, yaw = (float(v) for v in attrs.get('rpy', '0 0 0').split())
+def pose_matrix(xyz_m, rpy_rad) -> np.ndarray:
+    """Return the 4 x 4 transform of a position (m) and URDF roll, pitch, yaw (radians)."""
+    roll, pitch, yaw = rpy_rad
     cr, sr, cp, sp = np.cos(roll), np.sin(roll), np.cos(pitch), np.sin(pitch)
     cy, sy = np.cos(yaw), np.sin(yaw)
     T = np.eye(4)
@@ -48,8 +45,16 @@ def origin_matrix(element: ET.Element) -> np.ndarray:
         [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
         [-sp, cp * sr, cp * cr],
     ]
-    T[:3, 3] = xyz
+    T[:3, 3] = xyz_m
     return T
+
+
+def origin_matrix(element: ET.Element) -> np.ndarray:
+    """Return the 4 x 4 transform of an element's ``origin`` (identity without one)."""
+    origin = element.find('origin')
+    attrs = origin.attrib if origin is not None else {}
+    return pose_matrix([float(v) for v in attrs.get('xyz', '0 0 0').split()],
+                       [float(v) for v in attrs.get('rpy', '0 0 0').split()])
 
 
 def frame_in_body(xml: str, frame: str) -> tuple[str, np.ndarray]:

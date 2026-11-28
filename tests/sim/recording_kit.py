@@ -124,8 +124,8 @@ def checks(session: Path, report: dict) -> list[tuple[str, bool, str]]:
         ('a numbered mark', any(t.startswith('mark ') for t in marks), str(marks)),
         (
             'lidar at about 10 Hz',
-            rate('/rslidar_points') > 5.0,
-            f'{rate("/rslidar_points"):.1f} Hz',
+            rate('/scan_cloud') > 5.0,
+            f'{rate("/scan_cloud"):.1f} Hz',
         ),
         (
             'colour and depth recorded',

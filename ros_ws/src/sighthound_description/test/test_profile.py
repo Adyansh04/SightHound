@@ -28,8 +28,18 @@ def test_the_urdf_has_the_b2s_twelve_motors_and_mass():
 def test_camera_names_and_lidar_beams_are_consistent():
     names = [camera['name'] for camera in SENSORS['cameras']]
     assert len(names) == len(set(names))
-    top, bottom = SENSORS['lidar']['elevation_deg']
-    assert top > bottom
+    # Two values (spread evenly) or one per beam of the 32-beam profile, top first either way.
+    beams = SENSORS['lidar']['elevation_deg']
+    assert len(beams) in (2, 32)
+    assert all(a > b for a, b in zip(beams, beams[1:]))
+
+
+def test_a_cameras_optical_frame_is_named_and_placed():
+    for camera in SENSORS['cameras']:
+        optical = camera.get('optical')
+        if optical is not None:
+            assert optical['frame'] and len(optical['xyz_m']) == 3, camera['name']
+            assert len(optical['rpy_deg']) == 3, camera['name']
 
 
 def test_a_cameras_depth_noise_overrides_only_the_profiles_keys():
