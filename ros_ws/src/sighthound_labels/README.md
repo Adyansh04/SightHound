@@ -3,7 +3,8 @@
 Reads the labels on inspected ladders: the maker, type, material, article and serial numbers,
 step count, length, barcode and a handwritten inventory number, for the data page of nesseler's
 control sheet (`data/nesseler-data`). Two OCR engines and a barcode reader run on every evidence
-frame, and each field records which sources agree. The label only ever informs the verdict.
+frame, and each field records which sources agree. A separate reader finds the round inspection
+sticker and gives the next inspection date. The label only ever informs the verdict.
 
 ## Running
 
@@ -40,6 +41,37 @@ A field's status:
 5. A parser turns the text into the form's fields; the review's model readings (`verdict.json`)
    are parsed the same way.
 
+## The inspection sticker
+
+Every ladder carries a round sticker (40 mm across): a ring of months 1 to 12 around the year, with
+the due month's sector punched out. In an evidence frame it is 20 to 60 px across, too small for
+the month numbers, so `sighthound_labels/sticker.py` reads it geometrically:
+
+1. The year-coloured centre is found as a saturated round blob; a ring, light-band, coloured-centre
+   profile check keeps only real stickers. The blob's shape undoes perspective squash.
+2. The punched sector is the 30 degree window of the month band that is least paper-like. Its angle
+   against "up" gives the month. The search region and "up" come from the frame's `index.json`:
+   the ladder's box and the world's up vector projected into the image.
+3. A rail leans 10 to 15 degrees from up, so the straight edges around the disc give the rail's
+   direction, which is taken as the sticker's up when it lies within 30 degrees of the projected
+   up. Without clear edges, a gap within `up_uncertainty_deg` of a sector boundary gives no month.
+4. The year is read from the centre digits (Tesseract, digits only) on discs 48 px or wider, and
+   from the ring colour through the table `year_colours`. The venue's colours are unknown: the
+   table holds the simulator's; empty it to read the year from the digits alone.
+5. Frames combine per ladder. A month is `confirmed` when two frames agree, `single` with one, and
+   `conflict` when they tie. A year is `confirmed` when digits and colour agree or two frames' digits
+   agree, and `conflict` when sources differ. `next_due` (`MM/YYYY`) appears only from a month and
+   a year that are not in conflict, so a year from the colour alone gives a `single` date.
+
+A value that is not clear is not returned. `label.json` gains `due_month`, `due_year` and
+`next_due` (sources `sticker-gap`, `sticker-digits`, `sticker-colour`); `label_log.json` keeps per
+frame the disc's centre and radius, the gap angle and its depth, the rail direction, the digits
+and why a part was not read.
+
+Not handled: stickers without a saturated year colour (white or grey), layouts other than the
+simulator's (the real one has the year at the bottom and a logo in the centre), a sticker more
+than 30 degrees off the rail, and discs under about 25 px across.
+
 ## Parameters
 
 `config/labels.yaml`:
@@ -52,6 +84,7 @@ A field's status:
 | `clahe_clip` | CLAHE's clip limit |
 | `tesseract_lang` | Tesseract's language model |
 | `model_dir` | Where RapidOCR's models are kept; the first run fetches them from ModelScope |
+| `sticker` | The sticker reader's thresholds, each with how it was tuned, and `year_colours` |
 
 ## Tests
 
@@ -59,7 +92,9 @@ A field's status:
 colcon test --packages-select sighthound_labels
 ```
 
-The parser and the agreement of sources, on text from nesseler's label photos.
+The parser and the agreement of sources, on text from nesseler's label photos; the sticker reader
+on synthetic stickers 20 to 140 px across, turned, squashed, blurred, noisy and JPEG-compressed
+(no wrong month or year allowed), and the combination of frames.
 
 ## Why Python
 
