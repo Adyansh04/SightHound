@@ -1,7 +1,6 @@
 # The sighthound stack: ROS 2 Jazzy (Ubuntu 24.04, GCC 13) with Cyclone DDS, which the B2's
-# DDS requires, and Unitree's messages and C++ SDK. One image for the laptop, the robot's Orin NX
-# (arm64) and the simulator PCs (as an Apptainer SIF). The source is mounted at /sighthound,
-# never copied in.
+# DDS requires, and Unitree's messages and C++ SDK. One image for amd64 and arm64. The source is
+# mounted at /sighthound, never copied in.
 ARG BASE_IMAGE=ros:jazzy-ros-base
 FROM ${BASE_IMAGE}
 
@@ -141,6 +140,30 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ros-jazzy-camera-calibration iperf3 \
     && rm -rf /var/lib/apt/lists/*
 
+# The robot's sensor drivers, run on its Orin: realsense2_camera for the D455 on top, and gscam
+# with GStreamer's RTP depayloader, H.264 parser and libav decoder for the B2's front and rear
+# cameras, which Unitree streams as RTP multicast (gst-launch-1.0 checks a stream by hand).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ros-jazzy-realsense2-camera ros-jazzy-gscam \
+        gstreamer1.0-tools gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav \
+    && rm -rf /var/lib/apt/lists/*
+
+# RoboSense's lidar driver (rslidar_sdk, BSD-3-Clause) from source at a fixed tag: ROS's package of
+# it publishes x, y, z and intensity only, and FAST-LIO needs each point's ring and time (XYZIRT).
+ARG RSLIDAR_SDK_REF=v1.5.16
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libpcap-dev libyaml-cpp-dev ros-jazzy-rslidar-msg \
+    && rm -rf /var/lib/apt/lists/* \
+    && git clone --branch "${RSLIDAR_SDK_REF}" --depth 1 --recurse-submodules \
+        https://github.com/RoboSense-LiDAR/rslidar_sdk.git /opt/rslidar_ws/src/rslidar_sdk \
+    && sed -i 's/^set(POINT_TYPE XYZI)$/set(POINT_TYPE XYZIRT)/' \
+        /opt/rslidar_ws/src/rslidar_sdk/CMakeLists.txt \
+    && grep -q '^set(POINT_TYPE XYZIRT)$' /opt/rslidar_ws/src/rslidar_sdk/CMakeLists.txt \
+    && source /opt/ros/jazzy/setup.bash \
+    && cd /opt/rslidar_ws && colcon build --merge-install --parallel-workers 4 \
+        --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+    && rm -rf /opt/rslidar_ws/build /opt/rslidar_ws/log /opt/rslidar_ws/src/rslidar_sdk/.git
+
 ENV RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 
 # The container runs as the host user so that files it writes in the checkout stay the user's: the
@@ -154,6 +177,7 @@ RUN groupmod -o -g "${HOST_GID}" ubuntu \
     && printf '%s\n' 'source /opt/ros/jazzy/setup.bash' \
         'source /opt/unitree_ws/install/setup.bash' \
         'source /opt/semantic_ws/install/setup.bash' \
+        'source /opt/rslidar_ws/install/setup.bash' \
         '[[ -f /sighthound/ros_ws/install/setup.bash ]] && source /sighthound/ros_ws/install/setup.bash' \
         >> /etc/bash.bashrc
 
