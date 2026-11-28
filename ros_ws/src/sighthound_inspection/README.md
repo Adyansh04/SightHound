@@ -49,7 +49,9 @@ After each view `<ladder>/index.json` is rewritten from all the ladder's sidecar
 `/ladders` entry: per frame the side it shows (the camera's bearing against the ladder's long
 side, as the stations are named), the ladder's box in pixels and the share of each height band in
 view, and the flags the review reads (`lying`, `not_confirmed`, `possibly_two`,
-`fit_not_converged`, `height_lower_bound`). Frames whose box covers under 5 % of the image are
+`fit_not_converged`, `height_lower_bound`), and the library model the localizer matched by
+shape (`matched_model`: name, error, margin and its pose in the map; null while it names none,
+and a change rewrites the index). Frames whose box covers under 5 % of the image are
 left out; the `front_optical` frame showing most of the ladder is marked as the overview. When a
 later fit moves a ladder's box on `/ladders` (`index_refresh_m`, `index_refresh_rad`), its index
 is rewritten at once, so the boxes and bands follow the refined fit. `found.json` beside the
