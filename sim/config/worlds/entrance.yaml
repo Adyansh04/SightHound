@@ -1,0 +1,128 @@
+# entrance: the ground floor of a museum entrance hall and its hallway (assets/models/entrance,
+# a purchased stage: Z-up, metres, own lights and cameras). The robot starts in the hallway at the
+# stage's suggested clear spot and faces the hall. The stage's own colliders (floors, steps, walls,
+# columns, glazing, big furnishings) are kept (`approximation: keep`); its PhysicsScene sits outside
+# /World, so the simulator's is the only one. Ground floor only: the stairs and the upper gallery
+# above them, and the sunken courtyard behind its glass guard (3.5 m down) are keep-out (`keepout`
+# below), so the robot never goes near either. 14 ladders: the five reconstructions of the venue's
+# own, nine from the synthetic library; five lie on the floor.
+name: entrance
+
+robot_start:
+  xy: [8.0, 5.75]
+  yaw_deg: 180.0
+
+# Camera names of the sensor profile's `cameras` and `sim_cameras` this world carries: the B2's
+# five (optical front and rear, depth front and rear, the D455 on top). The depth ones run at 5 Hz
+# (sim_cameras) to keep the simulator fast.
+cameras: [front_optical, rear_optical, front_depth, rear_depth, top_depth]
+
+materials:
+  floor: {textures: textures/concrete_floor_worn_001}
+
+# The stage's floor is at z = 0.034 m (level_m: where things stand). The slab is only a net under
+# everything, below the courtyard's floor (-3.55 m): a robot that falls through a hole lands on it.
+ground:
+  type: slab
+  size: [60, 44]
+  centre: [3, 3]
+  material: floor
+  tile_m: 3.0
+  friction: 0.9
+  level_m: 0.034
+  slab_top_m: -4.0
+
+props:
+  # Entrance.usdc sits at the world origin (its floor 0.034 m up on its own), so z is -level_m.
+  - {name: entrance, usd: models/entrance/Entrance.usdc, xyz: [0.0, 0.0, -0.034],
+     approximation: keep}
+  # Site objects from NVIDIA's SimReady assets (fire extinguishers, first-aid boxes, exit signs,
+  # call points, hose cabinets, gas cylinders, scaffolding, helmets) go here once their USDs are
+  # in data/assets (xyz is above level_m, along with the ladders; rpy in degrees):
+  #   - {name: extinguisher_1, usd: simready/<asset>.usd, xyz: [x, y, 0.0], rpy: [0, 0, yaw]}
+
+# Keep-out in the world frame (m), as NervROS's [[geofence.zone]] with `keep_in` or not: the robot
+# stays inside the keep-in zone, which leaves out the stairs and the courtyard's guard, the drum
+# door and the reception's back, and goes down the hallway to its fire door. The two named
+# keep-outs say the same for the operator. `python3 sim/zones.py entrance` prints them as
+# [[geofence.zone]] in the map frame (the origin and heading of the start) for a NervROS profile.
+keepout:
+  - name: ground floor
+    keep_in: true
+    polygon: [[-9.5, -2.5], [-6.5, -2.5], [-6.5, -6.0], [4.0, -6.0], [4.0, -2.6], [2.8, -2.6],
+              [2.8, 4.6], [23.0, 4.6], [23.0, 7.35], [5.5, 7.35], [5.5, 13.8], [1.5, 13.8],
+              [1.5, 11.5], [-9.5, 11.5]]
+  - name: stairs
+    polygon: [[-8.2, 12.0], [1.6, 12.0], [1.6, 15.4], [-8.2, 15.4]]
+  - name: courtyard
+    polygon: [[-17.0, 0.2], [-10.0, 0.2], [-10.0, 14.6], [-17.0, 14.6]]
+
+# Standing and undamaged is PASS; damaged or fallen is FAIL (a ladder on the floor is never safe).
+# Fallen: a step ladder on its side, turned about its depth axis (the Layher and two-step ladders
+# about y, the synthetic ones about x: their depth is x); z is its half width above level_m.
+ladders:
+  # Beside the reception counter.
+  - {id: L1, type: reconstructed_step_alu_7, usd: ladders/reconstructed_step_alu_7.usd,
+     xyz: [1.8, 1.0, 0.0], rpy: [0, 0, 90], placement: open beside the reception counter,
+     jitter: false, defects: [], label: valid, marker: strip, expected: PASS,
+     strip: {number: 1, height_mm: 34, where: 'Layher step ladder: front face of the 3rd step from the bottom (0.67 m up), centred along it, on one climbing side'},
+     type_plate: {pruefschild: M}}
+  # By the canoe exhibits.
+  - {id: L2, type: reconstructed_combi_alu_3x6, usd: ladders/reconstructed_combi_alu_3x6.usd,
+     xyz: [-4.5, -4.0, 0.0], rpy: [0, 0, 0], placement: open as an A-frame by the exhibits,
+     jitter: false, defects: [], label: valid, marker: strip, expected: PASS,
+     strip: {number: 2, height_mm: 42, where: 'HACA combination ladder (A-frame): front of the 3rd rung of the wide base section (0.70 m up), centred, outer side'},
+     type_plate: {pruefschild: L}}
+  - {id: L3, type: reconstructed_step_alu_2, usd: ladders/reconstructed_step_alu_2.usd,
+     xyz: [-3.4, -1.2, 0.211], rpy: [0, 90, -30], placement: fallen over onto its side by the
+     exhibits, jitter: false, defects: [], label: valid, marker: strip, expected: FAIL,
+     strip: {number: 3, height_mm: 31, where: 'Two-step ladder: front face of the top step (0.43 m up), centred, on its inspection side'},
+     type_plate: {pruefschild: B}}
+  # The wooden double ladder lying flat along the hall's east wall, north of the passage.
+  - {id: L4, type: reconstructed_wood_double_10, usd: ladders/reconstructed_wood_double_10.usd,
+     xyz: [4.6, 8.3, 0.0], rpy: [0, 0, 0], placement: lying flat on the floor along the east
+     wall, jitter: false, defects: [], label: valid, marker: strip, expected: FAIL,
+     strip: {number: 4, height_mm: 58, where: 'Wooden ladder: outer face of a stile, about 0.9 m from its foot, along it'},
+     type_plate: {pruefschild: W}}
+  # In the hallway, along its north wall.
+  - {id: L5, type: reconstructed_platform_alu, usd: ladders/reconstructed_platform_alu.usd,
+     xyz: [11.5, 6.4, 0.0], rpy: [0, 0, 0], placement: open in the hallway, jitter: false,
+     defects: [], label: valid, marker: apriltag, expected: PASS}
+  - {id: L6, type: step_alu_5, usd: ladders/step_alu_5.usd, xyz: [19.6, 6.9, 0.0],
+     rpy: [0, 0, 180], placement: open in the hallway, jitter: false, defects: [], label: valid,
+     marker: apriltag, expected: PASS}
+  - {id: L7, type: step_fiberglass_6, usd: ladders/step_fiberglass_6.usd, xyz: [22.3, 6.9, 0.0],
+     rpy: [0, 0, 180], placement: open at the hallway's far end, jitter: false, defects: [],
+     label: valid, marker: apriltag, expected: PASS}
+  # The hall's north side, between the planters and the stairs.
+  - {id: L8, type: podium_4, usd: ladders/podium_4.usd, xyz: [-3.6, 9.8, 0.0], rpy: [0, 0, 20],
+     placement: open in the hall, jitter: false, defects: [], label: valid, marker: apriltag,
+     expected: PASS}
+  - {id: L9, type: step_fiberglass_6_spreader_broken,
+     usd: ladders/step_fiberglass_6_spreader_broken.usd, xyz: [-1.0, 4.2, 0.0], rpy: [0, 0, 40],
+     placement: open in the hall, jitter: false, defects: [spreader_broken], label: valid,
+     marker: apriltag, expected: FAIL}
+  - {id: L10, type: twin_rung_6_foot_missing, usd: ladders/twin_rung_6_foot_missing.usd,
+     xyz: [-5.0, 3.6, 0.0], rpy: [0, 0, 90], placement: open in the hall, jitter: false,
+     defects: [foot_missing], label: valid, marker: apriltag, expected: FAIL}
+  - {id: L11, type: multi_alu_4x4, usd: ladders/multi_alu_4x4.usd, xyz: [-5.8, 9.6, 0.0],
+     rpy: [0, 0, 45], placement: open as an A-frame in the hall, jitter: false, defects: [],
+     label: valid, marker: apriltag, expected: PASS}
+  # Fallen, on the floor.
+  - {id: L12, type: leaning_alu_10_stile_bent, usd: ladders/leaning_alu_10_stile_bent.usd,
+     xyz: [14.0, 5.1, 0.05], rpy: [0, 90, 0], placement: lying flat along the hallway's south
+     wall, jitter: false, defects: [stile_bent], label: valid, marker: apriltag, expected: FAIL}
+  - {id: L13, type: leaning_alu_12, usd: ladders/leaning_alu_12.usd, xyz: [-8.6, 8.6, 0.05],
+     rpy: [0, 90, -90], placement: lying flat at the hall's west side, jitter: false, defects: [],
+     label: valid, marker: apriltag, expected: FAIL}
+  - {id: L14, type: step_fiberglass_6_unlocked, usd: ladders/step_fiberglass_6_unlocked.usd,
+     xyz: [1.6, -3.6, 0.31], rpy: [90, 0, 0], placement: fallen over onto its side by the south
+     entrance, jitter: false, defects: [spreader_unlocked], label: valid, marker: apriltag,
+     expected: FAIL}
+
+# The stage lights itself (42 RectLights, a DomeLight, a distant light): ours is off. The film ISO
+# is tuned on the cameras' frames.
+light:
+  dome_intensity: 0.0
+  sun_intensity: 0.0
+  film_iso: 400
