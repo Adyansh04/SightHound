@@ -47,6 +47,7 @@
 #include "sighthound_perception/ladder_fit.hpp"
 #include "sighthound_perception/ladder_merge.hpp"
 #include "sighthound_perception/masked_view.hpp"
+#include "sighthound_perception/model_match.hpp"
 #include "sighthound_perception/pinhole.hpp"
 #include "sighthound_perception/stance.hpp"
 
@@ -314,6 +315,54 @@ private:
         stance_.min_observations =
             static_cast<std::uint32_t>(declare_parameter<int>("stance_min_views", 2));
         validate(stance_);
+        loadMatchParameters();
+    }
+
+    /// The shape match's thresholds and the model library it matches against.
+    void loadMatchParameters()
+    {
+        match_.voxel_m = declare_parameter<double>("match.voxel_m", match_.voxel_m);
+        match_.reach_m = declare_parameter<double>("match.reach_m", match_.reach_m);
+        match_.min_points = static_cast<std::size_t>(
+            declare_parameter<int>("match.min_points", static_cast<int>(match_.min_points)));
+        match_.max_points = static_cast<std::size_t>(
+            declare_parameter<int>("match.max_points", static_cast<int>(match_.max_points)));
+        match_.coarse_steps = static_cast<std::size_t>(
+            declare_parameter<int>("match.coarse_steps", static_cast<int>(match_.coarse_steps)));
+        match_.fine_steps = static_cast<std::size_t>(
+            declare_parameter<int>("match.fine_steps", static_cast<int>(match_.fine_steps)));
+        match_.pair_start_m = declare_parameter<double>("match.pair_start_m", match_.pair_start_m);
+        match_.pair_end_m = declare_parameter<double>("match.pair_end_m", match_.pair_end_m);
+        match_.trim = declare_parameter<double>("match.trim", match_.trim);
+        match_.max_shift_z_m =
+            declare_parameter<double>("match.max_shift_z_m", match_.max_shift_z_m);
+        match_.score_cap_m = declare_parameter<double>("match.score_cap_m", match_.score_cap_m);
+        match_.cover_m = declare_parameter<double>("match.cover_m", match_.cover_m);
+        match_.cover_weight_m =
+            declare_parameter<double>("match.cover_weight_m", match_.cover_weight_m);
+        match_.low_band_m = fit_.low_band_m;
+        match_.lean_max_deg = declare_parameter<double>("match.lean_max_deg", match_.lean_max_deg);
+        match_.lean_step_deg =
+            declare_parameter<double>("match.lean_step_deg", match_.lean_step_deg);
+        match_.leaning_types = declare_parameter<std::vector<std::string>>(
+            "match.leaning_types", match_.leaning_types);
+        match_.max_error_m = declare_parameter<double>("match.max_error_m", match_.max_error_m);
+        match_.min_margin_m = declare_parameter<double>("match.min_margin_m", match_.min_margin_m);
+        match_.min_stations = static_cast<std::size_t>(
+            declare_parameter<int>("match.min_stations", static_cast<int>(match_.min_stations)));
+        match_.station_gap_m =
+            declare_parameter<double>("match.station_gap_m", match_.station_gap_m);
+        validate(match_);
+        const auto dir =
+            declare_parameter<std::string>("models_dir", "/sighthound/data/assets/ladders/models");
+        std::vector<std::string> skipped;
+        library_ = loadLibrary(dir, match_, skipped);
+        for (const std::string & note : skipped)
+        {
+            RCLCPP_WARN(get_logger(), "Model library: %s", note.c_str());
+        }
+        RCLCPP_INFO(
+            get_logger(), "Model library: %zu models from %s", library_.size(), dir.c_str());
     }
 
     /// Subscribes each camera's colour, aligned depth and intrinsics under its namespace.
@@ -502,13 +551,64 @@ private:
         }
         const std::size_t before = fit->points();
         fit->addView(cameras, tops);
-        const Ladder local = localEntry(*entry, *fit);
+        const std::optional<ModelMatch> match = matchFor(goal.id, *fit, notes);
+        const Ladder local = localEntry(*entry, *fit, match);
         publishLocal(local);
         publishCrop(goal.id, local, chosen);
         result.ladder = mergeLocal(*entry, local);
         result.points_added = static_cast<std::uint32_t>(fit->points() - before);
         result.success = true;
         result.message = summary(goal.id, *fit, notes);
+    }
+
+    /// The fit's points matched against the model library once it has a fit; a note says how.
+    std::optional<ModelMatch> matchFor(
+        const std::string & id, const LadderFit & fit, std::vector<std::string> & notes) const
+    {
+        const std::optional<LadderEstimate> & estimate = fit.estimate();
+        if (!estimate || library_.empty())
+        {
+            return std::nullopt;
+        }
+        const auto started = std::chrono::steady_clock::now();
+        const bool lying =
+            static_cast<std::uint8_t>(estimate->stance.stance) == Ladder::STANCE_LYING;
+        std::optional<ModelMatch> match = matchModel(
+            fit.cloud(),
+            fit.views(),
+            estimate->footprint,
+            estimate->floor_z,
+            lying,
+            library_,
+            match_);
+        if (!match)
+        {
+            notes.emplace_back("model: too few points");
+            return match;
+        }
+        const ModelFit & best = match->ranked.front();
+        notes.push_back(
+            match->model.empty() ? std::format("no model: {}", match->reason)
+                                 : std::format(
+                                       "model {} ({:.1f} cm, margin {:.1f} cm)",
+                                       match->model,
+                                       100.0 * best.error_m,
+                                       100.0 * match->margin_m));
+        std::string ranking;
+        for (std::size_t i = 0; i < std::min<std::size_t>(3, match->ranked.size()); ++i)
+        {
+            const ModelFit & f = match->ranked[i];
+            ranking += std::format(
+                " {} {:.3f} ({:.3f} m, {:.0f} %)", f.name, f.score, f.error_m, 100.0 * f.coverage);
+        }
+        RCLCPP_INFO(
+            get_logger(),
+            "%s shape match on %zu points in %.2f s:%s",
+            id.c_str(),
+            match->points,
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
+            ranking.c_str());
+        return match;
     }
 
     std::optional<Ladder> mapEntry(const std::string & id)
@@ -691,6 +791,10 @@ private:
             return;
         }
         const Point3 origin = toPoint(view.map_from_camera.getOrigin());
+        const Point3 axis = toPoint(view.map_from_camera.getBasis() * tf2::Vector3(0.0, 0.0, 1.0));
+        const double half_fov_rad = std::min(
+            std::atan2(0.5 * pinhole.width, pinhole.fx),
+            std::atan2(0.5 * pinhole.height, pinhole.fy));
         std::vector<SensorPoints> candidates;
         std::vector<InstanceMask> masks;
         for (const auto & segment : view.segments->segments)
@@ -712,7 +816,12 @@ private:
             {
                 p = toPoint(view.map_from_camera * toVector(p));
             }
-            candidates.push_back({.origin = origin, .points = std::move(points)});
+            candidates.push_back(
+                {.origin = origin,
+                 .points = std::move(points),
+                 .axis = axis,
+                 .half_fov_rad = half_fov_rad,
+                 .range_m = camera.window.max_m});
             masks.push_back(std::move(mask));
         }
         const std::optional<std::size_t> picked = fit.pick(candidates);
@@ -743,11 +852,16 @@ private:
         cameras.push_back(std::move(candidates[*picked]));
     }
 
-    /// The ladder as its local fit has it: the fit's pose, size and stance once it has a fit, its
-    /// views and doubts always.
-    [[nodiscard]] static Ladder localEntry(const Ladder & entry, const LadderFit & fit)
+    /// The ladder as its local fit has it: the fit's pose, size, stance and model match once it
+    /// has a fit, its views and doubts always.
+    [[nodiscard]] static Ladder localEntry(
+        const Ladder & entry, const LadderFit & fit, const std::optional<ModelMatch> & match)
     {
         Ladder local = entry;
+        local.model.clear();
+        local.model_error = 0.0F;
+        local.model_margin = 0.0F;
+        local.model_pose = geometry_msgs::msg::Pose();
         local.local_flags = fit.flags();
         local.stance = Ladder::STANCE_UNKNOWN;
         local.stance_confidence = 0.0F;
@@ -776,6 +890,25 @@ private:
         local.height_is_lower_bound = estimate->height_is_lower_bound;
         local.stance = static_cast<std::uint8_t>(estimate->stance.stance);
         local.stance_confidence = static_cast<float>(estimate->stance.confidence);
+        if (match)
+        {
+            // No rival with other facts: the margin is reported as 1 m.
+            local.model = match->model;
+            local.model_error = static_cast<float>(match->ranked.front().error_m);
+            local.model_margin = static_cast<float>(std::min(match->margin_m, 1.0));
+            if (!match->model.empty())
+            {
+                const Placement & pose = match->ranked.front().pose;
+                const auto & r = pose.rotation;
+                tf2::Quaternion rotation;
+                tf2::Matrix3x3(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8])
+                    .getRotation(rotation);
+                local.model_pose.position.x = pose.translation[0];
+                local.model_pose.position.y = pose.translation[1];
+                local.model_pose.position.z = pose.translation[2];
+                local.model_pose.orientation = tf2::toMsg(rotation);
+            }
+        }
         return local;
     }
 
@@ -861,6 +994,8 @@ private:
 
     FitParams fit_;
     StanceRule stance_;
+    MatchParams match_;
+    std::vector<LibraryModel> library_;
     std::string map_frame_;
     std::string floor_frame_;
     std::string ladders_topic_;

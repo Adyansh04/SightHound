@@ -291,6 +291,7 @@ std::optional<LadderEstimate> LadderFit::addView(
     std::size_t added = 0;
     for (const SensorPoints & camera : cameras)
     {
+        const std::size_t before = added;
         for (const Point3 & p : frontBand(camera.points, camera.origin, params_))
         {
             const bool off_floor = p.z > prior_.floor_z + params_.floor_clearance_m;
@@ -301,6 +302,14 @@ std::optional<LadderEstimate> LadderFit::addView(
                 points_.push_back(p);
                 ++added;
             }
+        }
+        if (added > before)
+        {
+            cones_.push_back(
+                {.origin = camera.origin,
+                 .axis = camera.axis,
+                 .half_fov_rad = camera.half_fov_rad,
+                 .range_m = camera.range_m});
         }
     }
     tops_.insert(tops_.end(), tops.begin(), tops.end());

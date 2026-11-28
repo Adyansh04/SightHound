@@ -6,6 +6,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/sighthound_common.cmake)
 find_package(ament_cmake REQUIRED)
 find_package(canopy_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
+find_package(nlohmann_json 3 REQUIRED)
 find_package(OpenCV REQUIRED COMPONENTS core imgproc)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_action REQUIRED)
@@ -17,13 +18,13 @@ find_package(tf2_geometry_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(vision_msgs REQUIRED)
 
-# Ladder ids, the standoff and stance rules, the lidar's depth image, masked depth and the local
-# fit, free of ROS so they test alone.
+# Ladder ids, the standoff and stance rules, the lidar's depth image, masked depth, the local fit
+# and the shape match against the asset library, free of ROS so they test alone.
 add_library(perception_core
   src/floor_obstacles.cpp src/keepout.cpp src/ladder_fit.cpp src/ladder_index.cpp src/lidar_depth.cpp
-  src/masked_view.cpp src/semantic_mask.cpp src/stance.cpp src/viewpoints.cpp)
+  src/masked_view.cpp src/model_match.cpp src/semantic_mask.cpp src/stance.cpp src/viewpoints.cpp)
 sighthound_target_defaults(perception_core)
-target_link_libraries(perception_core PUBLIC opencv_core opencv_imgproc)
+target_link_libraries(perception_core PUBLIC opencv_core opencv_imgproc PRIVATE nlohmann_json::nlohmann_json)
 
 add_executable(ladder_index src/ladder_index_node.cpp)
 sighthound_target_defaults(ladder_index)
@@ -99,6 +100,12 @@ if(BUILD_TESTING)
   ament_add_gtest(test_stance test/test_stance.cpp)
   ament_add_gtest(test_ladder_fit test/test_ladder_fit.cpp)
   target_link_libraries(test_ladder_fit perception_core)
+  ament_add_gtest(test_model_match test/test_model_match.cpp)
+  target_link_libraries(test_model_match perception_core)
+  # Offline check of the shape match on saved clouds; built with the tests, not installed.
+  add_executable(match_clouds tools/match_clouds.cpp)
+  sighthound_target_defaults(match_clouds)
+  target_link_libraries(match_clouds perception_core nlohmann_json::nlohmann_json)
   ament_add_gtest(test_masked_view test/test_masked_view.cpp)
   target_link_libraries(test_masked_view perception_core)
   ament_add_gtest(test_viewpoints test/test_viewpoints.cpp)
@@ -115,5 +122,5 @@ if(BUILD_TESTING)
 endif()
 
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
-ament_export_dependencies(OpenCV)
+ament_export_dependencies(OpenCV nlohmann_json)
 ament_package()

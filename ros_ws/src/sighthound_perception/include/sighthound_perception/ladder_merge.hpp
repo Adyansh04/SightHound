@@ -15,8 +15,8 @@ namespace sighthound_perception
  * @brief canopy's entry for a ladder with its local fit's results over it.
  * @param[in] ladder The entry from canopy's map.
  * @param[in] local  The local fit's entry for the same ladder.
- * @return The entry with the fit's views and doubts, its pose, size and height flag when it has a
- *         pose, and its stance when it decided one (the map's stays otherwise).
+ * @return The entry with the fit's views and doubts, its pose, size, height flag and model match
+ *         when it has a pose, and its stance when it decided one (the map's stays otherwise).
  */
 [[nodiscard]] inline sighthound_msgs::msg::Ladder mergeLocal(
     sighthound_msgs::msg::Ladder ladder, const sighthound_msgs::msg::Ladder & local)
@@ -31,6 +31,10 @@ namespace sighthound_perception
         ladder.pose_source = Ladder::POSE_LOCAL;
         ladder.converged = local.converged;
         ladder.height_is_lower_bound = local.height_is_lower_bound;
+        ladder.model = local.model;
+        ladder.model_error = local.model_error;
+        ladder.model_margin = local.model_margin;
+        ladder.model_pose = local.model_pose;
     }
     if (local.stance != Ladder::STANCE_UNKNOWN)
     {
