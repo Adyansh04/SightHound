@@ -97,7 +97,10 @@ props:
 ladder_jitter: {xy_m: 0.5, yaw_deg: 20.0}
 ladders:
   - {id: L1, type: step_alu_5, usd: ladders/step_alu_5.usd, xyz: [5.0, 0.0, 0.0], rpy: [0, 0, 30],
-     placement: open, defects: [], label: valid, marker: apriltag, expected: PASS}
+     placement: open, defects: [], label: valid, marker: plate, expected: PASS,
+     plate: {maker: euroline, type: Alu-Stufenstehleiter, article: '3257705', steps: 5,
+             length_m: 1.25, height_m: 1.05, weight_kg: 4.9, serial: '105377',
+             ean: '4003311325059', number: 4}}
   - {id: L2, type: twin_rung_6_foot_missing, usd: ladders/twin_rung_6_foot_missing.usd,
      xyz: [8.8, 2.8, 0.0], rpy: [0, 0, 90], placement: open beside a column,
      defects: [foot_missing], label: valid, marker: apriltag, expected: FAIL}
@@ -109,13 +112,16 @@ ladders:
      jitter: false,
      defects: [], label: missing, marker: none, expected: NEEDS_REVIEW}
   - {id: L5, type: podium_4, usd: ladders/podium_4.usd, xyz: [14.0, 1.5, 0.0], rpy: [0, 0, -60],
-     placement: open, defects: [], label: valid, marker: apriltag, expected: PASS}
+     placement: open, defects: [], label: valid, marker: plate, expected: PASS,
+     plate: {maker: Layher, type: Stufen-Podestleiter, article: '1062.004', steps: 4,
+             length_m: 1.69, weight_kg: 14.5, number: 7}}
   - {id: L6, type: step_fiberglass_6_spreader_broken, usd: ladders/step_fiberglass_6_spreader_broken.usd,
      xyz: [17.0, -1.0, 0.0], rpy: [0, 0, 150], placement: open, jitter: false,
      defects: [spreader_broken, tagged_out], label: valid, marker: apriltag, expected: FAIL}
   - {id: L7, type: leaning_alu_10_stile_bent, usd: ladders/leaning_alu_10_stile_bent.usd,
      xyz: [6.2, 5.6, 0.05], rpy: [0, 90, 0], placement: lying flat on the floor by the timber,
      jitter: false, defects: [stile_bent], label: valid, marker: apriltag, expected: FAIL}
+  # Its rail is narrower than a plate, and the label stands upright on it: it keeps its tag.
   - {id: L8, type: sketchfab_fiberglass_step, usd: ladders/sketchfab_fiberglass_step.usd,
      xyz: [9.5, -2.0, 0.0], rpy: [0, 0, 200], placement: open, defects: [], label: valid,
      marker: apriltag, expected: PASS}
@@ -139,6 +145,30 @@ ladders:
   - {id: L12, type: step_fiberglass_6_unlocked, usd: ladders/step_fiberglass_6_unlocked.usd,
      xyz: [9.5, -6.3, 0.0], rpy: [0, 0, 90], placement: open, rear frame not locked,
      defects: [spreader_unlocked], label: valid, marker: apriltag, expected: FAIL}
+  # The team's reconstruction of a venue ladder (Layher double stepladder), sound and with a part
+  # gone, carrying the venue's kind of labels: a type plate, an inspection sticker, a number. Their
+  # labels sit where the organisers mean to put them, at the cameras' height: two rung gaps
+  # (0.488 m along the rail) below the build's place, between rungs A05 and A06.
+  - {id: L15, type: reconstructed_step_alu_7, usd: ladders/reconstructed_step_alu_7.usd,
+     xyz: [0.5, 2.2, 0.0], rpy: [0, 0, 20], placement: open, defects: [], label: valid,
+     marker: plate, expected: PASS,
+     label_shift_m: -0.488,
+     plate: {maker: Layher, type: Sprossen-Doppelleiter, article: '1041.007', steps: 7,
+             length_m: 1.95, weight_kg: 7.8, number: 1}}
+  - {id: L16, type: reconstructed_step_alu_7_shoe_missing,
+     usd: ladders/reconstructed_step_alu_7_shoe_missing.usd, xyz: [12.8, -1.8, 0.0],
+     rpy: [0, 0, -40], placement: open, defects: [foot_missing], label: dirty, marker: plate,
+     expected: FAIL,
+     label_shift_m: -0.488,
+     plate: {maker: Layher, type: Sprossen-Doppelleiter, article: '1041.007', steps: 7,
+             length_m: 1.95, weight_kg: 7.8, number: 2}}
+  - {id: L17, type: reconstructed_step_alu_7_strap_missing,
+     usd: ladders/reconstructed_step_alu_7_strap_missing.usd, xyz: [18.5, 1.0, 0.0],
+     rpy: [0, 0, 70], placement: open, defects: [spreader_missing], label: valid, marker: plate,
+     expected: FAIL,
+     label_shift_m: -0.488,
+     plate: {maker: Layher, type: Sprossen-Doppelleiter, article: '1041.007', steps: 7,
+             length_m: 1.95, weight_kg: 7.8, number: 3}}
 
 light:
   hdri: hdri/abandoned_construction.hdr

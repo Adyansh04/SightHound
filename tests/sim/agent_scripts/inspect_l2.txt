@@ -1,0 +1,23 @@
+:tab world
+:follow on
+:missions 8
+:record
+:limit 40
+Go to ladder L2, inspect it and review its photos.
+:limit 20
+What is ladder L2's verdict, and why? What does its label say?
+:tab review
+:wait 5
+:shot review
+:pick object L2
+:wait 8
+:shot ladder-l2
+:scroll 700
+:wait 2
+:shot ladder-l2-form-de
+:click English
+:wait 3
+:shot ladder-l2-form-en
+:scroll 700
+:wait 2
+:shot ladder-l2-form-en-2

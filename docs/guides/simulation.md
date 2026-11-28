@@ -152,14 +152,16 @@ uses `.env.robot` (its network interface) instead of `.env.sim`; nothing else ch
 
 | World | What it is |
 |---|---|
-| `site_flat` | The ground floor of a shell building: concrete slab, formwork columns and walls, block walls, a ceiling, steel props, timber, big bags, cement bags, a scaffold tower; 14 ladders |
+| `site_flat` | The ground floor of a shell building: concrete slab, formwork columns and walls, block walls, a ceiling, steel props, timber, big bags, cement bags, a scaffold tower; 17 ladders |
 | `site_rough` | An outdoor yard on generated uneven ground (undulation, mounds, tyre ruts, 10 and 15 cm curbs, a 10 degree ramp to a plateau) beside a shell building with scaffolding and a container; 11 ladders, two of them extension ladders against the building |
 
 Each ladder's entry in `sim/config/worlds/<world>.yaml` names its model, placement, defects,
 label state (`valid`, `expired`, `dirty`, `missing`), marker (`qr`, `apriltag`, `aruco`,
-`none`; both worlds use `apriltag`, the code that reads from the inspection stations) and the
-verdict a correct inspection reaches. Swapping a marker or a label state is a
-change of that line. `/sim/ladders` publishes all of it as JSON for scoring, with each standing
+`none`, or `plate`: the venue's kind of label with no code, its printed values under `plate`)
+and the verdict a correct inspection reaches. `site_flat` puts plates on five ladders and
+AprilTags, the code that reads from the inspection stations, on the rest; `site_rough` uses
+AprilTags. Swapping a marker or a label state is a change of that line. `/sim/ladders`
+publishes all of it as JSON for scoring, with each standing
 ladder's climbing side (`face_deg`, the bearing from the ladder towards whoever climbs it) and
 its label's centre and facing (`label_xyz`, `label_facing_deg`). The label sits flat on a stile's
 outer face, as inspection plaques do, so a robot reads it from beside the ladder.
@@ -167,12 +169,14 @@ outer face, as inspection plaques do, so a robot reads it from beside the ladder
 ## 5. Assets
 
 `assets/manifest.yaml` lists every downloaded asset and where it comes from. Ladders come from
-`assets/ladders/build.py` (our own, built in Blender) plus Poly Haven's ladders and a fiberglass
-step ladder from Sketchfab. Online CAD models of real ladders take the same path as those
-downloads (`MODELS` in `build.py`): imported, scaled to metres, given the texture kit's PBR
-materials, wear and our label, and exported as USD. A CAD file (STEP and the like) is converted
-to glTF or USD first, the formats `build.py` imports. No ladder or site is reconstructed from
-photos. Our own types
+`assets/ladders/build.py` (our own, built in Blender) plus Poly Haven's ladders, a fiberglass
+step ladder from Sketchfab and the team's models of venue ladders (`assets/ladders/reconstructed/`,
+metric Blender files with named parts). Online CAD models of real ladders take the same path as
+those (`LADDERS` in `build.py`): imported, scaled to metres, given our label, and exported as
+USD; a part named in `drop` is left out for a defect variant. A photo texture mixed over a plain
+finish, which the USD exporter drops, is flattened into one texture beside the USDs. A CAD file
+(STEP and the like) is converted to glTF or USD first, the formats `build.py` imports. Our own
+types
 follow Werner's "Know Before You Climb" inspection video and German site ladders:
 
 | Type | Built as |
@@ -197,6 +201,15 @@ moulded plastic, rubber, ribbed tread, galvanised steel, webbing, tape) and cut-
 it fails if a clean label's QR payload or tag id does not decode, and mud covers three
 corners of the code and the date on a `dirty` label, so neither a decoder nor a person can
 read it.
+
+Plate labels are drawn after nesseler's label photos (`data/nesseler-data`): euroline's white
+type plate printed along the rail or Layher's orange strip (maker, type and article, steps,
+length, serial, EAN-13), a 40 mm inspection sticker with the due month cut out, and the site's
+number written in red marker. They are true to size at 10 px per mm, transparent between their
+parts (world.py sizes each label to its texture and cuts out its transparent pixels), and
+`<id>_plate_<state>.json` keeps the printed lines to score a run's label reading against. On
+the robot's cameras only the large print and the handwritten number are readable, as at the
+venue.
 
 ## 6. Differences from the real B2
 
