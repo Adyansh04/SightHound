@@ -26,3 +26,12 @@
       - column=pillar
       - radiator
       - window
+      # Look-alikes, so canopy's duplicate suppression (a box repeating a better-scored one's, IoU
+      # 0.7, whatever its label) drops the false ladder: on the robot's own frames (a rail tunnel,
+      # 24 frames of 26 Aug 2026) a surveying tripod read "stepladder" 0.84 and "tripod" 0.90. On
+      # the 951 simulator frames, with these and the room's phrases: near ladder views found 81.1 %
+      # against 81.2 % with the ladder words alone (one lost to "chair"), false ladders 0.010 a
+      # frame against 0.022 (28 Nov 2026).
+      - tripod
+      - light stand
+      - hand truck
