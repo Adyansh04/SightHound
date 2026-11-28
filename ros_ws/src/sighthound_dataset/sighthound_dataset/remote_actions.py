@@ -18,7 +18,14 @@ from sighthound_msgs.action import SetPosture
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
-from sighthound_dataset.remote import Combo, from_wireless_remote, parse_combo, pressed, triggered
+from sighthound_dataset.remote import (
+    Combo,
+    carries_remote,
+    from_wireless_remote,
+    parse_combo,
+    pressed,
+    triggered,
+)
 
 ACTIONS = ('snapshot', 'marker', 'posture_next', 'posture_neutral')
 
@@ -49,12 +56,14 @@ class RemoteActions(Node):
 
     def __init__(self) -> None:
         super().__init__('remote_actions')
-        source = self.declare_parameter('source', 'wirelesscontroller').value
+        source = self.declare_parameter('source', 'auto').value
+        if source not in ('auto', 'lowstate', 'wirelesscontroller'):
+            raise ValueError(f"source {source!r}: 'auto', 'lowstate' or 'wirelesscontroller'")
         self.combos = parse_combos(
             list(
                 self.declare_parameter(
                     'combos',
-                    ['snapshot=R1+A', 'marker=R1+B', 'posture_next=R1+X', 'posture_neutral=R1+Y'],
+                    ['snapshot=R1+A', 'marker=R1+B', 'posture_next=R2+B', 'posture_neutral=R2+Y'],
                 ).value
             )
         )
@@ -77,27 +86,34 @@ class RemoteActions(Node):
         self.held = frozenset()
         self.preset = 0
         self.mark = 0
+        #: LowState has carried the remote: /wirelesscontroller is ignored from then on.
+        self.remote_in_lowstate = False
         from unitree_go.msg import LowState, WirelessController  # noqa: PLC0415 (Unitree's types)
 
-        if source == 'lowstate':
+        # The B2 fills LowState's remote packet in both its controllers but publishes
+        # /wirelesscontroller only in the ai one; the simulator publishes only the latter.
+        if source in ('auto', 'lowstate'):
             self.create_subscription(
                 LowState, '/lowstate', self.on_lowstate, qos_profile_sensor_data
             )
-        elif source == 'wirelesscontroller':
+        if source in ('auto', 'wirelesscontroller'):
             self.create_subscription(
                 WirelessController, '/wirelesscontroller', self.on_keys, qos_profile_sensor_data
             )
-        else:
-            raise ValueError(f"source {source!r}: 'wirelesscontroller' or 'lowstate'")
         names = ', '.join(f'{c.action}={"+".join(sorted(c.hold) + [c.press])}' for c in self.combos)
         self.get_logger().info(f'Remote on {source}: {names}')
 
     def on_lowstate(self, msg) -> None:
+        if not carries_remote(msg.wireless_remote):
+            return
+        self.remote_in_lowstate = True
         keys, _ = from_wireless_remote(msg.wireless_remote)
         self.on_word(keys)
 
     def on_keys(self, msg) -> None:
-        self.on_word(int(msg.keys))
+        # One source only, so a late message of the other never repeats or undoes a press.
+        if not self.remote_in_lowstate:
+            self.on_word(int(msg.keys))
 
     def on_word(self, keys: int) -> None:
         now = pressed(keys)

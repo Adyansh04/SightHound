@@ -35,10 +35,11 @@ Contents:
    |---|---|
    | R1 + A | Snapshot of every camera |
    | R1 + B | A numbered mark in the bag |
-   | R1 + X | Next posture: neutral, look_down, look_up (standing still only) |
-   | R1 + Y | Back to neutral |
+   | R2 + B | Next posture preset (standing still only) |
+   | R2 + Y | Back to neutral |
 
-   If nothing arrives on `/wirelesscontroller`, start with `remote_source:=lowstate`. If a
+   The remote is read from `/lowstate` on the B2 (its normal controller publishes no
+   `/wirelesscontroller`) and from `/wirelesscontroller` in the simulator. If a
    combination makes the robot react, change it in `config/remote_actions.yaml`.
 5. Free disk: `df -h data`. The `sensors` profile writes about 50 MB/s after compression; the
    others a tenth of that.
@@ -54,8 +55,8 @@ for one take.
 | 1 | Standing still | `sensors` | 2 min | The robot stands in the open, a flat wall 2 m ahead and a ladder in view. Nobody moves for the first minute. Then R1+X through the postures, R1+A at each |
 | 2 | Depth against distance | `sensors` | 3 min | Facing a flat wall from 1, 2, 3 and 4 m: walk back between, stand 20 s at each, R1+B at each distance |
 | 3 | Gait on the remote | `gait` | 5 min | On a flat open floor, the stick held at a quarter, a half, three quarters and full for 3 s each, a stop between: forward, back, sideways both ways, turning both ways. R1+B before each block |
-| 4 | Postures at a ladder | `ladder` | 3 min | 1.5 m in front of a tall ladder, standing still: R1+X through the presets, R1+A at each, R1+Y |
-| 5 | Each ladder | `ladder` | 3 min a ladder | Walk round it at about 1.5 m: front, both sides, back. At each side stand still, R1+A at each posture (R1+X). Then one snapshot 0.8 m from the label. R1+B on arrival, the ladder's name in the log |
+| 4 | Postures at a ladder | `ladder` | 3 min | 1.5 m in front of a tall ladder, standing still: R2+B through the presets, R1+A at each, R2+Y |
+| 5 | Each ladder | `ladder` | 3 min a ladder | Walk round it at about 1.5 m: front, both sides, back. At each side stand still, R1+A at each posture (R2+B). Then one snapshot 0.8 m from the label. R1+B on arrival, the ladder's name in the log |
 | 6 | The site | `mapping` | 10 min | Walk the whole course at about 0.3 m/s along the walls and round every obstacle, and back to the start so the loop closes. R1+B at landmarks |
 | 7 | Speed and the map | `mapping` | 3 min | One straight run of the course at 0.2, 0.35 and 0.5 m/s |
 | 8 | Obstacles and floor | `sensors` | 3 min | Slowly over and beside cables, thresholds, ramps and low timber, at the patrol's speed |

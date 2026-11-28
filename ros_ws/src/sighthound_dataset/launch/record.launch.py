@@ -166,9 +166,11 @@ def generate_launch_description() -> LaunchDescription:
             ),
             DeclareLaunchArgument(
                 'remote_source',
-                default_value='wirelesscontroller',
-                choices=['wirelesscontroller', 'lowstate'],
-                description="Where the remote's buttons come from",
+                default_value='auto',
+                choices=['auto', 'wirelesscontroller', 'lowstate'],
+                description="Where the remote's buttons come from: auto takes LowState's packet "
+                'once it carries the remote (the B2, both controllers), else /wirelesscontroller '
+                '(the simulator)',
             ),
             OpaqueFunction(function=session),
         ]

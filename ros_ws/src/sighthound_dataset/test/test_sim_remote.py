@@ -12,12 +12,12 @@ def test_a_combination_sets_its_bits():
 
 
 def test_a_session_becomes_timed_segments():
-    steps = [{'walk': [0.3, 0, 0], 's': 4}, {'stop': 2}, {'press': 'R1+X'}]
+    steps = [{'walk': [0.3, 0, 0], 's': 4}, {'stop': 2}, {'press': 'R2+B'}]
     segments = timeline(steps)
     assert segments[0] == (4.0, (0.3, 0.0, 0.0), 0)
     assert segments[1] == (2.0, (0.0, 0.0, 0.0), 0)
     # A press is held 0.3 s, then released.
-    assert segments[2][0] == 0.3 and pressed(segments[2][2]) == {'R1', 'X'}
+    assert segments[2][0] == 0.3 and pressed(segments[2][2]) == {'R2', 'B'}
     assert segments[3][2] == 0
     with pytest.raises(ValueError, match='walk, stop or press'):
         timeline([{'jump': 1}])
