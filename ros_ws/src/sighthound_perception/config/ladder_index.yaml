@@ -27,6 +27,14 @@ ladders:
     # 15 Nov every such object (0.24 to 0.48 m at most) was one or the other; the sites' ladders
     # measure 1.36 m or more along their longest axis.
     min_extent_m: 0.5
+    # Two tracks of the same library model (the localizer's match) are one ladder when their centres
+    # are closer than this share of the narrower footprint's width and their headings agree modulo
+    # pi within duplicate_yaw_rad (rad): the lower id stays, the other is left out of /ladders. 28
+    # Nov venue runs: one 0.6 m wide HACA ladder tracked twice 0.11 and 0.16 m apart, headings
+    # equal or a half turn apart; two real ladders cannot stand closer than their width (0.6 m),
+    # so 0.5 (0.3 m) separates them with room.
+    duplicate_centre_fraction: 0.5
+    duplicate_yaw_rad: 0.35
     # Stance from the box by the shape rule in stance.yaml; fewer of canopy's sightings than this:
     # unknown.
     stance_min_observations: 3

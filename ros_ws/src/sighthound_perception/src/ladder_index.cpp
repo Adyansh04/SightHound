@@ -9,6 +9,7 @@
 #include <charconv>
 #include <cmath>
 #include <istream>
+#include <numbers>
 #include <optional>
 #include <ostream>
 #include <string>
@@ -68,6 +69,14 @@ void LadderIds::write(std::ostream & out) const
 bool tooSmall(const LadderBox & box, double min_extent_m)
 {
     return std::max({box.length, box.width, box.height}) < min_extent_m;
+}
+
+bool sameLadder(const Footprint & a, const Footprint & b, const DuplicateRule & rule)
+{
+    const double apart = std::hypot(a.x - b.x, a.y - b.y);
+    // Headings modulo pi: remainder() into (-pi/2, pi/2].
+    const double turn = std::abs(std::remainder(a.yaw - b.yaw, std::numbers::pi));
+    return apart < rule.centre_fraction * std::min(a.width, b.width) && turn < rule.yaw_rad;
 }
 
 double standoffFor(double top_m, const StandoffRule & rule)
