@@ -29,19 +29,14 @@ ladder_localizer:
     # config/sensors.yaml; the launch file sets each one's namespace from it). A camera without
     # depth of its own gets it from the lidar (lidar_depth), so it must be one of
     # semantic_map.launch.py's lidar_depth_cameras. height_from_top: its mask's top gives the
-    # ladder's height (the level camera; one looking down sees a lying ladder's far end as its
-    # top). min/max_depth_m: the depths its points are taken from, m (the RealSense 0.28 to 3 m:
-    # its error grows with the square of the range; the lidar to 8 m, as lidar_depth draws it;
-    # the D457's 95 mm baseline keeps its error under 4 cm to 5 m).
-    cameras: ["front_optical", "front_depth", "top_depth"]
+    # ladder's height (a level camera). min/max_depth_m: the depths its points are taken from, m
+    # (the lidar to 8 m, as lidar_depth draws it; the D455's 95 mm baseline keeps its error under
+    # 4 cm to 5 m).
+    cameras: ["front_optical", "top_depth"]
     front_optical:
       height_from_top: true
       min_depth_m: 0.3
       max_depth_m: 8.0
-    front_depth:
-      height_from_top: false
-      min_depth_m: 0.28
-      max_depth_m: 3.0
     top_depth:
       height_from_top: true
       min_depth_m: 0.4

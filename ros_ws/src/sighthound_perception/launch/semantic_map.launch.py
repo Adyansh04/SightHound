@@ -108,7 +108,7 @@ def generate_launch_description() -> LaunchDescription:
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='false', choices=['true', 'false'],
                               description='true: time from /clock, as in the simulator'),
-        DeclareLaunchArgument('lidar_depth_cameras', default_value='front_optical,rear_optical',
+        DeclareLaunchArgument('lidar_depth_cameras', default_value='front_optical',
                               description='Colour cameras of the sensor profile mapped with depth '
                                           "from the lidar (comma-separated); 'none' or empty for "
                                           'none'),

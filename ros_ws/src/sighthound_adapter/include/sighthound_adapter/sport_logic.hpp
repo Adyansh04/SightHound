@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -234,6 +235,35 @@ struct ImuCheck
  *          recovering robot is never stood up by a velocity command: that takes ~/stand_up.
  */
 [[nodiscard]] bool modeAllowsBalanceStand(std::uint8_t mode);
+
+/**
+ * @brief Reads the controller's name from the motion switcher's CheckMode reply.
+ * @param[in] data The reply's data, JSON such as `{"form":"0","name":"ai"}`.
+ * @return The name (`ai`, `normal`, or empty while no controller is selected), or std::nullopt
+ *         when the reply carries no name.
+ */
+[[nodiscard]] std::optional<std::string> motionModeName(std::string_view data);
+
+/**
+ * @brief The keys-word mask of a combination of Unitree's remote buttons, such as `R1+R2`.
+ * @details `unitree_go/msg/WirelessController` carries the buttons in `keys`, bit 0 first: R1,
+ *          L1, start, select, R2, L2, F1, F2, A, B, X, Y, up, right, down, left (unitree_sdk2's
+ *          unitree_joystick.hpp).
+ * @throws std::invalid_argument If the combination is empty, names something that is no button,
+ *         or uses one the B2's firmware acts on (L1, L2, start, the arrows: its combinations damp
+ *         the robot, lie it down or change the gait).
+ */
+[[nodiscard]] std::uint16_t remoteMask(std::string_view combo);
+
+/**
+ * @brief Whether every button of a combination is held now and was not at the last reading: the
+ *        moment it completes, in whatever order its buttons went down.
+ */
+[[nodiscard]] constexpr bool comboWentDown(
+    std::uint16_t before, std::uint16_t now, std::uint16_t mask)
+{
+    return (now & mask) == mask && (before & mask) != mask;
+}
 
 }  // namespace sighthound_adapter
 

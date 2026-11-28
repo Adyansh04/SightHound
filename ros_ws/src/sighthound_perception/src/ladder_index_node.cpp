@@ -223,6 +223,8 @@ public:
             declare_parameter<double>("label_camera_ahead_m", label_rule_.camera_ahead_m);
         label_rule_.step_m = declare_parameter<double>("label_step_m", label_rule_.step_m);
         label_rule_.swing_rad = declare_parameter<double>("label_swing_rad", label_rule_.swing_rad);
+        label_rule_.look_down_below_m =
+            declare_parameter<double>("label_look_down_below_m", label_rule_.look_down_below_m);
         min_stations_ = static_cast<std::size_t>(declare_parameter<int>("min_stations", 2));
         lying_step_m_ = declare_parameter<double>("lying_step_m", lying_step_m_);
         ids_file_ = declare_parameter<std::string>("ids_file", "");

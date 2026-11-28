@@ -25,7 +25,7 @@ def test_streams_lists_the_lidar_each_camera_and_the_depth_cameras_depth() -> No
     profile = yaml.safe_load(smoke.PROFILE.read_text())
     topics = {s.topic: s for s in smoke.streams(profile)}
     assert topics["/scan_cloud"].rate_hz == 10.0
-    assert "/camera/front/aligned_depth_to_color/image_raw" in topics
+    assert "/camera_depth/head/aligned_depth_to_color/image_raw" in topics
     assert "/camera/front_optical/aligned_depth_to_color/image_raw" not in topics
     assert "/camera/rear_optical/color/camera_info" in topics
 

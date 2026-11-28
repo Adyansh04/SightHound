@@ -71,7 +71,7 @@ canopy's box is rough: its centre is 0.1 to 0.3 m off, its heading follows the w
 ladder, and its sides run 0.2 to 0.3 m long. `ladder_localizer` refines it, one
 `/ladders/observe` goal per view, with the robot standing still:
 
-1. SAM 3.1 segments the level front camera's frame and the front RealSense's. Of the masks, the
+1. SAM 3.1 segments the level front camera's frame and the top RealSense's. Of the masks, the
    one whose depth lies nearest the ladder's current centre is the ladder's.
 2. The depth inside the mask (the RealSense's own, the lidar's for the level camera), eroded by
    3 px, becomes points in the map.
@@ -136,7 +136,7 @@ robot left behind block nothing.
 the two front cameras (every station faces the ladder), the sharpest frame of a burst of five, as
 `<runs_dir>/<run>/evidence/<ladder>/<nnn>.jpg`. Beside each frame, a JSON sidecar holds the
 camera's pose in the map and its intrinsics, the station, posture, sharpness and the codes found;
-`front_depth`'s aligned depth is saved as `<nnn>.depth.png` (millimetres). The evidence id
+`top_depth`'s aligned depth is saved as `<nnn>.depth.png` (millimetres). The evidence id
 (`L3-007`) is what every verdict cites. Each view is reported on `/inspection/events`.
 
 After each view, and whenever the ladder's box on `/ladders` moves 5 cm or turns 0.05 rad, the

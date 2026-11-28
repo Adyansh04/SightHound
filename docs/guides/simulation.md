@@ -222,7 +222,7 @@ venue.
   step against tips the simulated one over.
 - The lidar's emitter sits 9 cm above `lidar_link`, above the housing that the B2's mesh models.
 - Depth images carry a modelled stereo error (error growing with the square of the range, holes
-  at depth edges and outside each camera's range: 0.28 to 6 m, the D457's from 0.4 m), not the
+  at depth edges and outside the D455's range, 0.4 to 6 m), not the
   real cameras' own; IMU readings carry MEMS-class noise and a gyro bias. Both models are in the
   sensor profile (`ros_ws/src/sighthound_description/config/sensors.yaml`).
 - The lidar is Isaac's Hesai XT32 profile with its 32 beams spread evenly over the RoboSense

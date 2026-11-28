@@ -61,23 +61,11 @@ detections = { topic = "/detector_rear_optical/instance_masks", type = "canopy_m
 detection_image = "/canopy/rear_optical/still_image"
 about = "The rear colour camera, level, facing backwards: what is behind the robot."
 
-[look.cameras.front_depth]
-image = "/camera/front/color/image_raw"
-detections = { topic = "/detector_front_depth/instance_masks", type = "canopy_msgs/msg/InstanceMaskArray" }
-detection_image = "/canopy/front_depth/still_image"
-about = "The front RealSense, 45 degrees down: the floor from about 0.3 to 3 m ahead and the feet of nearby ladders. Nose up raises its view."
-
 [look.cameras.top_depth]
 image = "/camera_depth/head/color/image_raw"
 detections = { topic = "/detector_top_depth/instance_masks", type = "canopy_msgs/msg/InstanceMaskArray" }
 detection_image = "/canopy/top_depth/still_image"
-about = "The RealSense D457 on top of the lidar, level, about 0.83 m up and 90 degrees wide: whole ladders with their depth from about 0.4 to 6 m, tops included."
-
-[look.cameras.rear_depth]
-image = "/camera/rear/color/image_raw"
-detections = { topic = "/detector_rear_depth/instance_masks", type = "canopy_msgs/msg/InstanceMaskArray" }
-detection_image = "/canopy/rear_depth/still_image"
-about = "The rear RealSense, 45 degrees down, facing backwards: the floor behind the robot. Nose down raises its view."
+about = "The RealSense D455 on top of the lidar, level, about 0.83 m up and 90 degrees wide: whole ladders with their depth from about 0.4 to 6 m, tops included. Nose down shows the feet of a nearby ladder."
 
 [world]
 map = { topic = "/map", type = "nav_msgs/msg/OccupancyGrid" }
@@ -205,7 +193,7 @@ name = "find_objects"
 kind = "service"
 ros_name = "/canopy/find_objects"
 type = "canopy_msgs/srv/FindObjects"
-description = """Finds objects in the world model, best first: by id, label, name or words in `query`. On this site every object is a ladder; the ladder ids the operator uses (L1, L2, ...) are on the `ladders` tool."""
+description = """Finds objects in the world model, best first: by id, label, name or words in `query`. Besides the ladders the map holds furniture and fittings (desk, chair, door, column, radiator, window) and site equipment that looks like a ladder (tripod, light stand, hand truck); the ladder ids the operator uses (L1, L2, ...) are on the `ladders` tool."""
 risk = "observe"
 hide_fields = ["query_embedding"]
 defaults = { max_results = 5 }
@@ -255,11 +243,10 @@ keepout_mask = "/keepout_filter_mask"
 [incidents]
 watch = [
     { name = "front camera", topic = "/camera/front_optical/color/camera_info", type = "sensor_msgs/msg/CameraInfo", min_hz = 1.0 },
-    { name = "front RealSense", topic = "/camera/front/color/camera_info", type = "sensor_msgs/msg/CameraInfo", min_hz = 1.0 },
     { name = "top RealSense", topic = "/camera_depth/head/color/camera_info", type = "sensor_msgs/msg/CameraInfo", min_hz = 1.0 },
     { name = "lidar", topic = "/scan", type = "sensor_msgs/msg/LaserScan", min_hz = 2.0 },
 ]
-nodes = ["canopy", "detector_front_optical", "detector_front_depth", "detector_top_depth", "nervros_executor", "controller_server"]
+nodes = ["canopy", "detector_front_optical", "detector_top_depth", "nervros_executor", "controller_server"]
 
 [models]
 file = "models.toml"

@@ -60,6 +60,8 @@ MATERIALS = {
     'duct_tape': {'kit': 'duct_tape', 'colour': (0.55, 0.55, 0.57), 'metallic': 0.2, 'roughness': 0.5},
     'rope': {'colour': (0.85, 0.75, 0.2), 'roughness': 0.85},
     'label': {'colour': (0.96, 0.96, 0.94), 'roughness': 0.5},
+    # Varnished pine: the wooden ladder's own procedural wood does not survive the USD export.
+    'wood': {'colour': (0.62, 0.43, 0.25), 'roughness': 0.6},
 }
 #: Decal and print materials: an RGBA image of the kit, cut out by its alpha, and a roughness.
 OVERLAYS = {
@@ -102,12 +104,49 @@ STEP_A = {'rails': 'fiberglass_orange', 'cap': 'plastic_yellow', 'feet': 'plasti
 STEP_ALU = {'rails': 'aluminium', 'cap': 'plastic_grey', 'feet': 'plastic_black',
             'spreader': 'strap_red', 'profile': 'box'}
 
-#: The team's reconstruction of a venue ladder: an aluminium double stepladder, 7 rungs a side,
-#: with clamped leg extensions; metric, its parts named. The label on the outer face of a front
-#: rail, midway between rungs A03 and A04 (z 1.135 and 0.909 m), clear of their holes.
+#: The team's reconstructions of the venue's three ladders, metric, parts named. Each carries our
+#: printed strip tag (tests/robot/tags/README.md) centred on the front of a step or rung, along
+#: it: that face looks along the A-frame's depth axis, about which a ladder falls onto its side, so
+#: the label view still finds it on a fallen ladder. `label_normal` places it on that face as
+#: measured on the mesh (a thin step's nearest surface can be its edge); `label_along` points to
+#: the right of someone facing the tag, so its text reads left to right. `plate_at` puts the
+#: maker's type plate (print_plate, world.py's type_plate) on a stile's outer face, where the
+#: makers put theirs. An aluminium double stepladder, 7 rungs a
+#: side, with clamped leg extensions: the tag on side A's third step from the bottom (rung A05,
+#: 0.67 to 0.70 m up, its face 36 mm tall).
 RECONSTRUCTED = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder_01.blend',
-                 'label_at': (0.30, -0.377, 1.022),
+                 'label_at': (0.0, -0.5558, 0.684), 'label_normal': (0.0, -1.0, 0.0),
+                 'label_along': (1.0, 0.0, 0.0), 'plate_at': (0.30, -0.377, 1.022),
                  'facts': {'steps': 7, 'material': 'aluminium', 'maker': 'Layher'}}
+#: A HACA three-section aluminium combination ladder standing as an A-frame (6 rungs a section,
+#: its own safety label modelled): the tag on the wide base section's third rung (0.68 to 0.73 m
+#: up, 45 mm), on its outer side.
+RECONSTRUCTED_COMBI = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder_02.blend',
+                       'label_at': (-0.5037, 0.028, 0.6983),
+                       'label_normal': (-0.964, 0.0, 0.264), 'label_along': (0.0, -1.0, 0.0),
+                       'plate_at': (-0.385, -0.275, 0.84),
+                       'facts': {'steps': 6, 'material': 'aluminium', 'maker': 'HACA'}}
+#: A two-step aluminium double stepladder: the tag on the top step of its inspection side (0.42
+#: to 0.46 m up, 33 mm).
+RECONSTRUCTED_STEP_2 = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder_03.blend',
+                        'label_at': (0.003, 0.1938, 0.4282),
+                        'label_normal': (0.0, 0.930, 0.367), 'label_along': (-1.0, 0.0, 0.0),
+                        'plate_at': (-0.201, 0.19, 0.32),
+                        'facts': {'steps': 2, 'material': 'aluminium'}}
+#: A wooden double ladder, 10 rungs a side, modelled folded and lying flat (2.92 x 0.8 m, 0.15 m
+#: high): its stiles' 64 mm faces stand upright, so the tag and the orange label go on the lower
+#: left stile's outer face, which faces sideways (the label view's way) as the ladder lies.
+RECONSTRUCTED_WOOD = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder_04.blend',
+                      'label_at': (-0.2081, 0.8885, 0.032), 'label_normal': (-0.999, 0.047, 0.0),
+                      'label_along': (0.0, -1.0, 0.0), 'plate_at': (-0.1702, 1.6867, 0.032),
+                      'plate_normal': (-0.999, 0.047, 0.0), 'plate_along': (0.0, 1.0, 0.0),
+                      'recolour': {'wooden stile': 'wood', 'rung': 'wood', 'hinge': 'steel',
+                                   'tie rod': 'steel', 'fixing': 'steel'},
+                      'facts': {'steps': 10, 'material': 'wood'}}
+#: An aluminium platform step ladder, 1.56 m (in the library, not yet in a world).
+RECONSTRUCTED_PLATFORM = {
+    'file': Path(__file__).resolve().parent / 'reconstructed/ladder_05.blend', 'label_at': None,
+    'facts': {'material': 'aluminium'}}
 
 #: The ladders the worlds use: name -> (builder, its settings).
 LADDERS = {
@@ -164,6 +203,10 @@ LADDERS = {
     'reconstructed_step_alu_7_strap_missing': ('import_blend', {
         **RECONSTRUCTED, 'drop': ('Restraint webbing · N', 'Restraint webbing · F'),
         'defects': ['spreader_missing']}),
+    'reconstructed_combi_alu_3x6': ('import_blend', RECONSTRUCTED_COMBI),
+    'reconstructed_step_alu_2': ('import_blend', RECONSTRUCTED_STEP_2),
+    'reconstructed_wood_double_10': ('import_blend', RECONSTRUCTED_WOOD),
+    'reconstructed_platform_alu': ('import_blend', RECONSTRUCTED_PLATFORM),
 }
 
 #: Points a preview render closes in on (a defect's place), filled while a ladder is built.
@@ -434,8 +477,9 @@ def label_on(stile: bpy.types.Object, fraction: float, outward) -> bpy.types.Obj
     return stick_label(Vector(centre) + n * face, n, axis)
 
 
-def label_near(point) -> bpy.types.Object | None:
-    """Stick the label on the mesh surface nearest a point: a downloaded ladder's stile."""
+def label_near(point, along=None) -> bpy.types.Object | None:
+    """Stick the label on the mesh surface nearest a point: a downloaded ladder's stile, its long
+    side along the part's axis, or along ``along`` (world) when given: a step's front."""
     best = None
     for obj in [o for o in bpy.context.scene.objects if o.type == 'MESH']:
         found, local, normal, _ = obj.closest_point_on_mesh(obj.matrix_world.inverted() @ Vector(point))
@@ -448,7 +492,7 @@ def label_near(point) -> bpy.types.Object | None:
     if best is None:
         return None
     _, obj, hit, normal = best
-    return stick_label(hit, normal, part_axis(obj, hit))
+    return stick_label(hit, normal, Vector(along) if along is not None else part_axis(obj, hit))
 
 
 def foot(name: str, location, mat: str) -> bpy.types.Object:
@@ -1052,7 +1096,8 @@ def flatten_materials(textures: Path) -> None:
 
 
 def import_model(kind: str, file: str, label_at, recolour=None, scale: float = 1.0,
-                 drop=()) -> None:
+                 drop=(), label_along=None, label_normal=None, plate_at=None,
+                 plate_normal=None, plate_along=None) -> None:
     """Import a downloaded ladder, scaled to metres, and add our label at a point (metres).
     Parts named in `drop` are left out: a defect variant with a part gone. A file is found under
     the assets folder unless its path is absolute."""
@@ -1094,8 +1139,19 @@ def import_model(kind: str, file: str, label_at, recolour=None, scale: float = 1
     for obj in [o for o in meshes if o.name in drop]:
         FOCUS.append(obj.matrix_world @ (sum((Vector(c) for c in obj.bound_box), Vector()) / 8))
         bpy.data.objects.remove(obj)
-    if label_at is not None:
-        label_near(label_at)
+    if label_at is not None and label_normal is not None:
+        normal = Vector(label_normal).normalized()
+        # 1 mm off the face, so the label does not z-fight it.
+        stick_label(Vector(label_at) + normal * 0.001, normal, Vector(label_along or (0, 0, 1)))
+    elif label_at is not None:
+        label_near(label_at, label_along)
+    if plate_at is not None and plate_normal is not None:
+        normal = Vector(plate_normal).normalized()
+        plate = stick_label(Vector(plate_at) + normal * 0.001, normal, Vector(plate_along))
+    else:
+        plate = label_near(plate_at) if plate_at is not None else None
+    if plate is not None:
+        plate.name, plate.data.name = 'print_plate', 'print_plate_mesh'
 
 
 # ------------------------------------------------------------------------------ main
@@ -1124,6 +1180,8 @@ CHECKLIST_TYPES = {
     'polyhaven_wooden': 'anlegeleiter', 'sketchfab_fiberglass_step': 'stehleiter',
     'reconstructed_step_alu_7': 'stehleiter', 'reconstructed_step_alu_7_shoe_missing': 'stehleiter',
     'reconstructed_step_alu_7_strap_missing': 'stehleiter',
+    'reconstructed_combi_alu_3x6': 'mehrzweckleiter', 'reconstructed_step_alu_2': 'stehleiter',
+    'reconstructed_wood_double_10': 'stehleiter', 'reconstructed_platform_alu': 'podestleiter',
 }
 
 #: Each builder's rail material as the form names it (form.toml), where no `rails` setting says.
@@ -1146,7 +1204,7 @@ def facts_of(builder: str, settings: dict, stile_boxes: list[dict]) -> dict:
 
 #: A part's checklist item by words in its object name, first match wins; the rest is `other`.
 PART_ITEMS = [
-    ('label', ('label',)), ('tagged_out', ('tag_',)), ('marking', ('decal_', 'print_')),
+    ('tagged_out', ('tag_',)), ('marking', ('decal_', 'print_')),
     ('rung_hooks', ('rung_lock', 'hook')), ('guide_brackets', ('guide',)),
     ('fasteners', ('rivet', 'retaining')), ('catches', ('clamp',)),
     ('stile_joints', ('corner stay',)),
@@ -1162,6 +1220,9 @@ PART_ITEMS = [
 def item_of(name: str) -> str:
     """Return the checklist item a part belongs to, by its object name."""
     lower = name.lower()
+    # Our label quads only: a model's own safety label or a strap named after one is not ours.
+    if lower.startswith('label'):
+        return 'label'
     return next((item for item, words in PART_ITEMS if any(w in lower for w in words)), 'other')
 
 
@@ -1368,7 +1429,10 @@ def main() -> None:
             build_lean_step(settings['steps'], defects)
         else:
             import_model(builder, settings['file'], settings['label_at'], settings.get('recolour'),
-                         settings.get('scale', 1.0), settings.get('drop', ()))
+                         settings.get('scale', 1.0), settings.get('drop', ()),
+                         settings.get('label_along'), settings.get('label_normal'),
+                         settings.get('plate_at'), settings.get('plate_normal'),
+                         settings.get('plate_along'))
         if builder in ('step', 'twin', 'leaning', 'podium', 'extension', 'multi', 'lean_step'):
             map_uvs()
         if args.models:

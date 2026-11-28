@@ -3,10 +3,10 @@
 # namespace from the sensor profile (sighthound_description's config/sensors.yaml).
 floor_obstacles:
   ros__parameters:
-    # The depth layer's cameras (sighthound_navigation's nav2_params.yaml reads their topics): the
-    # RealSenses 45 deg down, which the ranges below are tuned for. The level D457 (top_depth)
-    # sees the floor only from about 1.4 m ahead.
-    cameras: ["front_depth", "rear_depth"]
+    # The depth layer's camera (sighthound_navigation's nav2_params.yaml reads its topics): the
+    # D455 on top, level, which sees the floor from about 1.4 m ahead; the robot has no other
+    # depth camera (Unitree exposes none of the B2's own).
+    cameras: ["top_depth"]
     depth_topic: "aligned_depth_to_color/image_raw"
     info_topic: "color/camera_info"
     base_frame: "base_footprint"
@@ -16,13 +16,13 @@ floor_obstacles:
     period_s: 0.2
     # s to wait for TF at an image's stamp (the listener's own thread fills the buffer meanwhile).
     tf_timeout_s: 0.05
-    # Every 4th pixel of every 4th row: 212 x 120 points of an 848 x 480 image.
+    # Every 4th pixel of every 4th row: 320 x 180 points of the 1280 x 720 aligned depth.
     stride_px: 4
-    min_range_m: 0.28
-    # m: the stereo error is z^2 * 0.08 px / (425 px * 0.05 m), 1.5 cm at 2 m: three of it stay
-    # under the 5 cm an obstacle starts at. The depth cameras look 45 deg down from about 0.6 m,
-    # so 2 m reaches past the middle of their view.
-    max_range_m: 2.0
+    # m: the D455's nearest depth.
+    min_range_m: 0.4
+    # m: the stereo error is z^2 * 0.08 px / (643.6 px * 0.095 m), 1.6 cm at 3.5 m: three of it
+    # stay under the 5 cm an obstacle starts at; the floor shows from about 1.4 m.
+    max_range_m: 3.5
     # Half the robot's footprint (x, y), m: Nav2's 1.2 x 0.6 m plus 5 cm, so its own legs in view
     # are no obstacle.
     body_m: [0.65, 0.35]

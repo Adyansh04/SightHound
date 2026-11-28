@@ -283,8 +283,9 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
         if prop.get('keep'):
             for part in prim.GetChildren():
                 part.SetActive(part.GetName().startswith(tuple(prop['keep'])))
+        # A building (a scanned room) collides as its triangles: its convex hull would be solid.
         if prop.get('collision', True):
-            _collide_all(prim, 'convexHull')
+            _collide_all(prim, prop.get('approximation', 'convexHull'))
     rng = np.random.default_rng(seed) if seed is not None else None
     jitter = cfg.get('ladder_jitter', {'xy_m': 0.5, 'yaw_deg': 20.0})
     truth = []
@@ -397,8 +398,13 @@ def check_placement(stage: Usd.Stage, cfg: dict, tolerance_m: float = 0.01) -> l
         return list(parent.GetChildren()) if parent else []
 
     boxes = []
+    # A building prop (a scanned room, collision `approximation: none`) holds the ladders: its
+    # bounding box says nothing about where its walls are.
+    buildings = {p['name'] for p in cfg.get('props', []) if p.get('approximation') == 'none'}
     for group, path in (('Site', '/World/Site'), ('Props', '/World/Props')):
         for prim in children(path):
+            if group == 'Props' and prim.GetName() in buildings:
+                continue
             box = bounds.ComputeWorldBound(prim)
             if box.GetRange().IsEmpty():
                 continue
@@ -548,28 +554,43 @@ def _bind_label(stage: Usd.Stage, ladder_prim: Usd.Prim, ladder: dict, assets: P
             log.warning('Label texture missing (%s): label left as built', texture)
             continue
         _fit_label(prim, texture, float(ladder.get('label_shift_m', 0.0)))
-        folder = f'label_{ladder["id"]}'
-        mat = UsdShade.Material.Define(stage, Sdf.Path(f'/World/Looks/{folder}'))
-        shader = UsdShade.Shader.Define(stage, Sdf.Path(f'/World/Looks/{folder}/Surface'))
-        shader.CreateIdAttr('UsdPreviewSurface')
-        mat.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), 'surface')
-        reader = UsdShade.Shader.Define(stage, Sdf.Path(f'/World/Looks/{folder}/st'))
-        reader.CreateIdAttr('UsdPrimvarReader_float2')
-        reader.CreateInput('varname', Sdf.ValueTypeNames.Token).Set('st')
-        tex = UsdShade.Shader.Define(stage, Sdf.Path(f'/World/Looks/{folder}/tex'))
-        tex.CreateIdAttr('UsdUVTexture')
-        tex.CreateInput('file', Sdf.ValueTypeNames.Asset).Set(str(texture))
-        tex.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('sRGB')
-        tex.CreateInput('st', Sdf.ValueTypeNames.Float2).ConnectToSource(
-            reader.ConnectableAPI(), 'result')
-        shader.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(
-            tex.CreateOutput('rgb', Sdf.ValueTypeNames.Float3))
-        shader.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(0.45)
-        # A texture without alpha reads as opaque.
-        shader.CreateInput('opacity', Sdf.ValueTypeNames.Float).ConnectToSource(
-            tex.CreateOutput('a', Sdf.ValueTypeNames.Float))
-        shader.CreateInput('opacityThreshold', Sdf.ValueTypeNames.Float).Set(0.5)
-        UsdShade.MaterialBindingAPI.Apply(prim).Bind(mat, UsdShade.Tokens.strongerThanDescendants)
+        _texture(stage, prim, texture, f'label_{ladder["id"]}')
+    # The maker's type plate on a stile (``print_plate*``): <id>_typeplate_valid.png when the
+    # entry has a ``type_plate``, else hidden.
+    plates = [p for p in Usd.PrimRange(ladder_prim) if p.GetName().startswith('print_plate')
+              and p.IsA(UsdGeom.Mesh)]
+    for prim in plates:
+        texture = assets / 'labels' / f'{ladder["id"]}_typeplate_valid.png'
+        if not ladder.get('type_plate') or not texture.is_file():
+            UsdGeom.Imageable(prim).MakeInvisible()
+            continue
+        _fit_label(prim, texture, 0.0)
+        _texture(stage, prim, texture, f'plate_{ladder["id"]}')
+
+
+def _texture(stage: Usd.Stage, prim: Usd.Prim, texture: Path, folder: str) -> None:
+    """Bind a texture to a label quad, its transparent parts cut out."""
+    mat = UsdShade.Material.Define(stage, Sdf.Path(f'/World/Looks/{folder}'))
+    shader = UsdShade.Shader.Define(stage, Sdf.Path(f'/World/Looks/{folder}/Surface'))
+    shader.CreateIdAttr('UsdPreviewSurface')
+    mat.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), 'surface')
+    reader = UsdShade.Shader.Define(stage, Sdf.Path(f'/World/Looks/{folder}/st'))
+    reader.CreateIdAttr('UsdPrimvarReader_float2')
+    reader.CreateInput('varname', Sdf.ValueTypeNames.Token).Set('st')
+    tex = UsdShade.Shader.Define(stage, Sdf.Path(f'/World/Looks/{folder}/tex'))
+    tex.CreateIdAttr('UsdUVTexture')
+    tex.CreateInput('file', Sdf.ValueTypeNames.Asset).Set(str(texture))
+    tex.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('sRGB')
+    tex.CreateInput('st', Sdf.ValueTypeNames.Float2).ConnectToSource(
+        reader.ConnectableAPI(), 'result')
+    shader.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(
+        tex.CreateOutput('rgb', Sdf.ValueTypeNames.Float3))
+    shader.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(0.45)
+    # A texture without alpha reads as opaque.
+    shader.CreateInput('opacity', Sdf.ValueTypeNames.Float).ConnectToSource(
+        tex.CreateOutput('a', Sdf.ValueTypeNames.Float))
+    shader.CreateInput('opacityThreshold', Sdf.ValueTypeNames.Float).Set(0.5)
+    UsdShade.MaterialBindingAPI.Apply(prim).Bind(mat, UsdShade.Tokens.strongerThanDescendants)
 
 
 #: Label textures are drawn at 10 px per mm (assets/markers/make.py).

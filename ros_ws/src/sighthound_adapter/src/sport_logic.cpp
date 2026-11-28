@@ -10,8 +10,13 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <iterator>
 #include <numbers>
+#include <optional>
+#include <ranges>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace sighthound_adapter
 {
@@ -164,6 +169,77 @@ std::string eulerParameter(const Attitude & a)
 std::string bodyHeightParameter(double offset_m)
 {
     return std::format(R"({{"data":{:.4f}}})", offset_m);
+}
+
+std::optional<std::string> motionModeName(std::string_view data)
+{
+    // The reply is flat JSON of strings without escapes: the value after "name" and a colon.
+    constexpr std::string_view kKey = R"("name")";
+    const auto key = data.find(kKey);
+    if (key == std::string_view::npos)
+    {
+        return std::nullopt;
+    }
+    const auto rest = data.substr(key + kKey.size());
+    const auto colon = rest.find(':');
+    const auto open = rest.find('"');
+    if (colon == std::string_view::npos || open == std::string_view::npos || open < colon)
+    {
+        return std::nullopt;
+    }
+    const auto close = rest.find('"', open + 1);
+    if (close == std::string_view::npos)
+    {
+        return std::nullopt;
+    }
+    return std::string(rest.substr(open + 1, close - open - 1));
+}
+
+std::uint16_t remoteMask(std::string_view combo)
+{
+    // Bit 0 first (unitree_sdk2's unitree_joystick.hpp).
+    static constexpr std::array<std::string_view, 16> kButtons{
+        "R1",
+        "L1",
+        "start",
+        "select",
+        "R2",
+        "L2",
+        "F1",
+        "F2",
+        "A",
+        "B",
+        "X",
+        "Y",
+        "up",
+        "right",
+        "down",
+        "left"};
+    // L1, start, L2 and the four arrows.
+    constexpr std::uint16_t kFirmware = 0xF026;
+    std::uint16_t mask = 0;
+    for (const auto part : std::views::split(combo, '+'))
+    {
+        const std::string_view name(part.begin(), part.end());
+        const auto * const it = std::ranges::find(kButtons, name);
+        if (it == kButtons.end())
+        {
+            throw std::invalid_argument(
+                std::format("'{}' in '{}' is not a button of Unitree's remote", name, combo));
+        }
+        mask |= static_cast<std::uint16_t>(
+            1U << static_cast<unsigned>(std::distance(kButtons.begin(), it)));
+    }
+    if (mask == 0)
+    {
+        throw std::invalid_argument("an empty combination of the remote's buttons");
+    }
+    if ((mask & kFirmware) != 0)
+    {
+        throw std::invalid_argument(std::format(
+            "'{}' uses a button the B2's firmware acts on (L1, L2, start, the arrows)", combo));
+    }
+    return mask;
 }
 
 ImuCheck checkImu(const std::array<float, 4> & quat_wxyz, const std::array<float, 3> & accel)

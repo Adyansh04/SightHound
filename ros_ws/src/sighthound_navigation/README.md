@@ -33,7 +33,7 @@ Parameters: `config/nav2_params.yaml`, `config/scan.yaml`, `config/slam_mapping.
 
 RViz: `rviz/navigation.rviz` (on a saved map) and `rviz/mapping.rviz` (with slam_toolbox's panel
 and pose graph), from Nav2's `nav2_default_view.rviz` with the B2's cloud, Regulated Pure Pursuit's
-arc, the collision monitor's polygon and the front and rear RealSense colour feeds:
+arc, the collision monitor's polygon and the top RealSense's and the rear camera's colour feeds:
 
 ```bash
 ros2 launch sighthound_navigation rviz.launch.py config:=mapping use_sim_time:=true

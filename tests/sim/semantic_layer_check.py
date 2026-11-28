@@ -41,7 +41,7 @@ from semantic_gate import category
 MARKED = 50
 #: /ladders lists a ladder when an entry lies within this of its true centre, m.
 LISTED_M = 1.0
-CAMERAS = ("front_depth", "rear_depth")
+CAMERAS = ("top_depth",)
 
 
 def yaw_of(q) -> float:

@@ -1,0 +1,32 @@
+# The robot's camera drivers (robot_sensors.launch.py). Sizes, rates, frames, topics and the
+# optical cameras' stream addresses come from the sensor profile (sighthound_description's
+# config/sensors.yaml); these are the drivers' own settings.
+
+# realsense2_camera for the D455 on top (top_depth, namespace /camera_depth/head).
+/camera_depth/head:
+  ros__parameters:
+    # Depth at 848 x 480, the D455's least noisy mode, aligned by the driver to the 1280 x 720
+    # colour image: the stack reads aligned_depth_to_color as the simulator publishes it.
+    depth_module.depth_profile: "848,480,15"
+    align_depth.enable: true
+    # Colour and depth paired by time, so a mask and its depth come from one moment.
+    enable_sync: true
+    # head_link to its colour and depth optical frames, which only the driver knows.
+    publish_tf: true
+    enable_infra1: false
+    enable_infra2: false
+    enable_gyro: false
+    enable_accel: false
+    pointcloud.enable: false
+
+# gscam for the B2's front and rear cameras (one node named `stream` in each camera's namespace).
+/**/stream:
+  ros__parameters:
+    image_encoding: "rgb8"
+    # A live network stream: frames go out as they are decoded, stamped with the Orin's clock on
+    # arrival (the stream's own timestamps are the robot's camera clock).
+    sync_sink: false
+    use_gst_timestamps: false
+    preroll: false
+    # Best effort, as the simulator publishes camera images.
+    use_sensor_data_qos: true

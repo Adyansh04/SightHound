@@ -45,10 +45,10 @@ from nav_gate import turn_once  # noqa: E402
 
 URDF = Path('ros_ws/src/sighthound_description/urdf/b2.urdf')
 WORLDS = Path('sim/config/worlds')
-#: The cameras: topic namespace and URDF optical frame. The colour camera does the scan; the
-#: RealSense (45 degrees down) is shown for reference.
+#: The cameras: topic namespace and optical frame. The colour camera does the scan; the
+#: RealSense on top is shown for reference.
 CAMERAS = {'colour': ('/camera/front_optical/color', 'f_oc_link'),
-           'realsense': ('/camera/front/color', 'f_dc_link')}
+           'realsense': ('/camera_depth/head/color', 'head_color_optical_frame')}
 #: The three postures, as SetPosture goals: the adapter's limits (pitch 0.3 rad, height -0.10
 #: to +0.05 m), nose down to see the feet and nose up to see the top.
 POSTURES = [('low', {'pitch_rad': 0.3, 'height_offset_m': -0.10}),

@@ -243,49 +243,31 @@ local_costmap:
         enabled: True
         filter_info_topic: "/costmap_filter_info"
       # Low obstacles the lidar's 0.15 m marking floor misses (timber, a ladder lying flat), from
-      # the depth cameras over the floor fitted in each image (sighthound_perception's
-      # floor_obstacles): marked once seen in 3 of 5 images, cleared along the rays to the floor
-      # each image sees.
+      # the D455 on top over the floor fitted in each image (sighthound_perception's
+      # floor_obstacles; level, it sees the floor from about 1.4 m ahead): marked once seen in 3 of
+      # 5 images, cleared along the rays to the floor each image sees.
       depth_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: True
-        observation_sources: front_obstacles front_floor rear_obstacles rear_floor
-        front_obstacles:
-          topic: /floor_obstacles/front_depth/obstacles
+        observation_sources: top_obstacles top_floor
+        top_obstacles:
+          topic: /floor_obstacles/top_depth/obstacles
           data_type: "PointCloud2"
           marking: True
           clearing: False
           # Heights were taken over the fitted floor: none are filtered again here.
           min_obstacle_height: -1.0
           max_obstacle_height: 2.0
-          obstacle_max_range: 2.5
-        front_floor:
-          topic: /floor_obstacles/front_depth/floor
+          obstacle_max_range: 4.0
+        top_floor:
+          topic: /floor_obstacles/top_depth/floor
           data_type: "PointCloud2"
           marking: False
           clearing: True
           min_obstacle_height: -1.0
           max_obstacle_height: 2.0
           raytrace_min_range: 0.0
-          raytrace_max_range: 2.5
-        rear_obstacles:
-          topic: /floor_obstacles/rear_depth/obstacles
-          data_type: "PointCloud2"
-          marking: True
-          clearing: False
-          # Heights were taken over the fitted floor: none are filtered again here.
-          min_obstacle_height: -1.0
-          max_obstacle_height: 2.0
-          obstacle_max_range: 2.5
-        rear_floor:
-          topic: /floor_obstacles/rear_depth/floor
-          data_type: "PointCloud2"
-          marking: False
-          clearing: True
-          min_obstacle_height: -1.0
-          max_obstacle_height: 2.0
-          raytrace_min_range: 0.0
-          raytrace_max_range: 2.5
+          raytrace_max_range: 4.0
       # The floor lying ladders cover (sighthound_perception's ladder_index: points at 0.5 m on
       # /ladders/keepout): a ladder lying flat is under the obstacle layers' 0.15 m marking floor.
       # A layer of its own with no clearing source, so the lidar's clearing rays never erase it.
@@ -391,49 +373,31 @@ global_costmap:
         enabled: True
         filter_info_topic: "/costmap_filter_info"
       # Low obstacles the lidar's 0.15 m marking floor misses (timber, a ladder lying flat), from
-      # the depth cameras over the floor fitted in each image (sighthound_perception's
-      # floor_obstacles): marked once seen in 3 of 5 images, cleared along the rays to the floor
-      # each image sees.
+      # the D455 on top over the floor fitted in each image (sighthound_perception's
+      # floor_obstacles; level, it sees the floor from about 1.4 m ahead): marked once seen in 3 of
+      # 5 images, cleared along the rays to the floor each image sees.
       depth_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: True
-        observation_sources: front_obstacles front_floor rear_obstacles rear_floor
-        front_obstacles:
-          topic: /floor_obstacles/front_depth/obstacles
+        observation_sources: top_obstacles top_floor
+        top_obstacles:
+          topic: /floor_obstacles/top_depth/obstacles
           data_type: "PointCloud2"
           marking: True
           clearing: False
           # Heights were taken over the fitted floor: none are filtered again here.
           min_obstacle_height: -1.0
           max_obstacle_height: 2.0
-          obstacle_max_range: 2.5
-        front_floor:
-          topic: /floor_obstacles/front_depth/floor
+          obstacle_max_range: 4.0
+        top_floor:
+          topic: /floor_obstacles/top_depth/floor
           data_type: "PointCloud2"
           marking: False
           clearing: True
           min_obstacle_height: -1.0
           max_obstacle_height: 2.0
           raytrace_min_range: 0.0
-          raytrace_max_range: 2.5
-        rear_obstacles:
-          topic: /floor_obstacles/rear_depth/obstacles
-          data_type: "PointCloud2"
-          marking: True
-          clearing: False
-          # Heights were taken over the fitted floor: none are filtered again here.
-          min_obstacle_height: -1.0
-          max_obstacle_height: 2.0
-          obstacle_max_range: 2.5
-        rear_floor:
-          topic: /floor_obstacles/rear_depth/floor
-          data_type: "PointCloud2"
-          marking: False
-          clearing: True
-          min_obstacle_height: -1.0
-          max_obstacle_height: 2.0
-          raytrace_min_range: 0.0
-          raytrace_max_range: 2.5
+          raytrace_max_range: 4.0
       # The floor lying ladders cover (sighthound_perception's ladder_index: points at 0.5 m on
       # /ladders/keepout): a ladder lying flat is under the obstacle layers' 0.15 m marking floor.
       # A layer of its own with no clearing source, so the lidar's clearing rays never erase it.

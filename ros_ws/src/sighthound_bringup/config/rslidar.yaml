@@ -1,0 +1,32 @@
+# rslidar_sdk's own configuration (its format, not ROS parameters) for the B2's RS-Helios
+# 5515 at 192.168.123.200, which sends its packets to the Orin (MSOP 6699, DIFOP 7788).
+# robot_sensors.launch.py fills ros_frame_id and ros_send_point_cloud_topic from the sensor profile.
+common:
+  # 1: packets from the lidar on the network.
+  msg_source: 1
+  send_packet_ros: false
+  send_point_cloud_ros: true
+lidar:
+  - driver:
+      lidar_type: RSHELIOS
+      msop_port: 6699
+      difop_port: 7788
+      start_angle: 0
+      end_angle: 360
+      # The beam angles come from the lidar's DIFOP packet, so the first cloud waits for one.
+      wait_for_difop: true
+      # m: returns from the lidar's own housing sit closer than this.
+      min_distance: 0.2
+      max_distance: 200
+      # Stamps from the Orin's clock, which the stack's other sensors share: the lidar's own
+      # clock is not synchronised.
+      use_lidar_clock: false
+      # Points without a return are dropped; each point keeps its ring and its time (XYZIRT).
+      dense_points: true
+      # The cloud's stamp is its first point's time, as in the organisers' bag of 28 Nov 2026.
+      ts_first_point: true
+    ros:
+      ros_frame_id: lidar_link
+      ros_recv_packet_topic: /rslidar_packets
+      ros_send_packet_topic: /rslidar_packets
+      ros_send_point_cloud_topic: /scan_cloud

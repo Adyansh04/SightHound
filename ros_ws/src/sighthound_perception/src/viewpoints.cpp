@@ -780,7 +780,9 @@ std::vector<Station> labelStations(
             station.bearing = std::remainder(
                 std::atan2(station.y - footprint.y, station.x - footprint.x) - footprint.yaw,
                 2.0 * std::numbers::pi);
-            station.postures = {Posture::kNeutral, Posture::kLookUp};
+            station.postures = {
+                Posture::kNeutral,
+                label[2] < rule.look_down_below_m ? Posture::kLookDown : Posture::kLookUp};
             station.target = kLabelTarget;
             station.along_m = along;
             station.label = true;

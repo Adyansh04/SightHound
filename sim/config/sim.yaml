@@ -48,7 +48,7 @@ app:
   # Colour frames saved with each ladder's true mask, for scoring segmentation offline
   # (tests/sim/score_segmentation.py). GT_MASKS names the directory and turns it on.
   ground_truth_masks:
-    cameras: [front_depth, rear_depth, front_optical, top_depth]
+    cameras: [front_optical, rear_optical, top_depth]
     # One frame per camera at most this often, s (simulation time) ...
     period_s: 1.0
     # ... and only once the camera moved or turned this far since its last frame, m and degrees:
@@ -137,7 +137,8 @@ sport_mode:
   fall_tilt: 1.05
   # After a fall with AutoRecoverySet(true): wait this long, then recover.
   auto_recovery_s: 2.0
-  # Rates of /sportmodestate and /lf/sportmodestate, Hz (the robot's: to be measured).
+  # Rates of /sportmodestate and /lf/sportmodestate, Hz. The robot's B2 sends /sportmodestate and
+  # /lowstate at 500 Hz (measured 28 Nov 2026); the simulator stops at its physics rate.
   state_hz: 200.0
   lf_state_hz: 20.0
   # SportModeState position and velocity: ground truth plus a drift like leg odometry's (per

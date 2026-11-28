@@ -1,4 +1,5 @@
-"""Inspects every ladder of a world as InspectLadder does, with the robot placed (teleported) at
+"""Inspects every ladder of a world (or the ids given after the output folder) as InspectLadder
+does, with the robot placed (teleported) at
 each station instead of walked, and scores the stations, the evidence and the label codes against
 the simulator's truth. Run in the stack container while the simulator, the stack without canopy's
 world model but with Nav2's costmaps, and SAM 3.1 run (tests/sim/run.sh <world> <seconds>
@@ -199,7 +200,9 @@ def main() -> None:
                         300.0):
         sys.exit('No map -> base_footprint')
     g.align_map()
-    truth = g.ladders
+    # Ladder ids after the output folder (LADDERS in run.sh) limit the gate to those ladders.
+    wanted = set(sys.argv[2:])
+    truth = [lad for lad in g.ladders if not wanted or lad['id'] in wanted]
     g.objects.publish(priors(g, truth, np.random.default_rng(7)))
     if not g.spin_until(lambda: len(g.index) == len(truth), 60.0):
         sys.exit(f'/ladders lists {len(g.index)} of the {len(truth)} priors')

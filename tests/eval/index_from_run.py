@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 #: The recorder's camera names and the dataset's.
-DATASET_CAMERA = {'front_optical': 'level', 'front_depth': 'realsense'}
+DATASET_CAMERA = {'front_optical': 'level', 'top_depth': 'realsense'}
 DEPTH_FILE = {'level': 'level_lidar_depth.png', 'realsense': 'realsense_depth.png'}
 #: The checklist's band heights (review/checklist.toml [bands]), m.
 BOTTOM_M = 0.4
