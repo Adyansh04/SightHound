@@ -537,6 +537,10 @@ def run(app, cfg: dict, stop: threading.Event) -> None:
         per_frame = []
         for k, camera in enumerate(cfg['sensors']['cameras']):
             body, T = robot.frame_in_body(urdf, camera['frame'])
+            if 'optical' in camera:
+                # The colour optical frame its driver hangs on the URDF frame.
+                T = T @ robot.pose_matrix(camera['optical']['xyz_m'],
+                                          np.radians(camera['optical']['rpy_deg']))
             render_product = sensors.add_camera(
                 stage, f'{find_body(stage, ROBOT_PRIM, body)}/{camera["name"]}', T, camera,
                 render_hz)
