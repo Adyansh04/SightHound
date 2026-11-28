@@ -71,7 +71,7 @@ about = "The front RealSense, 45 degrees down: the floor from about 0.3 to 3 m a
 image = "/camera/top/color/image_raw"
 detections = { topic = "/detector_top_depth/instance_masks", type = "canopy_msgs/msg/InstanceMaskArray" }
 detection_image = "/canopy/top_depth/still_image"
-about = "The RealSense D455 on top of the lidar, level, about 0.83 m up and 90 degrees wide: whole ladders with their depth from about 0.4 to 6 m, tops included."
+about = "The RealSense D457 on top of the lidar, level, about 0.83 m up and 90 degrees wide: whole ladders with their depth from about 0.4 to 6 m, tops included."
 
 [look.cameras.rear_depth]
 image = "/camera/rear/color/image_raw"

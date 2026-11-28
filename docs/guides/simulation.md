@@ -131,7 +131,7 @@ Exactly the robot's: DDS topic `rt/x` is ROS 2 topic `/x`, with Unitree's own ty
 | `/rslidar_points` | `sensor_msgs/PointCloud2`, frame `rslidar` | lidar, 10 Hz |
 | `/camera/{front,rear}/color/image_raw`, `.../aligned_depth_to_color/image_raw` (16UC1, mm), `camera_info` | `sensor_msgs` | depth cameras (45 degrees down) |
 | `/camera/{front,rear}_optical/color/image_raw`, `camera_info` | `sensor_msgs` | optical cameras (level) |
-| `/camera/top/color/image_raw`, `.../aligned_depth_to_color/image_raw` (16UC1, mm), `camera_info` | `sensor_msgs` | the RealSense D455 on top of the lidar (level) |
+| `/camera/top/color/image_raw`, `.../aligned_depth_to_color/image_raw` (16UC1, mm), `camera_info` | `sensor_msgs` | the RealSense D457 on top of the lidar (level) |
 | `/clock` | `rosgraph_msgs/Clock` | simulation time |
 | `/sim/ground_truth/odom`, `/sim/ladders`, `/sim/showcase/*`, `/sim/teleport` (in, `geometry_msgs/Pose2D`; refused where the B2 would stand in something) | ground truth, review cameras, placing the B2 | simulation only |
 
@@ -209,7 +209,7 @@ read it.
   step against tips the simulated one over.
 - The lidar's emitter sits 9 cm above `lidar_link`, above the housing that the B2's mesh models.
 - Depth images carry a modelled stereo error (error growing with the square of the range, holes
-  at depth edges and outside each camera's range: 0.28 to 6 m, the D455's from 0.4 m), not the
+  at depth edges and outside each camera's range: 0.28 to 6 m, the D457's from 0.4 m), not the
   real cameras' own; IMU readings carry MEMS-class noise and a gyro bias. Both models are in the
   sensor profile (`ros_ws/src/sighthound_description/config/sensors.yaml`).
 - The lidar is Isaac's Hesai XT32 profile with its 32 beams spread evenly over the RoboSense

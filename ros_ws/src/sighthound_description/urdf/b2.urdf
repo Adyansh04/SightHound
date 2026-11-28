@@ -43,7 +43,7 @@
     <child link="lidar_link" />
     <axis xyz="0 0 0" />
   </joint>
-  <!-- The RealSense D455 on a 3D-printed mount on top of the lidar, level, as its colour optical
+  <!-- The RealSense D457 on a 3D-printed mount on top of the lidar, level, as its colour optical
        frame (z forward, x right, y down). Pose estimated from photos until the organisers' URDF.
        A frame only: a body here would block the simulated lidar's emitter (sensors.yaml). -->
   <link name="top_dc_link">

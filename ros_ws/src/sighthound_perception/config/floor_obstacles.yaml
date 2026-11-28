@@ -4,7 +4,7 @@
 floor_obstacles:
   ros__parameters:
     # The depth layer's cameras (sighthound_navigation's nav2_params.yaml reads their topics): the
-    # RealSenses 45 deg down, which the ranges below are tuned for. The level D455 (top_depth)
+    # RealSenses 45 deg down, which the ranges below are tuned for. The level D457 (top_depth)
     # sees the floor only from about 1.4 m ahead.
     cameras: ["front_depth", "rear_depth"]
     depth_topic: "aligned_depth_to_color/image_raw"

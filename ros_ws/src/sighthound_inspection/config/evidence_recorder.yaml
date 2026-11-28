@@ -14,7 +14,7 @@ evidence_recorder:
     run_name: ""
 
     # The cameras by sensor profile name (sighthound_description's config/sensors.yaml; the launch
-    # file sets each one's namespace from it): the front ones and the D455 on the lidar, since
+    # file sets each one's namespace from it): the front ones and the D457 on the lidar, since
     # every station faces the ladder and the rear cameras look away from it.
     cameras: ["front_optical", "front_depth", "top_depth"]
     color_topic: "color/image_raw"
