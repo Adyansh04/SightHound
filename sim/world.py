@@ -554,28 +554,43 @@ def _bind_label(stage: Usd.Stage, ladder_prim: Usd.Prim, ladder: dict, assets: P
             log.warning('Label texture missing (%s): label left as built', texture)
             continue
         _fit_label(prim, texture, float(ladder.get('label_shift_m', 0.0)))
-        folder = f'label_{ladder["id"]}'
-        mat = UsdShade.Material.Define(stage, Sdf.Path(f'/World/Looks/{folder}'))
-        shader = UsdShade.Shader.Define(stage, Sdf.Path(f'/World/Looks/{folder}/Surface'))
-        shader.CreateIdAttr('UsdPreviewSurface')
-        mat.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), 'surface')
-        reader = UsdShade.Shader.Define(stage, Sdf.Path(f'/World/Looks/{folder}/st'))
-        reader.CreateIdAttr('UsdPrimvarReader_float2')
-        reader.CreateInput('varname', Sdf.ValueTypeNames.Token).Set('st')
-        tex = UsdShade.Shader.Define(stage, Sdf.Path(f'/World/Looks/{folder}/tex'))
-        tex.CreateIdAttr('UsdUVTexture')
-        tex.CreateInput('file', Sdf.ValueTypeNames.Asset).Set(str(texture))
-        tex.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('sRGB')
-        tex.CreateInput('st', Sdf.ValueTypeNames.Float2).ConnectToSource(
-            reader.ConnectableAPI(), 'result')
-        shader.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(
-            tex.CreateOutput('rgb', Sdf.ValueTypeNames.Float3))
-        shader.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(0.45)
-        # A texture without alpha reads as opaque.
-        shader.CreateInput('opacity', Sdf.ValueTypeNames.Float).ConnectToSource(
-            tex.CreateOutput('a', Sdf.ValueTypeNames.Float))
-        shader.CreateInput('opacityThreshold', Sdf.ValueTypeNames.Float).Set(0.5)
-        UsdShade.MaterialBindingAPI.Apply(prim).Bind(mat, UsdShade.Tokens.strongerThanDescendants)
+        _texture(stage, prim, texture, f'label_{ladder["id"]}')
+    # The maker's type plate on a stile (``print_plate*``): <id>_typeplate_valid.png when the
+    # entry has a ``type_plate``, else hidden.
+    plates = [p for p in Usd.PrimRange(ladder_prim) if p.GetName().startswith('print_plate')
+              and p.IsA(UsdGeom.Mesh)]
+    for prim in plates:
+        texture = assets / 'labels' / f'{ladder["id"]}_typeplate_valid.png'
+        if not ladder.get('type_plate') or not texture.is_file():
+            UsdGeom.Imageable(prim).MakeInvisible()
+            continue
+        _fit_label(prim, texture, 0.0)
+        _texture(stage, prim, texture, f'plate_{ladder["id"]}')
+
+
+def _texture(stage: Usd.Stage, prim: Usd.Prim, texture: Path, folder: str) -> None:
+    """Bind a texture to a label quad, its transparent parts cut out."""
+    mat = UsdShade.Material.Define(stage, Sdf.Path(f'/World/Looks/{folder}'))
+    shader = UsdShade.Shader.Define(stage, Sdf.Path(f'/World/Looks/{folder}/Surface'))
+    shader.CreateIdAttr('UsdPreviewSurface')
+    mat.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), 'surface')
+    reader = UsdShade.Shader.Define(stage, Sdf.Path(f'/World/Looks/{folder}/st'))
+    reader.CreateIdAttr('UsdPrimvarReader_float2')
+    reader.CreateInput('varname', Sdf.ValueTypeNames.Token).Set('st')
+    tex = UsdShade.Shader.Define(stage, Sdf.Path(f'/World/Looks/{folder}/tex'))
+    tex.CreateIdAttr('UsdUVTexture')
+    tex.CreateInput('file', Sdf.ValueTypeNames.Asset).Set(str(texture))
+    tex.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('sRGB')
+    tex.CreateInput('st', Sdf.ValueTypeNames.Float2).ConnectToSource(
+        reader.ConnectableAPI(), 'result')
+    shader.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(
+        tex.CreateOutput('rgb', Sdf.ValueTypeNames.Float3))
+    shader.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(0.45)
+    # A texture without alpha reads as opaque.
+    shader.CreateInput('opacity', Sdf.ValueTypeNames.Float).ConnectToSource(
+        tex.CreateOutput('a', Sdf.ValueTypeNames.Float))
+    shader.CreateInput('opacityThreshold', Sdf.ValueTypeNames.Float).Set(0.5)
+    UsdShade.MaterialBindingAPI.Apply(prim).Bind(mat, UsdShade.Tokens.strongerThanDescendants)
 
 
 #: Label textures are drawn at 10 px per mm (assets/markers/make.py).

@@ -107,12 +107,14 @@ STEP_ALU = {'rails': 'aluminium', 'cap': 'plastic_grey', 'feet': 'plastic_black'
 #: it: that face looks along the A-frame's depth axis, about which a ladder falls onto its side, so
 #: the label view still finds it on a fallen ladder. `label_normal` places it on that face as
 #: measured on the mesh (a thin step's nearest surface can be its edge); `label_along` points to
-#: the right of someone facing the tag, so its text reads left to right. An aluminium double stepladder, 7 rungs a
+#: the right of someone facing the tag, so its text reads left to right. `plate_at` puts the
+#: maker's type plate (print_plate, world.py's type_plate) on a stile's outer face, where the
+#: makers put theirs. An aluminium double stepladder, 7 rungs a
 #: side, with clamped leg extensions: the tag on side A's third step from the bottom (rung A05,
 #: 0.67 to 0.70 m up, its face 36 mm tall).
 RECONSTRUCTED = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder_01.blend',
                  'label_at': (0.0, -0.5558, 0.684), 'label_normal': (0.0, -1.0, 0.0),
-                 'label_along': (1.0, 0.0, 0.0),
+                 'label_along': (1.0, 0.0, 0.0), 'plate_at': (0.30, -0.377, 1.022),
                  'facts': {'steps': 7, 'material': 'aluminium', 'maker': 'Layher'}}
 #: A HACA three-section aluminium combination ladder standing as an A-frame (6 rungs a section,
 #: its own safety label modelled): the tag on the wide base section's third rung (0.68 to 0.73 m
@@ -120,12 +122,14 @@ RECONSTRUCTED = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder
 RECONSTRUCTED_COMBI = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder_02.blend',
                        'label_at': (-0.5037, 0.028, 0.6983),
                        'label_normal': (-0.964, 0.0, 0.264), 'label_along': (0.0, -1.0, 0.0),
+                       'plate_at': (-0.385, -0.275, 0.84),
                        'facts': {'steps': 6, 'material': 'aluminium', 'maker': 'HACA'}}
 #: A two-step aluminium double stepladder: the tag on the top step of its inspection side (0.42
 #: to 0.46 m up, 33 mm).
 RECONSTRUCTED_STEP_2 = {'file': Path(__file__).resolve().parent / 'reconstructed/ladder_03.blend',
                         'label_at': (0.003, 0.1938, 0.4282),
                         'label_normal': (0.0, 0.930, 0.367), 'label_along': (-1.0, 0.0, 0.0),
+                        'plate_at': (-0.201, 0.19, 0.32),
                         'facts': {'steps': 2, 'material': 'aluminium'}}
 
 #: The ladders the worlds use: name -> (builder, its settings).
@@ -1074,7 +1078,7 @@ def flatten_materials(textures: Path) -> None:
 
 
 def import_model(kind: str, file: str, label_at, recolour=None, scale: float = 1.0,
-                 drop=(), label_along=None, label_normal=None) -> None:
+                 drop=(), label_along=None, label_normal=None, plate_at=None) -> None:
     """Import a downloaded ladder, scaled to metres, and add our label at a point (metres).
     Parts named in `drop` are left out: a defect variant with a part gone. A file is found under
     the assets folder unless its path is absolute."""
@@ -1122,6 +1126,8 @@ def import_model(kind: str, file: str, label_at, recolour=None, scale: float = 1
         stick_label(Vector(label_at) + normal * 0.001, normal, Vector(label_along or (0, 0, 1)))
     elif label_at is not None:
         label_near(label_at, label_along)
+    if plate_at is not None and (plate := label_near(plate_at)) is not None:
+        plate.name, plate.data.name = 'print_plate', 'print_plate_mesh'
 
 
 # ------------------------------------------------------------------------------ main
@@ -1399,7 +1405,8 @@ def main() -> None:
         else:
             import_model(builder, settings['file'], settings['label_at'], settings.get('recolour'),
                          settings.get('scale', 1.0), settings.get('drop', ()),
-                         settings.get('label_along'), settings.get('label_normal'))
+                         settings.get('label_along'), settings.get('label_normal'),
+                         settings.get('plate_at'))
         if builder in ('step', 'twin', 'leaning', 'podium', 'extension', 'multi', 'lean_step'):
             map_uvs()
         if args.models:

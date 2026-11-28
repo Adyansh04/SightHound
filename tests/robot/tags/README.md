@@ -39,6 +39,15 @@ Why a step's front:
   ladder's model names the spot (`label_at` in `assets/ladders/build.py`), not because it stands
   out.
 
+## Type plates
+
+Page 2 of the sheet holds the makers' type plates after nesseler's photos, for the stiles' outer
+faces where makers put theirs: Layher's orange label on the Layher ladder (its real article,
+1041.007), and the white plate under the maker's name on the others. Fields we do not know (the
+HACA's and the two-step's article numbers) are left off rather than made up. The plates are for
+the protocol's master data and for people; the robot is sent to the strip, which a fallen ladder
+still shows.
+
 ## Read where
 
 | Part | Size | In the label view (D455, 643 px, 0.5 m) | Reader needs |
