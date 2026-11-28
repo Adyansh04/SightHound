@@ -1,0 +1,16 @@
+# The label reader (read_labels): OCR and barcodes on a run's evidence frames.
+label_reader:
+  # A text box counts only this tall, px: about the cap height OCR reads reliably (research,
+  # docs: 20 px); below it the label reads as not read rather than guessed.
+  min_text_px: 20.0
+  # RapidOCR's recognition score below which a box does not count.
+  min_score: 0.6
+  # A counted box is cut out at this scale (Lanczos) before Tesseract reads it.
+  upscale: 2.0
+  # CLAHE's clip limit for the crop Tesseract reads: shade and glare on the rails.
+  clahe_clip: 2.0
+  # Tesseract's language model: German, as the labels are printed.
+  tesseract_lang: "deu"
+  # Where RapidOCR keeps its PP-OCRv5 models: fetched from ModelScope on the first run, so the
+  # first run needs the network (the image's own copy is read-only).
+  model_dir: "/sighthound/data/models/rapidocr"

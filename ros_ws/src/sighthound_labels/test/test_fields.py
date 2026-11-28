@@ -1,0 +1,54 @@
+"""The label parser and the agreement of sources, on text from nesseler's label photos."""
+
+from sighthound_labels.fields import Reading, agree, ean13_valid, parse
+
+# As printed on the euroline plate of ladder_05 and the Layher label of ladder_01 (label-truth.csv).
+EUROLINE = ('Alu-Stufenstehleiter 3257708', 'Stufen 8', 'max. Nutzlast 150 kg',
+            'Leiterlänge 2,05 m', 'max. Standhöhe 1,85 m', 'Serien-Nr. 105502', 'euroline')
+LAYHER = ('Layher', 'Stufen Stehleiter', 'Leiter entspricht der DIN EN 131', '1043.010 1-teilig',
+          'Stufen Anzahl 10')
+
+
+def test_a_euroline_plate_gives_maker_type_material_article_steps_length_and_serial():
+    assert parse(EUROLINE) == {
+        'maker': 'euroline', 'type': 'stehleiter', 'material': 'aluminium', 'steps': '8',
+        'length': '2.05 m', 'serial': '105502', 'article': '3257708'}
+
+
+def test_a_layher_label_gives_its_dotted_article_number():
+    fields = parse(LAYHER)
+    assert fields['maker'] == 'Layher'
+    assert fields['article'] == '1043.010'
+    assert fields['type'] == 'stehleiter'
+    assert fields['steps'] == '10'
+
+
+def test_a_handwritten_number_is_the_inventory_and_the_serial_is_not():
+    assert parse(('Nr. 1',))['inventory'] == '1'
+    assert 'inventory' not in parse(('Serien-Nr. 105502',))
+
+
+def test_ean13_check_digits_from_the_photos():
+    assert ean13_valid('4003311325080')
+    assert ean13_valid('4035209906149')
+    assert not ean13_valid('4035209906148')
+    assert not ean13_valid('40352099061')
+
+
+def test_two_sources_confirm_one_is_single_and_a_disagreement_keeps_both_values():
+    readings = [Reading('rapidocr', ('euroline', 'Stufen 8'), 'L1-003'),
+                Reading('model', ('euroline Alu-Stufenstehleiter', 'Stufen 8'), 'L1-004'),
+                Reading('tesseract', ('Stufen 9',), 'L1-003')]
+    fields = agree(readings, barcodes=[('4003311325080', 'L1-003'), ('123', 'L1-003')])
+    assert fields['maker'].status == 'confirmed'
+    assert fields['maker'].sources == ['model', 'rapidocr']
+    assert fields['type'].status == 'single'
+    assert fields['steps'].status == 'conflict'
+    assert fields['steps'].value == '8 / 9'
+    assert fields['ean'].value == '4003311325080'
+    assert fields['ean'].status == 'single'
+
+
+def test_common_ocr_slips_still_parse():
+    assert parse(('Nt. 1',))['inventory'] == '1'
+    assert parse(('Leiternlange 2,65 m',))['length'] == '2.65 m'
