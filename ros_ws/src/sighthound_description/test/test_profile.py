@@ -45,3 +45,13 @@ def test_a_cameras_optical_frame_is_named_and_placed():
 def test_a_cameras_depth_noise_overrides_only_the_profiles_keys():
     for camera in SENSORS['cameras']:
         assert set(camera.get('depth_noise', {})) <= set(SENSORS['depth_noise']), camera['name']
+
+
+def test_every_camera_says_how_the_robot_reads_it():
+    for camera in SENSORS['cameras']:
+        robot = camera['robot']
+        if isinstance(robot, dict):
+            stream = robot['b2_stream']
+            assert stream['address'] and 0 < int(stream['port']) < 65536, camera['name']
+        else:
+            assert robot in (None, 'realsense'), camera['name']

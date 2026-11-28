@@ -33,21 +33,33 @@ sensors:
     # the simulated lidar looks from about 8 cm higher than the robot's.
     mount_offset_m: [0.0, 0.0, 0.09]
   # Front and rear depth cameras (f_dc_link and r_dc_link, 45 degrees down), optical cameras
-  # (f_oc_link and r_oc_link, level) and the D457 on the lidar (head_link, level), as
+  # (f_oc_link and r_oc_link, level) and the D455 on the lidar (head_link, level), as
   # realsense2_camera names them. Depth goes out as 16UC1 in millimetres with a stereo error:
   # sigma = z^2 * subpixel_px / (fx_px * baseline_m), holes at depth edges and outside
   # [min_m, max_m]; a camera's own depth_noise overrides the profile's keys it names.
+  # `robot` is how the robot reads the camera (sighthound_bringup's robot_sensors.launch.py):
+  # realsense (realsense2_camera on the Orin's USB), b2_stream (Unitree's RTP H.264 multicast
+  # group and port, through gscam) or null: Unitree exposes no stream of its depth cameras (B2
+  # docs and the robot's DDS graph, 28 Nov 2026), so they exist in the simulator only.
   cameras:
     - {name: front_depth, frame: f_dc_link, namespace: /camera/front, depth: true,
-       width_px: 848, height_px: 480, fx_px: 425.0, near_m: 0.1, far_m: 10.0, rate_hz: 15.0}
+       width_px: 848, height_px: 480, fx_px: 425.0, near_m: 0.1, far_m: 10.0, rate_hz: 15.0,
+       robot: null}
     - {name: rear_depth, frame: r_dc_link, namespace: /camera/rear, depth: true,
-       width_px: 848, height_px: 480, fx_px: 425.0, near_m: 0.1, far_m: 10.0, rate_hz: 15.0}
+       width_px: 848, height_px: 480, fx_px: 425.0, near_m: 0.1, far_m: 10.0, rate_hz: 15.0,
+       robot: null}
+    # The B2's optical cameras: 1280 x 720 at 15 Hz over 110 x 62 degrees (Unitree's B2 docs),
+    # which both fit an equidistant lens of f = 666 px (640 px / 0.96 rad, 360 px / 0.54 rad):
+    # 666 px is the centre's focal length and the edges bend, so 3D from the image's edges waits
+    # for a calibration (camera_calibration's fisheye model).
     - {name: front_optical, frame: f_oc_link, namespace: /camera/front_optical, depth: false,
-       width_px: 1280, height_px: 720, fx_px: 910.0, near_m: 0.05, far_m: 100.0, rate_hz: 15.0}
+       width_px: 1280, height_px: 720, fx_px: 666.0, near_m: 0.05, far_m: 100.0, rate_hz: 15.0,
+       robot: {b2_stream: {address: 230.1.1.1, port: 1720}}}
     - {name: rear_optical, frame: r_oc_link, namespace: /camera/rear_optical, depth: false,
-       width_px: 1280, height_px: 720, fx_px: 910.0, near_m: 0.05, far_m: 100.0, rate_hz: 15.0}
-    # The D457 (the D455's optics in an IP65 housing, on GMSL) as the robot's realsense2_camera
-    # runs it (bag of 28 Nov 2026): namespace /camera_depth/head, frames head_link (the depth
+       width_px: 1280, height_px: 720, fx_px: 666.0, near_m: 0.05, far_m: 100.0, rate_hz: 15.0,
+       robot: {b2_stream: {address: 230.1.1.1, port: 1721}}}
+    # The D455 on the Orin's USB (8086:0b5c) as the organisers' realsense2_camera runs it (bag of
+    # 28 Nov 2026): namespace /camera_depth/head, frames head_link (the depth
     # origin), head_color_optical_frame 59.1 mm to its right; colour fx 643.6 px at 1280 x 720
     # (89.7 deg), a 95 mm baseline, depth from about 0.4 m. The robot must run the driver with
     # align_depth.enable, as the simulator publishes depth aligned to colour. `optical` places the
@@ -56,7 +68,7 @@ sensors:
        width_px: 1280, height_px: 720, fx_px: 643.6, near_m: 0.1, far_m: 100.0, rate_hz: 15.0,
        optical: {frame: head_color_optical_frame, xyz_m: [0.0, -0.0591, 0.0],
                  rpy_deg: [-90.0, 0.0, -90.0]},
-       depth_noise: {baseline_m: 0.095, min_m: 0.4}}
+       depth_noise: {baseline_m: 0.095, min_m: 0.4}, robot: realsense}
   depth_noise: {baseline_m: 0.050, subpixel_px: 0.08, min_m: 0.28, max_m: 6.0,
                 # A pixel whose neighbours differ by more than this share of its depth is a hole.
                 edge_ratio: 0.08}

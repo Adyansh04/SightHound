@@ -11,7 +11,8 @@ The Unitree B2's description and its sensor profile, shared by the simulator and
   organisers' URDF.
 - `config/sensors.yaml`: the one sensor profile: lidar model, beams, topics, frames, intrinsics,
   mounts and noise. The simulator builds its sensors from it; the stack reads topics and frames
-  from it.
+  from it; each camera's `robot` entry says how the robot reads it (sighthound_bringup's
+  `robot_sensors.launch.py`), or null for a camera the robot has no stream of.
 - `launch/description.launch.py`: `robot_state_publisher` with the URDF (`use_sim_time`), the
   lidar driver's frame on `lidar_link` at the profile's mount offset, and each camera's
   `<name>_color_optical_frame`, the frame its images are stamped in, on the camera's URDF

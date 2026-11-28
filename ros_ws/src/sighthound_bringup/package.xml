@@ -17,6 +17,10 @@
   <exec_depend>sighthound_orchestration</exec_depend>
   <exec_depend>sighthound_perception</exec_depend>
   <exec_depend>sighthound_vlm</exec_depend>
+  <!-- The robot's sensor drivers (robot_sensors.launch.py); rslidar_sdk is built in the image. -->
+  <exec_depend>gscam</exec_depend>
+  <exec_depend>realsense2_camera</exec_depend>
+  <exec_depend>rslidar_sdk</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>
