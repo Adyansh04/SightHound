@@ -1,0 +1,44 @@
+# The stack's top speeds (the adapter's limits: 0.4 m/s, 0.6 rad/s), with the adapter's own
+# configuration: forward and back (1.2 m each way at 0.4 m/s), sideways, then turning in place;
+# each speed one way, then the other. walk: [vx m/s, vy m/s, wz rad/s], s: seconds.
+- {stop: 3}
+- {walk: [0.2, 0, 0], s: 3}
+- {stop: 2}
+- {walk: [-0.2, 0, 0], s: 3}
+- {stop: 2}
+- {walk: [0.3, 0, 0], s: 3}
+- {stop: 2}
+- {walk: [-0.3, 0, 0], s: 3}
+- {stop: 2}
+- {walk: [0.35, 0, 0], s: 3}
+- {stop: 2}
+- {walk: [-0.35, 0, 0], s: 3}
+- {stop: 2}
+- {walk: [0.4, 0, 0], s: 3}
+- {stop: 2}
+- {walk: [-0.4, 0, 0], s: 3}
+- {stop: 2}
+- {walk: [0, 0.2, 0], s: 2}
+- {stop: 2}
+- {walk: [0, -0.2, 0], s: 2}
+- {stop: 2}
+- {walk: [0, 0.3, 0], s: 2}
+- {stop: 2}
+- {walk: [0, -0.3, 0], s: 2}
+- {stop: 2}
+- {walk: [0, 0.4, 0], s: 2}
+- {stop: 2}
+- {walk: [0, -0.4, 0], s: 2}
+- {stop: 2}
+- {walk: [0, 0, 0.3], s: 3}
+- {stop: 2}
+- {walk: [0, 0, -0.3], s: 3}
+- {stop: 2}
+- {walk: [0, 0, 0.45], s: 3}
+- {stop: 2}
+- {walk: [0, 0, -0.45], s: 3}
+- {stop: 2}
+- {walk: [0, 0, 0.6], s: 3}
+- {stop: 2}
+- {walk: [0, 0, -0.6], s: 3}
+- {stop: 2}
