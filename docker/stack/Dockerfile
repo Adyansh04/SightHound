@@ -134,6 +134,13 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
             --default-toolchain "${RUST_VERSION}" -c rustfmt -c clippy \
     && chmod -R a+rX /opt/rust
 
+# Field tools for the robot: a gamepad (joy, teleop_twist_joy), compressed images for the link to
+# the laptop (image_transport_plugins), camera calibration, and iperf3 to measure the link.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ros-jazzy-joy ros-jazzy-teleop-twist-joy ros-jazzy-image-transport-plugins \
+        ros-jazzy-camera-calibration iperf3 \
+    && rm -rf /var/lib/apt/lists/*
+
 ENV RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 
 # The container runs as the host user so that files it writes in the checkout stay the user's: the
