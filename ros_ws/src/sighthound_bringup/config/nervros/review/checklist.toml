@@ -207,10 +207,11 @@ bands = ["bottom", "middle", "top"]
 sides_required = 4
 photo = "yes"
 mandatory = true
-question = "Are there patches of paint, oil, grease or caked dirt on the steps, rungs or stiles?"
+question = "Are there patches of paint, oil, grease or caked dirt on the steps, rungs or stiles? A site's own marking does not count: a sprayed colour patch, a coloured tape band or a painted number or symbol that the site puts on its ladders."
 review_question = "Is the ladder free of paint, oil, grease and dirt?"
-defect_looks_like = ["paint splashes on the steps", "a glossy oil film on a rung", "caked mud on the lower steps"]
-ok_looks_like = ["clean steps and stiles, at most light dust"]
+defect_looks_like = ["paint splashes on the steps", "drips or runs of paint over a stile", "a glossy oil film on a rung", "caked mud on the lower steps"]
+# The venue marks its ladders with sprayed colour patches on the stiles (user, 28 Nov 2026).
+ok_looks_like = ["clean steps and stiles, at most light dust", "a site's marking: a sprayed colour patch, a tape band or a painted number on a stile"]
 truth_keys = ["contaminated"]
 
 [[item]]
