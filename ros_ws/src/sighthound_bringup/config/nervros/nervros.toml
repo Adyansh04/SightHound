@@ -277,6 +277,11 @@ register = "review/register.toml"
 protocol = "review/protocol.toml"
 # nesseler's control sheet for ladders (BGI 694): the sheets and the object pages fill it.
 form = "review/form.toml"
+# After each verdict the label reader (sighthound_labels) reads the evidence frames and the models'
+# readings into evidence/<object>/label.json, the form's data fields. It informs only; timeout
+# caps it at 600 s.
+after_review = ["timeout", "600", "ros2", "run", "sighthound_labels", "read_labels", "{run}",
+                "--object", "{object}"]
 objects = { topic = "/ladders", type = "sighthound_msgs/msg/LadderArray", list = "ladders", id = "id" }
 # Every ladder on /ladders, as the evidence recorder writes it: one the patrol never reached is a
 # NEEDS_REVIEW row, not inspected, instead of missing from the protocol.
