@@ -10,6 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -17,7 +18,11 @@ namespace sighthound_adapter
 {
 
 /**
- * @brief Sport API ids the adapter calls (Unitree's B2 sport client).
+ * @brief Sport API ids the adapter calls (Unitree's B2 sport service).
+ * @details The B2 runs one of two controllers (the motion switcher's `ai` or `normal`) with two
+ *          API sets: the ai one in unitree_sdk2's b2/sport/sport_api.hpp (and in the simulator),
+ *          the normal one in unitree_sdk2_python's 2024 b2/sport/sport_api.py, which the B2's
+ *          normal controller still serves. They share the ids below 1013 and Move.
  */
 enum class SportApi : std::uint16_t
 {
@@ -27,10 +32,45 @@ enum class SportApi : std::uint16_t
     kStandUp = 1004,
     kStandDown = 1005,
     kRecoveryStand = 1006,
+    /// Euler(roll, pitch, yaw) of the normal controller; acts in its pose mode.
+    kNormalEuler = 1007,
     kMove = 1008,
     kBodyHeight = 1013,
-    kEuler = 1051,
+    /// Pose(flag) of the normal controller: its pose mode (SportModeState mode 2) on or off.
+    kPose = 1028,
+    /// SwitchEulerMode(flag) of the normal controller: in pose mode, Euler commands rather than the
+    /// remote's sticks set the attitude.
+    kSwitchEulerMode = 1037,
+    /// Euler(roll, pitch, yaw) of the ai controller (SportModeState mode 20).
+    kAiEuler = 1051,
 };
+
+/// The answer of a sport service that has no such API (unitree_sdk2's internal_error.hpp:
+/// UT_ROBOT_ERR_SERVER_API_NOT_IMPL).
+inline constexpr std::int32_t kApiNotImplemented = 3203;
+
+/**
+ * @brief How a controller takes a body attitude.
+ */
+struct PostureApi
+{
+    /// The Euler call.
+    SportApi euler = SportApi::kAiEuler;
+    /// Whether Euler acts only in pose mode, entered with Pose(true) and SwitchEulerMode(true) and
+    /// left with SwitchEulerMode(false) and Pose(false), as Unitree's 2024 B2 client and the
+    /// organisers' FSM do.
+    bool pose_mode = false;
+};
+
+/**
+ * @brief The posture calls for the controller the adapter waits for (`motion_mode`).
+ * @return The normal controller's calls for `normal`; the ai controller's otherwise (`ai`, and the
+ *         simulator's empty name).
+ */
+[[nodiscard]] constexpr PostureApi postureApiFor(std::string_view motion_mode)
+{
+    return motion_mode == "normal" ? PostureApi{SportApi::kNormalEuler, true} : PostureApi{};
+}
 
 /**
  * @brief A body-frame velocity command.
@@ -178,6 +218,11 @@ struct PostureLimits
 [[nodiscard]] std::string bodyHeightParameter(double offset_m);
 
 /**
+ * @brief A switch's parameter, as Pose and SwitchEulerMode take it: `{"data":true}` or `false`.
+ */
+[[nodiscard]] std::string flagParameter(bool on);
+
+/**
  * @brief The URDF's joint names in Unitree's motor order (FR, FL, RR, RL; hip, thigh, calf).
  */
 inline constexpr std::array<std::string_view, 12> kJointNames = {
@@ -224,8 +269,8 @@ struct ImuCheck
 [[nodiscard]] bool modeAcceptsMove(std::uint8_t mode);
 
 /**
- * @brief SportModeState modes in which Euler and BodyHeight are accepted (balance stand, and the
- *        Euler pose a held posture reports).
+ * @brief SportModeState modes in which Euler and BodyHeight are accepted: balance stand, the
+ *        normal controller's pose mode (2) and the ai controller's Euler pose (20).
  */
 [[nodiscard]] bool modeAcceptsPosture(std::uint8_t mode);
 
@@ -250,8 +295,9 @@ struct ImuCheck
  *          L1, start, select, R2, L2, F1, F2, A, B, X, Y, up, right, down, left (unitree_sdk2's
  *          unitree_joystick.hpp).
  * @throws std::invalid_argument If the combination is empty, names something that is no button,
- *         or uses one the B2's firmware acts on (L1, L2, start, the arrows: its combinations damp
- *         the robot, lie it down or change the gait).
+ *         or uses one the B2's firmware acts on (Unitree's B2 remote page: L1, L2, start and the
+ *         arrows damp the robot, lie it down or change the gait or speed; select enters pose
+ *         mode; X starts visual walking).
  */
 [[nodiscard]] std::uint16_t remoteMask(std::string_view combo);
 
@@ -263,6 +309,21 @@ struct ImuCheck
     std::uint16_t before, std::uint16_t now, std::uint16_t mask)
 {
     return (now & mask) == mask && (before & mask) != mask;
+}
+
+/**
+ * @brief The keys word of Unitree's remote packet in `LowState::wireless_remote`: bytes 2 and 3,
+ *        little-endian, after the 0x55 0x51 header, with the bits of `WirelessController::keys`.
+ * @return The keys, or std::nullopt for a packet without the header (the simulator leaves it zero).
+ */
+[[nodiscard]] constexpr std::optional<std::uint16_t> remoteKeys(
+    std::span<const std::uint8_t> packet)
+{
+    if (packet.size() < 4 || packet[0] != 0x55 || packet[1] != 0x51)
+    {
+        return std::nullopt;
+    }
+    return static_cast<std::uint16_t>(packet[2] | (packet[3] << 8));
 }
 
 }  // namespace sighthound_adapter

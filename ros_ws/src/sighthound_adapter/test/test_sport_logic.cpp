@@ -160,6 +160,25 @@ TEST(Parameters, AreTheJsonTheSportServiceReads)
     EXPECT_EQ(moveParameter({0.3, 0.0, -0.25}), R"({"x":0.3000,"y":0.0000,"z":-0.2500})");
     EXPECT_EQ(eulerParameter({0.0, -0.3, 0.0, 0.0}), R"({"x":0.0000,"y":-0.3000,"z":0.0000})");
     EXPECT_EQ(bodyHeightParameter(-0.05), R"({"data":-0.0500})");
+    EXPECT_EQ(flagParameter(true), R"({"data":true})");
+    EXPECT_EQ(flagParameter(false), R"({"data":false})");
+}
+
+TEST(Posture, CallsFollowTheController)
+{
+    // The normal controller: Unitree's 2024 B2 client, Euler in pose mode.
+    constexpr PostureApi normal = postureApiFor("normal");
+    EXPECT_EQ(normal.euler, SportApi::kNormalEuler);
+    EXPECT_EQ(static_cast<int>(normal.euler), 1007);
+    EXPECT_TRUE(normal.pose_mode);
+    // The ai controller and the simulator: unitree_sdk2's current B2 client.
+    for (const auto * mode : {"ai", ""})
+    {
+        EXPECT_EQ(static_cast<int>(postureApiFor(mode).euler), 1051) << mode;
+        EXPECT_FALSE(postureApiFor(mode).pose_mode) << mode;
+    }
+    EXPECT_EQ(static_cast<int>(SportApi::kPose), 1028);
+    EXPECT_EQ(static_cast<int>(SportApi::kSwitchEulerMode), 1037);
 }
 
 TEST(Modes, OnlyBalanceStandAndLocomotionTakeMove)
@@ -171,10 +190,11 @@ TEST(Modes, OnlyBalanceStandAndLocomotionTakeMove)
     EXPECT_FALSE(modeAcceptsMove(20));  // Euler
 }
 
-TEST(Modes, PostureNeedsBalanceStandOrTheEulerPose)
+TEST(Modes, PostureNeedsBalanceStandOrAPoseMode)
 {
     EXPECT_TRUE(modeAcceptsPosture(1));
-    EXPECT_TRUE(modeAcceptsPosture(20));
+    EXPECT_TRUE(modeAcceptsPosture(2));   // the normal controller's pose mode
+    EXPECT_TRUE(modeAcceptsPosture(20));  // the ai controller's Euler pose
     EXPECT_FALSE(modeAcceptsPosture(6));  // joint lock: BalanceStand first
     EXPECT_FALSE(modeAcceptsPosture(3));  // walking
     EXPECT_FALSE(modeAcceptsPosture(7));  // damping
@@ -235,7 +255,11 @@ TEST(Remote, MasksFollowUnitreesKeyBits)
 {
     EXPECT_EQ(remoteMask("R1+R2"), 0x0011);
     EXPECT_EQ(remoteMask("R2+A"), 0x0110);
-    EXPECT_EQ(remoteMask("select"), 0x0008);
+    EXPECT_EQ(remoteMask("R2+B"), 0x0210);
+    EXPECT_EQ(remoteMask("R2+Y"), 0x0810);
+    // Unitree's B2 remote page: select enters pose mode, X visual walking.
+    EXPECT_THROW(static_cast<void>(remoteMask("select")), std::invalid_argument);
+    EXPECT_THROW(static_cast<void>(remoteMask("R1+X")), std::invalid_argument);
     EXPECT_THROW(static_cast<void>(remoteMask("")), std::invalid_argument);
     EXPECT_THROW(static_cast<void>(remoteMask("R1+Z")), std::invalid_argument);
     EXPECT_THROW(static_cast<void>(remoteMask("R1++R2")), std::invalid_argument);
@@ -253,6 +277,18 @@ TEST(Remote, ComboFiresOnceWhenItCompletesInAnyOrder)
     EXPECT_FALSE(comboWentDown(0x0000, 0x0001, estop));  // R1 alone
     EXPECT_FALSE(comboWentDown(0x0011, 0x0011, estop));  // still held: no second stop
     EXPECT_FALSE(comboWentDown(0x0011, 0x0010, estop));  // released
+}
+
+TEST(Remote, KeysComeFromLowStatesRemotePacket)
+{
+    // A packet the B2 sent in its normal controller, R1 and R2 held.
+    std::array<std::uint8_t, 40> packet{0x55, 0x51, 0x11, 0x00, 90, 136, 159, 58};
+    EXPECT_EQ(remoteKeys(packet), 0x0011);
+    packet[3] = 0x01;  // A, bit 8
+    EXPECT_EQ(remoteKeys(packet), 0x0111);
+    // The simulator's LowState leaves the packet zero: no remote there.
+    EXPECT_EQ(remoteKeys(std::array<std::uint8_t, 40>{}), std::nullopt);
+    EXPECT_EQ(remoteKeys(std::array<std::uint8_t, 3>{0x55, 0x51, 0x11}), std::nullopt);
 }
 
 }  // namespace
