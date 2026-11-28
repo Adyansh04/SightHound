@@ -10,6 +10,7 @@ serves the same API.
 | `/api/sport/request` (out), `/api/sport/response` (in) | `unitree_api` | Move, StopMove, BalanceStand, Euler, BodyHeight, StandUp, StandDown |
 | `/api/motion_switcher/request` (out), `/api/motion_switcher/response` (in) | `unitree_api` | CheckMode once a second until the robot runs `motion_mode` |
 | `/lowstate`, `/sportmodestate` (in) | `unitree_go` | The robot's state |
+| `/wirelesscontroller` (in) | `unitree_go/WirelessController` | Unitree's remote: its e-stop and resume combinations |
 | `/imu` (out) | `sensor_msgs/Imu` | Trunk IMU, stamped on receipt, frame `imu_link`, reliable |
 | `/joint_states` (out) | `sensor_msgs/JointState` | 12 joints by URDF name, 50 Hz |
 | `~/sport_odom` (out) | `nav_msgs/Odometry` | Sport mode's leg odometry, twist in `base_link` |
@@ -18,6 +19,11 @@ serves the same API.
 | `~/stand_up`, `~/stand_down` | `std_srvs/Trigger` | Refused while the robot moves (stand down also while a posture is held) |
 | `~/stop`, `~/resume` | `std_srvs/Trigger` | Stop holds until resume: no velocity or posture command is obeyed |
 
+- E-stop: holding R1 and R2 on Unitree's remote, in any order (`remote.estop`), does what
+  `~/stop` does: StopMove at once, then no velocity or posture command is obeyed until R2 and A
+  (`remote.resume`) or `~/resume`. It works whatever drives the robot (Nav2, `step_test`, the
+  agent), as long as `/wirelesscontroller` reaches the adapter: the log says `Remote seen` at its
+  first message. Check it on the stand before each walk.
 - Motion mode: with `motion_mode` set (`ai` on the robot, `motion_mode:=` of the launch), only
   StopMove goes out until the motion switcher reports that controller. The adapter never selects
   it, since a switch makes the robot squat: select it by hand, the robot lying down.

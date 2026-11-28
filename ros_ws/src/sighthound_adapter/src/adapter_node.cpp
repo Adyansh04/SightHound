@@ -39,6 +39,7 @@
 #include "unitree_api/msg/response.hpp"
 #include "unitree_go/msg/low_state.hpp"
 #include "unitree_go/msg/sport_mode_state.hpp"
+#include "unitree_go/msg/wireless_controller.hpp"
 
 namespace sighthound_adapter
 {
@@ -107,6 +108,18 @@ public:
         joint_state_period_s_ = 1.0 / declare_parameter<double>("joint_state_rate_hz", 50.0);
         sport_odom_period_s_ = 1.0 / declare_parameter<double>("sport_odom_rate_hz", 50.0);
         motion_mode_ = declare_parameter<std::string>("motion_mode", "");
+        const auto estop = declare_parameter<std::string>("remote.estop", "R1+R2");
+        const auto resume = declare_parameter<std::string>("remote.resume", "R2+A");
+        estop_mask_ = remoteMask(estop);
+        resume_mask_ = remoteMask(resume);
+        if ((resume_mask_ & estop_mask_) == estop_mask_)
+        {
+            throw std::invalid_argument(std::format(
+                "remote.resume '{}' holds every button of remote.estop '{}', so it would only stop",
+                resume,
+                estop));
+        }
+        remote_combos_ = std::format("{} stops the robot, {} resumes", estop, resume);
         // A NaN maximum would pass every clamp and a negative one makes std::clamp undefined. The
         // velocity and angle bounds are Unitree's B2 Move and Euler caps, the rest sanity bounds.
         const std::initializer_list<std::tuple<const char *, double, double, double>> ranges{
@@ -169,6 +182,14 @@ public:
             "cmd_vel",
             rclcpp::QoS(1),
             [this](const geometry_msgs::msg::Twist::ConstSharedPtr & msg) { onCommand(*msg); });
+        // Unitree's remote, read here so its e-stop works whenever the adapter runs, whatever
+        // else drives the robot.
+        remote_sub_ = create_subscription<unitree_go::msg::WirelessController>(
+            "/wirelesscontroller",
+            rclcpp::SensorDataQoS(),
+            [this](const unitree_go::msg::WirelessController::ConstSharedPtr & msg) {
+                onRemote(msg->keys);
+            });
         // Reliable and deep: FAST-LIO's IMU subscription is reliable, samples come in bursts.
         imu_pub_ = create_publisher<sensor_msgs::msg::Imu>("/imu", rclcpp::QoS(400));
         joint_pub_ =
@@ -225,19 +246,7 @@ public:
             [this](
                 const std_srvs::srv::Trigger::Request::SharedPtr & /*request*/,
                 const std_srvs::srv::Trigger::Response::SharedPtr & res) {
-                stopped_ = true;
-                have_command_ = false;
-                send(SportApi::kStopMove, "", false);
-                walking_ = false;
-                target_ = Attitude{};
-                if (posture_goal_)
-                {
-                    auto result = std::make_shared<SetPosture::Result>();
-                    result->message = "stopped: returning to neutral";
-                    posture_goal_->abort(result);
-                    posture_goal_.reset();
-                }
-                publishState("stopped");
+                stopMotion();
                 res->success = true;
                 res->message = "Stopped until ~/resume; any posture returns to neutral";
             });
@@ -246,10 +255,7 @@ public:
             [this](
                 const std_srvs::srv::Trigger::Request::SharedPtr & /*request*/,
                 const std_srvs::srv::Trigger::Response::SharedPtr & res) {
-                stopped_ = false;
-                // Only a command sent after the resume moves the robot.
-                have_command_ = false;
-                publishState(postureHeld() ? "posture" : "standing");
+                resumeMotion();
                 res->success = true;
                 res->message = "Resumed: velocity and posture commands are obeyed again";
             });
@@ -296,6 +302,59 @@ public:
     }
 
 private:
+    /// Stops the robot at once (StopMove) and obeys no velocity or posture command until
+    /// resumeMotion(); a held posture returns to neutral.
+    void stopMotion()
+    {
+        stopped_ = true;
+        have_command_ = false;
+        send(SportApi::kStopMove, "", false);
+        walking_ = false;
+        target_ = Attitude{};
+        if (posture_goal_)
+        {
+            auto result = std::make_shared<SetPosture::Result>();
+            result->message = "stopped: returning to neutral";
+            posture_goal_->abort(result);
+            posture_goal_.reset();
+        }
+        publishState("stopped");
+    }
+
+    void resumeMotion()
+    {
+        stopped_ = false;
+        // Only a command sent after the resume moves the robot.
+        have_command_ = false;
+        publishState(postureHeld() ? "posture" : "standing");
+    }
+
+    // The e-stop combination wins over the resume one while both are held.
+    void onRemote(std::uint16_t keys)
+    {
+        if (!remote_seen_)
+        {
+            remote_seen_ = true;
+            RCLCPP_INFO(get_logger(), "Remote seen: %s", remote_combos_.c_str());
+        }
+        if (comboWentDown(remote_keys_, keys, estop_mask_))
+        {
+            RCLCPP_WARN(
+                get_logger(),
+                "E-stop on the remote: stopped (%s, or ~/resume)",
+                remote_combos_.c_str());
+            stopMotion();
+        }
+        else if (
+            stopped_ && (keys & estop_mask_) != estop_mask_
+            && comboWentDown(remote_keys_, keys, resume_mask_))
+        {
+            RCLCPP_WARN(get_logger(), "Resumed on the remote");
+            resumeMotion();
+        }
+        remote_keys_ = keys;
+    }
+
     void onCommand(const geometry_msgs::msg::Twist & msg)
     {
         command_ = Velocity{msg.linear.x, msg.linear.y, msg.angular.z};
@@ -823,8 +882,17 @@ private:
     rclcpp::Time command_stamp_{0, 0, RCL_ROS_TIME};
     rclcpp::Time command_wall_stamp_{0, 0, RCL_STEADY_TIME};
     bool have_command_ = false;
-    /// Set by ~/stop, cleared by ~/resume: no velocity or posture command is obeyed meanwhile.
+    /// Set by ~/stop or the remote's e-stop, cleared by ~/resume or the remote's resume: no
+    /// velocity or posture command is obeyed meanwhile.
     bool stopped_ = false;
+    /// The remote's combinations (remote.estop, remote.resume): their keys-word masks, and
+    /// what they do in words for the log.
+    std::uint16_t estop_mask_ = 0;
+    std::uint16_t resume_mask_ = 0;
+    std::string remote_combos_;
+    /// The remote's buttons at its last message.
+    std::uint16_t remote_keys_ = 0;
+    bool remote_seen_ = false;
     /// Whether a forward command in the gait's deadband is raised (vxLiftArmed()).
     bool vx_lift_armed_ = true;
     /// Whether a small turn in place is raised to the turn's floor (vyawLiftArmed()).
@@ -875,6 +943,7 @@ private:
     rclcpp::Subscription<unitree_go::msg::LowState>::SharedPtr low_sub_;
     rclcpp::Subscription<unitree_go::msg::SportModeState>::SharedPtr sport_sub_;
     rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_sub_;
+    rclcpp::Subscription<unitree_go::msg::WirelessController>::SharedPtr remote_sub_;
     rclcpp::Publisher<sensor_msgs::msg::Imu>::SharedPtr imu_pub_;
     rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_pub_;
     rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr sport_odom_pub_;

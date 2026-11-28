@@ -6,8 +6,10 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 
 #include "sighthound_adapter/sport_logic.hpp"
 
@@ -227,6 +229,30 @@ TEST(MotionMode, ReadsTheNameFromCheckModesReply)
     EXPECT_EQ(motionModeName(""), std::nullopt);
     EXPECT_EQ(motionModeName(R"({"name":)"), std::nullopt);
     EXPECT_EQ(motionModeName(R"({"name":"ai)"), std::nullopt);
+}
+
+TEST(Remote, MasksFollowUnitreesKeyBits)
+{
+    EXPECT_EQ(remoteMask("R1+R2"), 0x0011);
+    EXPECT_EQ(remoteMask("R2+A"), 0x0110);
+    EXPECT_EQ(remoteMask("select"), 0x0008);
+    EXPECT_THROW(static_cast<void>(remoteMask("")), std::invalid_argument);
+    EXPECT_THROW(static_cast<void>(remoteMask("R1+Z")), std::invalid_argument);
+    EXPECT_THROW(static_cast<void>(remoteMask("R1++R2")), std::invalid_argument);
+    // L2+B damps the B2 and START changes its gait: never the adapter's.
+    EXPECT_THROW(static_cast<void>(remoteMask("L2+B")), std::invalid_argument);
+    EXPECT_THROW(static_cast<void>(remoteMask("R1+start")), std::invalid_argument);
+}
+
+TEST(Remote, ComboFiresOnceWhenItCompletesInAnyOrder)
+{
+    const std::uint16_t estop = remoteMask("R1+R2");
+    EXPECT_TRUE(comboWentDown(0x0000, 0x0011, estop));   // both at once
+    EXPECT_TRUE(comboWentDown(0x0010, 0x0011, estop));   // R2 first, then R1
+    EXPECT_TRUE(comboWentDown(0x0001, 0x0111, estop));   // with A held too
+    EXPECT_FALSE(comboWentDown(0x0000, 0x0001, estop));  // R1 alone
+    EXPECT_FALSE(comboWentDown(0x0011, 0x0011, estop));  // still held: no second stop
+    EXPECT_FALSE(comboWentDown(0x0011, 0x0010, estop));  // released
 }
 
 }  // namespace

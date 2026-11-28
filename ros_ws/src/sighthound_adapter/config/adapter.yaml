@@ -72,6 +72,15 @@ adapter:
         neutral: [0.0, 0.0, 0.0, 0.0]
         look_up: [0.0, -0.3, 0.0, 0.0]
         look_down: [0.0, 0.3, 0.0, -0.05]
+    # Unitree's remote (/wirelesscontroller). Holding every button of remote.estop, in any
+    # order, stops the robot at once (StopMove) and refuses velocity and posture commands until
+    # remote.resume or ~/resume, as ~/stop does; Unitree's firmware still walks the robot on the
+    # sticks. Buttons R1, R2, select, F1, F2, A, B, X, Y only: the B2's firmware damps, lies down
+    # or changes the gait on L1, L2, START and the arrows. R1 with a face button belongs to the
+    # recording kit (sighthound_dataset's remote_actions.yaml).
+    remote:
+      estop: "R1+R2"
+      resume: "R2+A"
     # The trunk IMU's frame (b2.urdf); FAST-LIO's extrinsic is relative to it.
     imu_frame_id: "imu_link"
     control_rate_hz: 20.0
