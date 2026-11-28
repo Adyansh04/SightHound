@@ -171,6 +171,11 @@ std::string bodyHeightParameter(double offset_m)
     return std::format(R"({{"data":{:.4f}}})", offset_m);
 }
 
+std::string flagParameter(bool on)
+{
+    return on ? R"({"data":true})" : R"({"data":false})";
+}
+
 std::optional<std::string> motionModeName(std::string_view data)
 {
     // The reply is flat JSON of strings without escapes: the value after "name" and a colon.
@@ -215,8 +220,9 @@ std::uint16_t remoteMask(std::string_view combo)
         "right",
         "down",
         "left"};
-    // L1, start, L2 and the four arrows.
-    constexpr std::uint16_t kFirmware = 0xF026;
+    // L1, start, select, L2, X and the four arrows (Unitree's B2 remote page: select enters pose
+    // mode, X visual walking; L1, L2, start and the arrows damp, lie down, change gait or speed).
+    constexpr std::uint16_t kFirmware = 0xF42E;
     std::uint16_t mask = 0;
     for (const auto part : std::views::split(combo, '+'))
     {
@@ -237,7 +243,8 @@ std::uint16_t remoteMask(std::string_view combo)
     if ((mask & kFirmware) != 0)
     {
         throw std::invalid_argument(std::format(
-            "'{}' uses a button the B2's firmware acts on (L1, L2, start, the arrows)", combo));
+            "'{}' uses a button the B2's firmware acts on (L1, L2, start, select, X, the arrows)",
+            combo));
     }
     return mask;
 }
@@ -273,8 +280,9 @@ bool modeAcceptsMove(std::uint8_t mode)
 
 bool modeAcceptsPosture(std::uint8_t mode)
 {
-    // 1 balance stand, 20 the Euler pose (Unitree's B2 SportModeState.mode).
-    return mode == 1 || mode == 20;
+    // 1 balance stand, 2 the normal controller's pose mode (entered by Pose or the remote's select,
+    // seen on the B2 28 Nov 2026), 20 the ai controller's Euler pose (Unitree's B2 AI Motion doc).
+    return mode == 1 || mode == 2 || mode == 20;
 }
 
 bool modeAllowsBalanceStand(std::uint8_t mode)

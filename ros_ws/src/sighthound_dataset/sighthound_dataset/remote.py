@@ -36,9 +36,13 @@ BUTTONS = (
 #: m/s and rad/s.
 MAX_MPS = 0.4
 MAX_RPS = 0.6
-#: Buttons the B2's firmware acts on alone or in its own combinations (walk lock, damping,
-#: recovery, lying down, speed, body height, stairs): a press while one is held is never ours.
-FIRMWARE = frozenset({'L1', 'L2', 'start', 'up', 'down', 'left', 'right'})
+#: Buttons the B2's firmware acts on alone or in its own combinations (Unitree's B2 remote page:
+#: walk lock, damping, recovery, lying down, gait, speed; select enters pose mode, X visual
+#: walking): a press while one is held is never ours.
+FIRMWARE = frozenset({'L1', 'L2', 'start', 'select', 'X', 'up', 'down', 'left', 'right'})
+#: The first bytes of Unitree's remote packet in LowState's wireless_remote (the simulator leaves
+#: the packet zero).
+REMOTE_HEADER = b'\x55\x51'
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +67,11 @@ class Combo:
 def pressed(keys: int) -> frozenset[str]:
     """Return the buttons a keys word holds down."""
     return frozenset(name for bit, name in enumerate(BUTTONS) if keys >> bit & 1)
+
+
+def carries_remote(data: bytes | list[int]) -> bool:
+    """Whether LowState's ``wireless_remote`` holds a packet of Unitree's remote (its header)."""
+    return bytes(data[:2]) == REMOTE_HEADER
 
 
 def from_wireless_remote(data: bytes | list[int]) -> tuple[int, Sticks]:

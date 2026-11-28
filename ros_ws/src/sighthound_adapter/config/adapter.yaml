@@ -66,18 +66,28 @@ adapter:
       # Standing still: base speed below this (m/s) for still_time_s.
       still_speed_mps: 0.05
       still_time_s: 0.5
-      preset_names: ["neutral", "look_up", "look_down"]
-      # [roll_rad, pitch_rad, yaw_rad, height_offset_m]; positive pitch tilts the nose down.
+      preset_names: ["neutral", "look_up", "look_down", "crouch", "tall", "lean_left",
+                     "lean_right", "turn_left", "turn_right"]
+      # [roll_rad, pitch_rad, yaw_rad, height_offset_m], each at most the limits above; positive
+      # pitch tilts the nose down, positive roll lowers the right side, positive yaw turns left.
       presets:
         neutral: [0.0, 0.0, 0.0, 0.0]
         look_up: [0.0, -0.3, 0.0, 0.0]
         look_down: [0.0, 0.3, 0.0, -0.05]
-    # Unitree's remote (/wirelesscontroller). Holding every button of remote.estop, in any
+        crouch: [0.0, 0.0, 0.0, -0.10]
+        tall: [0.0, 0.0, 0.0, 0.05]
+        lean_left: [-0.2, 0.0, 0.0, 0.0]
+        lean_right: [0.2, 0.0, 0.0, 0.0]
+        turn_left: [0.0, 0.0, 0.3, 0.0]
+        turn_right: [0.0, 0.0, -0.3, 0.0]
+    # Unitree's remote (LowState's packet on the B2, else /wirelesscontroller). Holding every
+    # button of remote.estop, in any
     # order, stops the robot at once (StopMove) and refuses velocity and posture commands until
     # remote.resume or ~/resume, as ~/stop does; Unitree's firmware still walks the robot on the
-    # sticks. Buttons R1, R2, select, F1, F2, A, B, X, Y only: the B2's firmware damps, lies down
-    # or changes the gait on L1, L2, START and the arrows. R1 with a face button belongs to the
-    # recording kit (sighthound_dataset's remote_actions.yaml).
+    # sticks. Buttons R1, R2, F1, F2, A, B, Y only: the B2's firmware acts on L1, L2, START,
+    # SELECT (pose mode), X (visual walking), the arrows and an R1 double click (classic gait).
+    # R1 or R2 with A, B or Y belongs to the recording kit (sighthound_dataset's
+    # remote_actions.yaml).
     remote:
       estop: "R1+R2"
       resume: "R2+A"

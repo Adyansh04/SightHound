@@ -9,7 +9,7 @@ checks. What to record on day one: [docs/guides/recordings.md](../../../docs/gui
 
 | Node or tool | What |
 |---|---|
-| `remote_actions` | Reads the remote on `/wirelesscontroller` (or `/lowstate`'s `wireless_remote`) and runs an action per button combination: a snapshot, a numbered mark on `/dataset/marks`, the next posture preset and back to neutral through the adapter's `/adapter/set_posture` |
+| `remote_actions` | Reads the remote from `/lowstate`'s `wireless_remote` once it carries the remote (the B2), else `/wirelesscontroller` (the simulator), and runs an action per button combination: a snapshot, a numbered mark on `/dataset/marks`, the next posture preset and back to neutral through the adapter's `/adapter/set_posture` |
 | `snapshot` | Keeps every camera's latest colour, aligned depth and camera info; `~/take` (`std_srvs/Trigger`) writes them as PNG (depth 16-bit, mm) with `meta.json`: intrinsics, each camera's pose in `map` and `odom`, the robot's attitude, body height, speed and gait from `/sportmodestate`, the adapter's state, the last mark |
 | `record.launch.py` | A session: `ros2 bag record` (mcap, zstd) of one profile's topics, with both nodes, into `<out>/<profile>_<date-time>/` (`bag/`, `snapshots/`, `session.yaml`) |
 | `bag_report` | `report.md` and `report.json` for a bag: every topic's rate, gaps and stamp lag; lidar points, floor noise and returns off the robot's body; camera sharpness and brightness; depth fill and its noise standing still; IMU noise and bias standing still; each held command's speed reached, gain, lag and stop; each posture's attitude, yaw change and settle time; the marks; the TF pairs |
@@ -25,8 +25,8 @@ firmware button is held. Check each on the robot on its stand before the first w
 |---|---|
 | R1 + A | Snapshot of every camera |
 | R1 + B | Mark, numbered, in the bag |
-| R1 + X | Next posture preset (neutral, look_down, look_up); the adapter refuses it unless the robot stands still |
-| R1 + Y | Back to neutral |
+| R2 + B | Next posture preset (`posture_presets` in `config/remote_actions.yaml`); the adapter refuses it unless the robot stands still |
+| R2 + Y | Back to neutral |
 
 Recording profiles (`config/record.yaml`): `gait` (the robot's state, commands, remote, marks,
 TF), `mapping` (and the lidar), `sensors` and `ladder` (and every camera raw, about 90 MB/s with

@@ -108,6 +108,7 @@ public:
         joint_state_period_s_ = 1.0 / declare_parameter<double>("joint_state_rate_hz", 50.0);
         sport_odom_period_s_ = 1.0 / declare_parameter<double>("sport_odom_rate_hz", 50.0);
         motion_mode_ = declare_parameter<std::string>("motion_mode", "");
+        posture_api_ = postureApiFor(motion_mode_);
         const auto estop = declare_parameter<std::string>("remote.estop", "R1+R2");
         const auto resume = declare_parameter<std::string>("remote.resume", "R2+A");
         estop_mask_ = remoteMask(estop);
@@ -183,12 +184,18 @@ public:
             rclcpp::QoS(1),
             [this](const geometry_msgs::msg::Twist::ConstSharedPtr & msg) { onCommand(*msg); });
         // Unitree's remote, read here so its e-stop works whenever the adapter runs, whatever
-        // else drives the robot.
+        // else drives the robot. The B2 fills LowState's remote packet in every controller but
+        // publishes /wirelesscontroller only in its ai one; the simulator publishes only the
+        // latter. Once LowState carries the remote, this topic is ignored, so two sources at
+        // different delays never mix (a late resume after an e-stop).
         remote_sub_ = create_subscription<unitree_go::msg::WirelessController>(
             "/wirelesscontroller",
             rclcpp::SensorDataQoS(),
             [this](const unitree_go::msg::WirelessController::ConstSharedPtr & msg) {
-                onRemote(msg->keys);
+                if (!remote_in_lowstate_)
+                {
+                    onRemote(msg->keys, "/wirelesscontroller");
+                }
             });
         // Reliable and deep: FAST-LIO's IMU subscription is reliable, samples come in bursts.
         imu_pub_ = create_publisher<sensor_msgs::msg::Imu>("/imu", rclcpp::QoS(400));
@@ -330,12 +337,17 @@ private:
     }
 
     // The e-stop combination wins over the resume one while both are held.
-    void onRemote(std::uint16_t keys)
+    void onRemote(std::uint16_t keys, std::string_view source)
     {
         if (!remote_seen_)
         {
             remote_seen_ = true;
-            RCLCPP_INFO(get_logger(), "Remote seen: %s", remote_combos_.c_str());
+            RCLCPP_INFO(
+                get_logger(),
+                "Remote seen on %.*s: %s",
+                static_cast<int>(source.size()),
+                source.data(),
+                remote_combos_.c_str());
         }
         if (comboWentDown(remote_keys_, keys, estop_mask_))
         {
@@ -386,7 +398,58 @@ private:
                 static_cast<long>(it->second),
                 msg.header.status.code);
         }
+        if (msg.header.status.code == kApiNotImplemented)
+        {
+            onApiNotImplemented(it->second);
+        }
         pending_.erase(it);
+    }
+
+    /// A posture call the robot's controller lacks: the posture ends at once, not at the settle
+    /// timeout, and later goals are refused with the reason.
+    void onApiNotImplemented(std::int64_t api)
+    {
+        if (api == static_cast<std::int64_t>(SportApi::kBodyHeight))
+        {
+            if (!height_unsupported_)
+            {
+                RCLCPP_WARN(
+                    get_logger(),
+                    "The '%s' controller has no BodyHeight: postures keep the standing height",
+                    motion_mode_.c_str());
+            }
+            height_unsupported_ = true;
+            target_.height_offset_m = 0.0;
+            commanded_.height_offset_m = 0.0;
+            return;
+        }
+        if (api != static_cast<std::int64_t>(posture_api_.euler)
+            && api != static_cast<std::int64_t>(SportApi::kPose)
+            && api != static_cast<std::int64_t>(SportApi::kSwitchEulerMode))
+        {
+            return;
+        }
+        if (!euler_unsupported_)
+        {
+            RCLCPP_ERROR(
+                get_logger(),
+                "The '%s' controller does not implement sport API %ld: no postures on this robot",
+                motion_mode_.c_str(),
+                static_cast<long>(api));
+        }
+        euler_unsupported_ = true;
+        pose_mode_on_ = false;
+        // The robot never tilted: nothing is held.
+        target_ = Attitude{};
+        commanded_ = Attitude{};
+        if (posture_goal_)
+        {
+            auto result = std::make_shared<SetPosture::Result>();
+            result->message = std::format(
+                "the '{}' controller does not implement sport API {}", motion_mode_, api);
+            posture_goal_->abort(result);
+            posture_goal_.reset();
+        }
     }
 
     void checkMode()
@@ -440,6 +503,11 @@ private:
                 lowstate_gap_s_ * 1000.0);
         }
         last_lowstate_ = stamp;
+        if (const auto keys = remoteKeys(msg.wireless_remote))
+        {
+            remote_in_lowstate_ = true;
+            onRemote(*keys, "LowState");
+        }
         // LowState has no header: stamped on receipt, on the clock the lidar driver uses.
         sensor_msgs::msg::Imu imu;
         imu.header.stamp = stamp;
@@ -540,6 +608,15 @@ private:
             RCLCPP_WARN(get_logger(), "Posture refused: no robot state yet");
             return rclcpp_action::GoalResponse::REJECT;
         }
+        if (euler_unsupported_)
+        {
+            RCLCPP_WARN(
+                get_logger(),
+                "Posture refused: the '%s' controller has no attitude API (it answered %d)",
+                motion_mode_.c_str(),
+                kApiNotImplemented);
+            return rclcpp_action::GoalResponse::REJECT;
+        }
         if (stopped_)
         {
             RCLCPP_WARN(get_logger(), "Posture refused: stopped; call ~/resume first");
@@ -580,6 +657,10 @@ private:
             stance_ = measured_;
         }
         target_ = clampAttitude(wanted, posture_);
+        if (height_unsupported_)
+        {
+            target_.height_offset_m = 0.0;
+        }
         posture_goal_ = goal;
         posture_start_ = now();
         settled_since_.reset();
@@ -735,23 +816,48 @@ private:
         if (modeAcceptsPosture(sport_mode_))
         {
             const Attitude next = stepToward(commanded_, target_, posture_, control_dt_s_);
-            if (std::abs(next.roll_rad - commanded_.roll_rad) > 0.0
-                || std::abs(next.pitch_rad - commanded_.pitch_rad) > 0.0
-                || std::abs(next.yaw_rad - commanded_.yaw_rad) > 0.0)
+            const bool tilt = std::abs(next.roll_rad - commanded_.roll_rad) > 0.0
+                              || std::abs(next.pitch_rad - commanded_.pitch_rad) > 0.0
+                              || std::abs(next.yaw_rad - commanded_.yaw_rad) > 0.0;
+            const bool lift = std::abs(next.height_offset_m - commanded_.height_offset_m) > 0.0;
+            // The normal controller tilts only in its pose mode, and there its sticks set the
+            // attitude (released, they bring it back level) unless Euler mode is on.
+            if (posture_api_.pose_mode && !pose_mode_on_ && (tilt || lift))
             {
-                send(SportApi::kEuler, eulerParameter(next), false);
+                send(SportApi::kPose, flagParameter(true), false);
+                send(SportApi::kSwitchEulerMode, flagParameter(true), false);
+                pose_mode_on_ = true;
             }
-            if (std::abs(next.height_offset_m - commanded_.height_offset_m) > 0.0)
+            if (tilt)
+            {
+                send(posture_api_.euler, eulerParameter(next), false);
+            }
+            if (lift && !height_unsupported_)
             {
                 send(SportApi::kBodyHeight, bodyHeightParameter(next.height_offset_m), false);
             }
             commanded_ = next;
+            if (pose_mode_on_ && sameAttitude(commanded_, Attitude{})
+                && sameAttitude(target_, Attitude{}))
+            {
+                leavePoseMode(t);
+            }
         }
         else if (modeAllowsBalanceStand(sport_mode_) && (t - last_balance_).seconds() >= 1.0)
         {
             send(SportApi::kBalanceStand, "", false);
             last_balance_ = t;
         }
+    }
+
+    /// Back to the balance stand once the ramp is level again, in the reverse order of entering.
+    void leavePoseMode(const rclcpp::Time & t)
+    {
+        send(SportApi::kSwitchEulerMode, flagParameter(false), false);
+        send(SportApi::kPose, flagParameter(false), false);
+        send(SportApi::kBalanceStand, "", false);
+        last_balance_ = t;
+        pose_mode_on_ = false;
     }
 
     void stepPosture(const rclcpp::Time & t)
@@ -893,6 +999,14 @@ private:
     /// The remote's buttons at its last message.
     std::uint16_t remote_keys_ = 0;
     bool remote_seen_ = false;
+    bool remote_in_lowstate_ = false;
+    /// The posture calls of the controller in motion_mode_.
+    PostureApi posture_api_;
+    /// The normal controller's pose mode, entered for a posture and left once level again.
+    bool pose_mode_on_ = false;
+    /// The controller answered a posture call with kApiNotImplemented.
+    bool euler_unsupported_ = false;
+    bool height_unsupported_ = false;
     /// Whether a forward command in the gait's deadband is raised (vxLiftArmed()).
     bool vx_lift_armed_ = true;
     /// Whether a small turn in place is raised to the turn's floor (vyawLiftArmed()).

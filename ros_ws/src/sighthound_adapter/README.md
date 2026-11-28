@@ -7,10 +7,10 @@ serves the same API.
 | Topic, service or action | Type | What |
 |---|---|---|
 | `cmd_vel` (in, remapped to `/cmd_vel`) | `geometry_msgs/Twist` | Body velocity; clamped, deadband lifted, watchdog |
-| `/api/sport/request` (out), `/api/sport/response` (in) | `unitree_api` | Move, StopMove, BalanceStand, Euler, BodyHeight, StandUp, StandDown |
+| `/api/sport/request` (out), `/api/sport/response` (in) | `unitree_api` | Move, StopMove, BalanceStand, Euler, BodyHeight, Pose, SwitchEulerMode, StandUp, StandDown |
 | `/api/motion_switcher/request` (out), `/api/motion_switcher/response` (in) | `unitree_api` | CheckMode once a second until the robot runs `motion_mode` |
-| `/lowstate`, `/sportmodestate` (in) | `unitree_go` | The robot's state |
-| `/wirelesscontroller` (in) | `unitree_go/WirelessController` | Unitree's remote: its e-stop and resume combinations |
+| `/lowstate`, `/sportmodestate` (in) | `unitree_go` | The robot's state; LowState's `wireless_remote` packet is Unitree's remote on the B2 |
+| `/wirelesscontroller` (in) | `unitree_go/WirelessController` | Unitree's remote where LowState carries none (the simulator) |
 | `/imu` (out) | `sensor_msgs/Imu` | Trunk IMU, stamped on receipt, frame `imu_link`, reliable |
 | `/joint_states` (out) | `sensor_msgs/JointState` | 12 joints by URDF name, 50 Hz |
 | `~/sport_odom` (out) | `nav_msgs/Odometry` | Sport mode's leg odometry, twist in `base_link` |
@@ -22,8 +22,9 @@ serves the same API.
 - E-stop: holding R1 and R2 on Unitree's remote, in any order (`remote.estop`), does what
   `~/stop` does: StopMove at once, then no velocity or posture command is obeyed until R2 and A
   (`remote.resume`) or `~/resume`. It works whatever drives the robot (Nav2, `step_test`, the
-  agent), as long as `/wirelesscontroller` reaches the adapter: the log says `Remote seen` at its
-  first message. Check it on the stand before each walk.
+  agent), as long as the remote reaches the adapter: the log says `Remote seen on LowState` (the
+  B2, in both its controllers; its normal one publishes no `/wirelesscontroller`) or `Remote seen
+  on /wirelesscontroller` (the simulator). Check it on the stand before each walk.
 - Motion mode: with `motion_mode` set (`ai` on the robot, `motion_mode:=` of the launch), only
   StopMove goes out until the motion switcher reports that controller. The adapter never selects
   it, since a switch makes the robot squat: select it by hand, the robot lying down.
@@ -47,6 +48,13 @@ serves the same API.
   at `posture.angle_rate_rps` and succeeds once the IMU, relative to the stance, holds within
   `posture.settle_tolerance_rad`. Velocity is refused while a posture is held; a posture that
   does not settle within `posture.settle_timeout_s` aborts and ramps back to neutral.
+- Posture calls follow `motion_mode`. The B2's `normal` controller (unitree_sdk2_python's 2024 B2
+  client) tilts only in its pose mode, where its sticks set the attitude unless Euler mode is on:
+  the adapter sends Pose(true) and SwitchEulerMode(true), then Euler (1007), and once level again
+  SwitchEulerMode(false), Pose(false) and BalanceStand. The `ai` controller and the simulator
+  take Euler as 1051 (unitree_sdk2's current B2 client). A controller that answers a posture call
+  with 3203 (not implemented) ends the posture at once and refuses the next ones; one without
+  BodyHeight keeps the standing height. The B2's `ai` controller as of 28 Nov 2026 has neither.
 - IMU: once, while the robot first stands still, the accelerometer must point along the up axis
   the quaternion gives, at about 9.81 m/s^2; otherwise an error names the likely cause (quaternion
   order, axes, units in g). A LowState gap longer than `lowstate_gap_s` is reported.
