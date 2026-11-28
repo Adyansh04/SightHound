@@ -191,6 +191,10 @@ BT::PortsList NextStation::providedPorts()
         BT::OutputPort<std::string>(
             "postures", "The postures to take a view in there, separated by ';'."),
         BT::OutputPort<int>("station", "The station's index round the ladder, from 0."),
+        BT::OutputPort<std::string>(
+            "purpose",
+            "Why its views are taken, for CaptureEvidence: 'label' for the close view of the "
+            "ladder's label, else 'ring'."),
         BT::OutputPort<std::string>("outcome", "'station', 'done' or 'error'."),
     };
 }
@@ -221,6 +225,11 @@ BT::NodeStatus NextStation::call()
     {
         ++next_;
     }
+    if (next_ >= stations_.size() && !label_handed_ && !label_asked_)
+    {
+        label_asked_ = true;
+        fetchLabel();
+    }
     if (next_ >= stations_.size())
     {
         return finish();
@@ -230,7 +239,8 @@ BT::NodeStatus NextStation::call()
     return BT::NodeStatus::SUCCESS;
 }
 
-bool NextStation::fetch(const std::string & ladder)
+std::shared_ptr<sighthound_msgs::srv::LadderViewpoints::Response> NextStation::ask(
+    const std::string & ladder)
 {
     using Service = sighthound_msgs::srv::LadderViewpoints;
     auto request = std::make_shared<Service::Request>();
@@ -238,12 +248,38 @@ bool NextStation::fetch(const std::string & ladder)
     // A mission writes numbers as decimals ("3.0").
     const double wanted = getInput<double>("stations_max").value_or(0.0);
     request->max_stations = static_cast<std::uint8_t>(std::clamp(std::lround(wanted), 0L, 255L));
-    const auto response = callService<Service>(
+    return callService<Service>(
         makeClientNode("sighthound_ladder_viewpoints_client"),
         getInput<std::string>("service").value_or("/ladders/viewpoints"),
         request,
         getInput<double>("timeout_s").value_or(10.0),
         stopFlag());
+}
+
+void NextStation::fetchLabel()
+{
+    const auto response = ask(ladder_);
+    if (response == nullptr)
+    {
+        return;
+    }
+    const auto label = std::ranges::find_if(
+        response->stations, [](const auto & station) { return static_cast<bool>(station.label); });
+    if (label == response->stations.end())
+    {
+        return;
+    }
+    RCLCPP_INFO(
+        node_->get_logger(),
+        "[%s] %s: its label became known during the ring: a close view of it last",
+        name().c_str(),
+        ladder_.c_str());
+    stations_.push_back(*label);
+}
+
+bool NextStation::fetch(const std::string & ladder)
+{
+    const auto response = ask(ladder);
     if (response == nullptr || response->stations.empty())
     {
         const std::string why =
@@ -269,6 +305,8 @@ bool NextStation::fetch(const std::string & ladder)
     next_ = 0;
     fetched_ = true;
     served_.assign(256, false);
+    label_handed_ = false;
+    label_asked_ = false;
     return true;
 }
 
@@ -339,6 +377,8 @@ void NextStation::handOn()
     setOutput("along_m", static_cast<double>(station.along_m));
     setOutput("postures", postures);
     setOutput("station", static_cast<int>(next_));
+    setOutput("purpose", std::string(station.label ? "label" : "ring"));
+    label_handed_ = label_handed_ || station.label;
     setOutput("outcome", std::string("station"));
 }
 

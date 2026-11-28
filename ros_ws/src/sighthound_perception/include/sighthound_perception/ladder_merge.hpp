@@ -35,6 +35,8 @@ namespace sighthound_perception
         ladder.model_error = local.model_error;
         ladder.model_margin = local.model_margin;
         ladder.model_pose = local.model_pose;
+        ladder.label_position = local.label_position;
+        ladder.label_normal = local.label_normal;
     }
     if (local.stance != Ladder::STANCE_UNKNOWN)
     {

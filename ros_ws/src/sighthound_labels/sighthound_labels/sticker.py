@@ -234,6 +234,10 @@ def find_discs(
         bw, bh = stats[i, cv2.CC_STAT_WIDTH], stats[i, cv2.CC_STAT_HEIGHT]
         if min(bw, bh) < s.min_blob_px or max(bw, bh) > s.max_blob_px:
             continue
+        # A box longer than any squashed disc's (a brick, a bar) is no sticker: it does not use
+        # up the candidates a busy frame allows.
+        if max(bw, bh) > s.max_elongation * min(bw, bh):
+            continue
         if tried >= s.max_candidates:
             break
         tried += 1

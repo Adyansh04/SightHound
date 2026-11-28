@@ -218,6 +218,11 @@ public:
         fill_rule_.spacing_m = declare_parameter<double>("fill_spacing_m", fill_rule_.spacing_m);
         fill_rule_.heading_rad =
             declare_parameter<double>("fill_heading_rad", fill_rule_.heading_rad);
+        label_rule_.gap_m = declare_parameter<double>("label_gap_m", label_rule_.gap_m);
+        label_rule_.camera_ahead_m =
+            declare_parameter<double>("label_camera_ahead_m", label_rule_.camera_ahead_m);
+        label_rule_.step_m = declare_parameter<double>("label_step_m", label_rule_.step_m);
+        label_rule_.swing_rad = declare_parameter<double>("label_swing_rad", label_rule_.swing_rad);
         min_stations_ = static_cast<std::size_t>(declare_parameter<int>("min_stations", 2));
         lying_step_m_ = declare_parameter<double>("lying_step_m", lying_step_m_);
         ids_file_ = declare_parameter<std::string>("ids_file", "");
@@ -704,6 +709,7 @@ private:
         std::size_t blocked_along = 0;
         std::vector<Station> filled;  // of the first choices, filled in (fillStations())
         bool one_viewpoint = false;   // every first choice at one spot
+        std::optional<bool> label;    // a close label view planned (false: its spots blocked)
         std::vector<MissedTarget> missed;
         std::vector<Miss> why;  // per missed view
     };
@@ -745,13 +751,35 @@ private:
             plan.blocked_along = addAlongLength(grid, footprint, reach, stations);
         }
         plan.along = stations.size() - before_along;
-        plan.first_choices = stations.size();
         plan.one_viewpoint =
             !stations.empty() && std::ranges::all_of(stations, [&](const Station & s) {
                 return std::hypot(s.x - stations.front().x, s.y - stations.front().y) < 0.05;
             });
         plan.missed = missedTargets(stations, plan.stance, plan.max);
         plan.why = whyMissed(plan.missed, candidates, plan.found.drops);
+        // A close, square view of the label the localizer placed on the named model, for a full
+        // inspection (all the stance's stations); it serves no view of the stance, so it changes
+        // neither the gaps nor the one-spot flag.
+        const double normal =
+            std::hypot(ladder.label_normal.x, ladder.label_normal.y, ladder.label_normal.z);
+        if (max_stations == 0 && !ladder.model.empty() && normal > 0.5 && label_rule_.gap_m > 0.0)
+        {
+            const Free close = freeOf(
+                grid,
+                footprint,
+                labelStations(
+                    footprint,
+                    {ladder.label_position.x, ladder.label_position.y, ladder.label_position.z},
+                    {ladder.label_normal.x, ladder.label_normal.y, ladder.label_normal.z},
+                    label_rule_),
+                reach);
+            plan.label = !close.stations.empty();
+            if (*plan.label)
+            {
+                stations.push_back(close.stations.front());
+            }
+        }
+        plan.first_choices = stations.size();
         // Walked after every first choice, and only for a view whose first choice failed.
         std::vector<Station> alternates = alternateStations(free, stations, plan.stance);
         if (robot)
@@ -785,6 +813,7 @@ private:
         viewpoint.target = station.target;
         viewpoint.alternate = station.alternate;
         viewpoint.along_m = static_cast<float>(station.along_m);
+        viewpoint.label = station.label;
         return viewpoint;
     }
 
@@ -818,9 +847,15 @@ private:
         {
             filled = std::format("; {} filled in from any free side", plan.filled.size());
         }
+        std::string label;
+        if (plan.label)
+        {
+            label =
+                *plan.label ? "; a close view of its label" : "; its label's close view blocked";
+        }
         return std::format(
             "{} of {} stations free round the {} ladder ({} of {} candidates; {} where the robot "
-            "cannot stand, {} without a clear view, {} it cannot walk to{}){}{}{}{}{}{}",
+            "cannot stand, {} without a clear view, {} it cannot walk to{}){}{}{}{}{}{}{}",
             std::min(plan.first_choices, plan.max),
             plan.max,
             stanceWord(plan.stance),
@@ -840,6 +875,7 @@ private:
             tight > 0 ? std::format("; {} without room to turn on the spot", tight) : std::string(),
             past_wall > 0 ? std::format("; {} seeing it past a wall close by", past_wall)
                           : std::string(),
+            label,
             missed);
     }
 
@@ -930,6 +966,7 @@ private:
     double reach_start_m_ = 0.5;   // The walk starts from every free cell this close, m.
     double reach_tolerance_m_ = 0.2;  // A station counts as reached this close, m.
     FillRule fill_rule_;              // Two or three views of a ladder in a corner.
+    LabelRule label_rule_;            // The close view of a named model's label.
     std::size_t min_stations_ = 2;    // Fewer free: the ladder cannot be PASS.
     double lying_step_m_ = 1.0;       // Between stations along a lying ladder, m.
     std::string robot_frame_;

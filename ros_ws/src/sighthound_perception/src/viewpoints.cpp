@@ -751,4 +751,43 @@ std::vector<Station> walkingOrder(
     return stations;
 }
 
+std::vector<Station> labelStations(
+    const Footprint & footprint,
+    const std::array<double, 3> & label,
+    const std::array<double, 3> & normal,
+    const LabelRule & rule)
+{
+    const double flat = std::hypot(normal[0], normal[1]);
+    if (rule.gap_m <= 0.0 || flat < std::abs(normal[2]))
+    {
+        return {};
+    }
+    const double nx = normal[0] / flat;
+    const double ny = normal[1] / flat;
+    const double along = ((label[0] - footprint.x) * std::cos(footprint.yaw))
+                         + ((label[1] - footprint.y) * std::sin(footprint.yaw));
+    std::vector<Station> out;
+    for (const double gap : {rule.gap_m, rule.gap_m + rule.step_m})
+    {
+        for (const double swing : {0.0, rule.swing_rad, -rule.swing_rad})
+        {
+            const double dx = (nx * std::cos(swing)) - (ny * std::sin(swing));
+            const double dy = (nx * std::sin(swing)) + (ny * std::cos(swing));
+            Station station;
+            station.x = label[0] + (dx * (gap + rule.camera_ahead_m));
+            station.y = label[1] + (dy * (gap + rule.camera_ahead_m));
+            station.yaw = std::atan2(-dy, -dx);
+            station.bearing = std::remainder(
+                std::atan2(station.y - footprint.y, station.x - footprint.x) - footprint.yaw,
+                2.0 * std::numbers::pi);
+            station.postures = {Posture::kNeutral, Posture::kLookUp};
+            station.target = kLabelTarget;
+            station.along_m = along;
+            station.label = true;
+            out.push_back(std::move(station));
+        }
+    }
+    return out;
+}
+
 }  // namespace sighthound_perception

@@ -57,3 +57,8 @@ string model
 float32 model_error
 float32 model_margin
 geometry_msgs/Pose model_pose
+# The matched model's label (its manifest's part box `label`) in the map: its centre, m, and the
+# outward normal of its face (unit length; zero while no model with a label is named). The ladder
+# index puts a close station in front of it.
+geometry_msgs/Point label_position
+geometry_msgs/Vector3 label_normal

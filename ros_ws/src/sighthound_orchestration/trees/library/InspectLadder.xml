@@ -3,7 +3,8 @@
   Inspect a ladder of /ladders and record the evidence. `full`: walk the stations the ladder index
   gives for its stance (NextStation: free in the costmap with a clear view; upright or unknown, the
   front, a side, the top-in-view one, the back and the other side; lying, both long sides, along
-  them and its ends; then a second choice for each view whose station could not be reached), and at
+  them and its ends; a close view of its label when the localizer named its model; then a second
+  choice for each view whose station could not be reached), and at
   each turn to face the part of the ladder the station looks at from wherever the walk stopped
   (TurnTo's ladder and along_m), refine the fit with one view and face the refined fit, then take a
   view in every posture the station lists (neutral, look down, look up near an upright one): the
@@ -65,8 +66,8 @@
                 <Sequence name="one_station">
                   <NextStation name="next_station" ladder="{ladder}" stations_max="{stations_max}"
                                goal="{goal}" yaw="{yaw}" along_m="{along_m}" postures="{postures}"
-                               station="{station}" outcome="{outcome}" reached="{reached}"
-                               finished="{finished}"/>
+                               station="{station}" purpose="{purpose}" outcome="{outcome}"
+                               reached="{reached}" finished="{finished}"/>
                   <!-- Back to true below; a pause halts the step before that, and NextStation then
                        hands this station on again when the step starts afresh. -->
                   <Script name="station_started" code="finished := false"/>
@@ -139,7 +140,7 @@
                                     </Sequence>
                                   </RetryUntilSuccessful>
                                   <CaptureEvidence name="save_the_view" ladder="{ladder}" station="{station}"
-                                                   posture="{posture}" purpose="ring" code_found="{seen}"/>
+                                                   posture="{posture}" purpose="{purpose}" code_found="{seen}"/>
                                   <Script name="count_the_view" code="views := views + 1; label_found := label_found || seen"/>
                                   <ForceSuccess name="a_refit_that_fails_changes_nothing">
                                     <ObserveLadder name="refit" ladder="{ladder}" stance="{stance}"

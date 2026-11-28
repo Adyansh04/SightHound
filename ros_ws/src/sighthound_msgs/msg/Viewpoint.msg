@@ -19,3 +19,6 @@ bool alternate
 # Where along the ladder's long side the station looks, m from its centre (0 for the centre): the
 # patrol turns to that point of the newest fit, which moves as views refine it.
 float32 along_m
+# A close, square view of the ladder's label (the matched model's), for its inspection sticker and
+# type plate.
+bool label

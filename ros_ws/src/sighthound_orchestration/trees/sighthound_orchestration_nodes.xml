@@ -46,6 +46,7 @@
             <output_port name="goal" type="sighthound_orchestration::Station">Where to stand, facing the ladder.</output_port>
             <output_port name="outcome" type="std::string">'station', 'done' or 'error'.</output_port>
             <output_port name="postures" type="std::string">The postures to take a view in there, separated by ';'.</output_port>
+            <output_port name="purpose" type="std::string">Why its views are taken, for CaptureEvidence: 'label' for the close view of the ladder's label, else 'ring'.</output_port>
             <output_port name="station" type="int">The station's index round the ladder, from 0.</output_port>
             <output_port name="yaw" type="double">The station's heading, map frame, for a TurnTo after the walk.</output_port>
         </Action>

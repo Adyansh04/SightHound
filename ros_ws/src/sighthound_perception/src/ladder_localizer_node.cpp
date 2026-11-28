@@ -862,6 +862,8 @@ private:
         local.model_error = 0.0F;
         local.model_margin = 0.0F;
         local.model_pose = geometry_msgs::msg::Pose();
+        local.label_position = geometry_msgs::msg::Point();
+        local.label_normal = geometry_msgs::msg::Vector3();
         local.local_flags = fit.flags();
         local.stance = Ladder::STANCE_UNKNOWN;
         local.stance_confidence = 0.0F;
@@ -907,6 +909,15 @@ private:
                 local.model_pose.position.y = pose.translation[1];
                 local.model_pose.position.z = pose.translation[2];
                 local.model_pose.orientation = tf2::toMsg(rotation);
+                if (match->label)
+                {
+                    local.label_position.x = match->label->centre.x;
+                    local.label_position.y = match->label->centre.y;
+                    local.label_position.z = match->label->centre.z;
+                    local.label_normal.x = match->label->normal.x;
+                    local.label_normal.y = match->label->normal.y;
+                    local.label_normal.z = match->label->normal.z;
+                }
             }
         }
         return local;
