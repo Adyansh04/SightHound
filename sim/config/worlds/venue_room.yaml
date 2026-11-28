@@ -1,7 +1,8 @@
 # The venue's room as the team scanned it (assets/rooms/venue_room.blend: 9.6 x 7.3 m, 3.1 m high,
-# desk, chair, radiators, two columns, doors), with the team's three reconstructed venue ladders
-# standing and two of them fallen over onto their sides. The scan's floor carries the robot (the
-# room sits 5 mm above the slab, which only catches what falls through).
+# desk, chair, radiators, two columns, doors) with the three ladders the venue has, from the team's
+# reconstructions (the Layher step ladder, the HACA combination ladder, the two-step ladder), each
+# once standing and once fallen over. The scan's floor carries the robot (the room sits 5 mm above
+# the slab, which only catches what falls through).
 name: venue_room
 
 materials:
@@ -24,17 +25,22 @@ ladders:
      xyz: [2.6, -1.9, 0.0], rpy: [0, 0, 20], placement: open, jitter: false, defects: [],
      label: valid, marker: apriltag, expected: PASS}
   - {id: L2, type: reconstructed_combi_alu_3x6, usd: ladders/reconstructed_combi_alu_3x6.usd,
-     xyz: [-0.6, -2.2, 0.0], rpy: [0, 0, 0], placement: open, as an A-frame, jitter: false,
+     xyz: [-0.6, -2.2, 0.0], rpy: [0, 0, 0], placement: open as an A-frame, jitter: false,
      defects: [], label: valid, marker: apriltag, expected: PASS}
   - {id: L3, type: reconstructed_step_alu_2, usd: ladders/reconstructed_step_alu_2.usd,
      xyz: [3.2, 1.6, 0.0], rpy: [0, 0, 30], placement: open, jitter: false, defects: [],
      label: valid, marker: apriltag, expected: PASS}
-  # Fallen: tipped over onto a side, the A-frame flat on the floor.
+  # Fallen: each ladder once more, tipped over onto a side, its A-frame flat on the floor: about
+  # the A-frame's depth axis, y for the step ladders and x for the combination ladder (whose
+  # label then faces up).
   - {id: L4, type: reconstructed_step_alu_7, usd: ladders/reconstructed_step_alu_7.usd,
      xyz: [-1.6, 1.3, 0.341], rpy: [0, 90, 10], placement: fallen over onto its side,
      jitter: false, defects: [], label: valid, marker: apriltag, expected: FAIL}
   - {id: L5, type: reconstructed_step_alu_2, usd: ladders/reconstructed_step_alu_2.usd,
      xyz: [1.2, 0.9, 0.211], rpy: [0, 90, -30], placement: fallen over onto its side,
+     jitter: false, defects: [], label: valid, marker: apriltag, expected: FAIL}
+  - {id: L6, type: reconstructed_combi_alu_3x6, usd: ladders/reconstructed_combi_alu_3x6.usd,
+     xyz: [-3.3, -2.45, 0.331], rpy: [-90, 0, 0], placement: fallen over onto its side,
      jitter: false, defects: [], label: valid, marker: apriltag, expected: FAIL}
 
 # An indoor room: the scan's nine pendant luminaires light it, one lamp under each opal diffuser
