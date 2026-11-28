@@ -7,7 +7,7 @@
 #
 #   scripts/robot_sync.sh <user@robot> [dest, default ~/sighthound]
 #   scripts/robot_sync.sh --save-image        # write the image tar from sighthound-stack:arm64
-#   scripts/robot_sync.sh --fetch-image       # or download it: GitHub's native arm64 build
+#   scripts/robot_sync.sh --fetch-image       # or download it (laptop or robot): GitHub's arm64 build
 #                                             # (release stack-arm64 of Adyansh04/sighthound-images)
 #   scripts/robot_sync.sh --pull-runs <user@robot> [dest]
 #       # every 5 s, the robot's data/runs into the laptop's: NervROS reviews the evidence the
@@ -33,9 +33,15 @@ save_image() {
 }
 
 fetch_image() {
+    # The release is public, so curl does it on the laptop and on the robot alike.
+    local -r url=https://github.com/Adyansh04/sighthound-images/releases/download/stack-arm64
     local -r parts="${ROOT}/data/robot/parts"
-    rm -rf "${parts}" && mkdir -p "${parts}"
-    gh release download stack-arm64 --repo Adyansh04/sighthound-images --dir "${parts}"
+    rm -rf "${parts:?}" && mkdir -p "${parts}"
+    curl -fsSL --retry 3 -o "${parts}/SHA256SUMS" "${url}/SHA256SUMS"
+    local name
+    while read -r _ name; do
+        curl -fL --retry 3 -o "${parts}/${name}" "${url}/${name}"
+    done < "${parts}/SHA256SUMS"
     (cd "${parts}" && sha256sum -c SHA256SUMS)
     cat "${parts}"/sighthound-stack-arm64.tar.gz.part* > "${ROOT}/${IMAGE_TAR}.partial"
     mv "${ROOT}/${IMAGE_TAR}.partial" "${ROOT}/${IMAGE_TAR}"

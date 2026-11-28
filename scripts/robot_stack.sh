@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# Runs the stack container on the robot's computer (an arm64 Jetson, offline), from the checkout
-# robot_sync.sh copied there. Plain `docker run`, no compose and no GPU: the stack's own nodes
-# need neither.
+# Runs the stack container on the robot's Orin (arm64, JetPack 6), from the checkout robot_sync.sh
+# copied there, with the robot's own sensors: the D455 on USB, the lidar and Unitree's camera
+# multicast on the robot's network. Plain `docker run`, no compose and no GPU.
 #
 #   scripts/robot_stack.sh setup    # load the image (when its tar is newer), start, build ros_ws
 #   scripts/robot_stack.sh start    # start the container (detached), the checkout at /sighthound
 #   scripts/robot_stack.sh build    # colcon build in the container, capped for the Orin's memory
+#   scripts/robot_stack.sh launch [args]  # robot.launch.py in it: the drivers and the stack
 #   scripts/robot_stack.sh shell    # a shell in it, ROS and the workspace sourced
 #   scripts/robot_stack.sh stop
 #
-# Environment: ROBOT_ENV (default .env.robot) gives ROS_DOMAIN_ID, CYCLONEDDS_PROFILE, ROBOT_NIC.
+# Environment: ROBOT_ENV (default .env.orin) gives ROS_DOMAIN_ID, CYCLONEDDS_PROFILE, ROBOT_NIC.
+# Docker runs through sudo when this user may not use it directly.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,34 +21,44 @@ readonly IMAGE=sighthound-stack:arm64
 readonly IMAGE_TAR="${ROOT}/data/robot/sighthound-stack-arm64.tar.gz"
 readonly STAMP="${ROOT}/data/robot/.loaded"
 readonly ROS="source /opt/ros/jazzy/setup.bash && source /opt/unitree_ws/install/setup.bash \
-&& source /opt/semantic_ws/install/setup.bash"
+&& source /opt/semantic_ws/install/setup.bash && source /opt/rslidar_ws/install/setup.bash"
+# The organisers' drivers and motion FSM hold the camera, the lidar's ports and the sport API.
+readonly THEIRS='rslidar_sdk_node|realsense2_camera_node|xsens_mti_node|FSM_b2\.py|mononavi'
+DOCKER=(docker)
 
 usage() {
-    sed -n '2,13p' "${BASH_SOURCE[0]}" >&2
+    sed -n '2,14p' "${BASH_SOURCE[0]}" >&2
     exit 2
 }
 
 load_image() {
     if [[ -f ${IMAGE_TAR} && (! -f ${STAMP} || ${IMAGE_TAR} -nt ${STAMP}) ]]; then
         echo "loading ${IMAGE_TAR}"
-        gunzip -c "${IMAGE_TAR}" | docker load
+        gunzip -c "${IMAGE_TAR}" | "${DOCKER[@]}" load
         touch "${STAMP}"
     fi
-    docker image inspect "${IMAGE}" > /dev/null || {
-        echo "no ${IMAGE}: run scripts/robot_sync.sh on the laptop first" >&2
+    "${DOCKER[@]}" image inspect "${IMAGE}" > /dev/null || {
+        echo "no ${IMAGE}: run scripts/robot_sync.sh --fetch-image first" >&2
         exit 1
     }
 }
 
 start() {
-    if docker ps --format '{{.Names}}' | grep -qx "${NAME}"; then
+    if "${DOCKER[@]}" ps --format '{{.Names}}' | grep -qx "${NAME}"; then
         return
     fi
-    docker rm -f "${NAME}" > /dev/null 2>&1 || true  # a stopped one from before
-    local -r env_file="${ROOT}/${ROBOT_ENV:-.env.robot}"
+    if pgrep -af "${THEIRS}" >&2; then
+        echo "the organisers' drivers or FSM run (above): stop them before starting ours" >&2
+        exit 1
+    fi
+    "${DOCKER[@]}" rm -f "${NAME}" > /dev/null 2>&1 || true  # a stopped one from before
+    local -r env_file="${ROOT}/${ROBOT_ENV:-.env.orin}"
     # shellcheck disable=SC1090  # the env file is the repo's own
     set -a && source "${env_file}" && set +a
-    docker run -d --name "${NAME}" --init --network host --ipc host \
+    # Privileged with /dev and udev: realsense2_camera opens the D455 over USB and finds it again
+    # after it resets.
+    "${DOCKER[@]}" run -d --name "${NAME}" --init --network host --ipc host --privileged \
+        -v /dev:/dev -v /run/udev:/run/udev:ro \
         -e ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}" -e RMW_IMPLEMENTATION=rmw_cyclonedds_cpp \
         -e CYCLONEDDS_URI="file:///sighthound/config/${CYCLONEDDS_PROFILE:-cyclonedds_robot.xml}" \
         -e ROBOT_NIC="${ROBOT_NIC:-}" -e USE_SIM_TIME=false \
@@ -56,23 +68,31 @@ start() {
 
 build() {
     # The Orin shares 64 GB between CPU and GPU: four packages at a time, six jobs each.
-    docker exec -w /sighthound/ros_ws "${NAME}" bash -c "${ROS} && MAKEFLAGS=-j6 \
+    "${DOCKER[@]}" exec -w /sighthound/ros_ws "${NAME}" bash -c "${ROS} && MAKEFLAGS=-j6 \
         colcon build --parallel-workers 4 --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo \
         -DBUILD_TESTING=OFF --event-handlers console_direct- 2>&1 \
         | grep -E ' error|error:|Summary|Failed|Finished'"
 }
 
 main() {
-    [[ $# -eq 1 ]] || usage
-    case $1 in
+    [[ $# -ge 1 ]] || usage
+    docker info > /dev/null 2>&1 || DOCKER=(sudo docker)
+    local -r command=$1
+    shift
+    case ${command} in
         setup) load_image && start && build ;;
         start) load_image && start ;;
         build) build ;;
+        launch)
+            "${DOCKER[@]}" exec -it -w /sighthound "${NAME}" bash -c \
+                "${ROS} && source ros_ws/install/setup.bash \
+                && exec ros2 launch sighthound_bringup robot.launch.py $*"
+            ;;
         shell)
-            docker exec -it -w /sighthound "${NAME}" bash -c \
+            "${DOCKER[@]}" exec -it -w /sighthound "${NAME}" bash -c \
                 "${ROS} && source ros_ws/install/setup.bash; exec bash"
             ;;
-        stop) docker rm -f "${NAME}" ;;
+        stop) "${DOCKER[@]}" rm -f "${NAME}" ;;
         *) usage ;;
     esac
 }
