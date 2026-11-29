@@ -68,6 +68,12 @@ semantic map of the ground floor, 15 times faster.
 
 https://github.com/user-attachments/assets/ad7f9d8b-a7ce-4bd4-8273-2870132083ab
 
+### Exploration: Demo Video
+
+https://github.com/user-attachments/assets/f28d4292-311b-4b85-a8cb-1b8a2a52060c
+
+
+
 ## What we built
 
 The whole pipeline, from the robot's motors to the protocol, runs in simulation and on the real
