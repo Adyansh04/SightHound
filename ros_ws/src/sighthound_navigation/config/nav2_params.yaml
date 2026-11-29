@@ -329,10 +329,10 @@ local_costmap:
           # Attitude error times range is height error; past 3 m floor returns start crossing
           # min_obstacle_height. See the README.
           obstacle_max_range: 3.0
-          # m from the lidar: the robot's own head and legs stay off the costmap if the body box
-          # misses them. Nearer obstacles, up to 0.34 m beyond the front edge, are the collision
+          # m from the lidar: the robot's own head and legs, and cables lying round it, stay off
+          # the costmap. Nearer obstacles, up to 0.74 m beyond the front edge, are the collision
           # monitor's (no minimum range).
-          obstacle_min_range: 0.6
+          obstacle_min_range: 1.0
         # Clearing only, with the floor: a source raytraces only to its own points inside its height
         # band, so with `lidar` alone no ray reached the floor and marks near the robot below the
         # LiDAR never cleared.
@@ -435,7 +435,7 @@ global_costmap:
           raytrace_max_range: 6.0
           raytrace_min_range: 0.0
           obstacle_max_range: 3.0
-          obstacle_min_range: 0.6
+          obstacle_min_range: 1.0
         lidar_clear:
           topic: /lidar/points
           data_type: "PointCloud2"
