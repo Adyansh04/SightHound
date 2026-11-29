@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 224" width="960" height="224" role="img" aria-labelledby="title desc">
+<title id="title">Localization</title>
+<desc id="desc">Lidar and IMU feed FAST-LIO2 odometry, slam_toolbox builds the 2D map and publishes map to odom, completing the transform chain down to the sensors.</desc>
+<style>
+svg{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+.bg{fill:#fff;stroke:#d0d7de}
+.box{fill:#f6f8fa;stroke:#d0d7de;stroke-width:1.5}
+.lbl{font-size:13px;font-weight:600;fill:#59636e}
+.n{fill:#ddf4ff;stroke:#54aeff;stroke-width:1.5}
+.o{fill:#fff8c5;stroke:#d4a72c;stroke-width:1.5}
+.w{fill:#ffebe9;stroke:#ff8182;stroke-width:1.5}
+.t{font-size:15px;font-weight:600;fill:#1f2328}
+.s{font-size:12px;fill:#59636e}
+.e{fill:none;stroke:#8c959f;stroke-width:2;stroke-dasharray:7 5;animation:f .9s linear infinite}
+.m{fill:none;stroke:#8250df;stroke-width:2.5;stroke-dasharray:7 5;animation:f .9s linear infinite}
+.ah{fill:#8c959f}.mh{fill:#8250df}
+.el{font-size:12px;font-style:italic;fill:#59636e}
+.ml{font-size:12px;font-weight:600;fill:#8250df}
+.d{fill:#0969da}.dm{fill:#8250df}
+.lb{fill:#f6f8fa}
+@keyframes f{to{stroke-dashoffset:-12}}
+@media (prefers-color-scheme:dark){
+.bg{fill:#0d1117;stroke:#30363d}
+.box{fill:#161b22;stroke:#30363d}
+.lbl,.s,.el{fill:#9198a1}
+.n{fill:#0c2d6b;stroke:#4493f8}
+.o{fill:#3b2e00;stroke:#bb8009}
+.w{fill:#4c1515;stroke:#f85149}
+.t{fill:#e6edf3}
+.e{stroke:#6e7681}.ah{fill:#6e7681}
+.m{stroke:#ab7df8}.mh,.dm,.ml{fill:#ab7df8}
+.d{fill:#4493f8}
+.lb{fill:#161b22}
+}
+</style>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="ah" d="M0,0L10,5L0,10z"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path class="mh" d="M0,0L10,5L0,10z"/></marker>
+</defs>
+<rect class="bg" x=".5" y=".5" width="959" height="223" rx="12"/>
+<circle class="d" r="4.5"><animateMotion dur="4s" repeatCount="indefinite" path="M135,64H825"/></circle>
+<path class="e" d="M230,64H267" marker-end="url(#a)"/>
+<path class="e" d="M460,64H497" marker-end="url(#a)"/>
+<path class="e" d="M690,64H727" marker-end="url(#a)"/>
+<rect class="n" x="40" y="30" width="190" height="68" rx="8"/>
+<text class="t" x="135" y="58" text-anchor="middle">Lidar + IMU</text>
+<text class="s" x="135" y="80" text-anchor="middle">/lidar/points, /imu</text>
+<rect class="n" x="270" y="30" width="190" height="68" rx="8"/>
+<text class="t" x="365" y="58" text-anchor="middle">FAST-LIO2</text>
+<text class="s" x="365" y="80" text-anchor="middle">odom → base_footprint</text>
+<rect class="n" x="500" y="30" width="190" height="68" rx="8"/>
+<text class="t" x="595" y="58" text-anchor="middle">slam_toolbox</text>
+<text class="s" x="595" y="80" text-anchor="middle">2D map</text>
+<rect class="n" x="730" y="30" width="190" height="68" rx="8"/>
+<text class="t" x="825" y="58" text-anchor="middle">map → odom</text>
+<text class="s" x="825" y="80" text-anchor="middle">corrects the drift</text>
+<rect class="box" x="40" y="124" width="880" height="80" rx="10"/>
+<text class="s" x="110" y="160" text-anchor="middle">map</text>
+<text class="s" x="270" y="160" text-anchor="middle">odom</text>
+<text class="s" x="460" y="160" text-anchor="middle">base_footprint</text>
+<text class="s" x="660" y="160" text-anchor="middle">base_link</text>
+<text class="s" x="820" y="160" text-anchor="middle">sensors</text>
+<text class="s" x="190" y="160" text-anchor="middle">→</text>
+<text class="el" x="190" y="185" text-anchor="middle">slam_toolbox</text>
+<text class="s" x="365" y="160" text-anchor="middle">→</text>
+<text class="el" x="365" y="185" text-anchor="middle">FAST-LIO2</text>
+<text class="s" x="560" y="160" text-anchor="middle">→</text>
+<text class="el" x="560" y="185" text-anchor="middle">robot description</text>
+<text class="s" x="740" y="160" text-anchor="middle">→</text>
+<text class="el" x="740" y="185" text-anchor="middle">robot description</text>
+</svg>

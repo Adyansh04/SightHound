@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 432" width="960" height="432" role="img" aria-labelledby="title desc">
+<title id="title">How the verdict is decided</title>
+<desc id="desc">Each checklist item becomes DEFECT, OK or UNCERTAIN; any DEFECT means FAIL, all mandatory OK means PASS, everything else is NEEDS_REVIEW, and each verdict sets the action on the inspection form.</desc>
+<style>
+svg{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+.bg{fill:#fff;stroke:#d0d7de}
+.box{fill:#f6f8fa;stroke:#d0d7de;stroke-width:1.5}
+.lbl{font-size:13px;font-weight:600;fill:#59636e}
+.v{fill:#dafbe1;stroke:#4ac26b;stroke-width:1.5}
+.o{fill:#fff8c5;stroke:#d4a72c;stroke-width:1.5}
+.w{fill:#ffebe9;stroke:#ff8182;stroke-width:1.5}
+.hl{fill:none;stroke:#0969da;stroke-width:3;opacity:0;animation:h 6s linear infinite}
+.t{font-size:15px;font-weight:600;fill:#1f2328}
+.s{font-size:12px;fill:#59636e}
+.e{fill:none;stroke:#8c959f;stroke-width:2;stroke-dasharray:7 5;animation:f .9s linear infinite}
+.ah{fill:#8c959f}
+.el{font-size:12px;font-style:italic;fill:#59636e}
+.lb{fill:#f6f8fa}
+@keyframes f{to{stroke-dashoffset:-12}}
+@keyframes h{0%,30%{opacity:1}33%,100%{opacity:0}}
+@media (prefers-color-scheme:dark){
+.bg{fill:#0d1117;stroke:#30363d}
+.box{fill:#161b22;stroke:#30363d}
+.lbl,.s,.el{fill:#9198a1}
+.v{fill:#04260f;stroke:#3fb950}
+.o{fill:#3b2e00;stroke:#bb8009}
+.w{fill:#4c1515;stroke:#f85149}
+.hl{stroke:#4493f8}
+.t{fill:#e6edf3}
+.e{stroke:#6e7681}.ah{fill:#6e7681}
+.lb{fill:#161b22}
+}
+</style>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="ah" d="M0,0L10,5L0,10z"/></marker>
+</defs>
+<rect class="bg" x=".5" y=".5" width="959" height="431" rx="12"/>
+
+<rect class="box" x="16" y="16" width="284" height="334" rx="10"/>
+<text class="lbl" x="32" y="40">Each checklist item: 17, 12 mandatory</text>
+<text class="lbl" x="404" y="40">Ladder verdict</text>
+<rect class="box" x="680" y="16" width="264" height="334" rx="10"/>
+<text class="lbl" x="696" y="40">On the inspection form</text>
+
+<path class="e" d="M287,100H401" marker-end="url(#a)"/>
+<path class="e" d="M287,204H401" marker-end="url(#a)"/>
+<path class="e" d="M287,299H401" marker-end="url(#a)"/>
+<path class="e" d="M647,80H687" marker-end="url(#a)"/>
+<path class="e" d="M647,135H687" marker-end="url(#a)"/>
+<path class="e" d="M647,204H687" marker-end="url(#a)"/>
+<path class="e" d="M647,299H687" marker-end="url(#a)"/>
+<text class="el" x="344" y="196" text-anchor="middle">all mandatory</text>
+
+<rect class="w" x="28" y="56" width="256" height="88" rx="8"/>
+<text class="t" x="156" y="80" text-anchor="middle">DEFECT</text>
+<text class="s" x="156" y="100" text-anchor="middle">2 defect answers from different</text>
+<text class="s" x="156" y="116" text-anchor="middle">passes or image sets, one at least</text>
+<text class="s" x="156" y="132" text-anchor="middle">medium confidence</text>
+<rect class="v" x="28" y="160" width="256" height="88" rx="8"/>
+<text class="t" x="156" y="184" text-anchor="middle">OK</text>
+<text class="s" x="156" y="204" text-anchor="middle">in every band: 2 high-confidence ok</text>
+<text class="s" x="156" y="220" text-anchor="middle">answers from both sets, the second</text>
+<text class="s" x="156" y="236" text-anchor="middle">model agrees, enough sides seen</text>
+<rect class="o" x="28" y="264" width="256" height="70" rx="8"/>
+<text class="t" x="156" y="288" text-anchor="middle">UNCERTAIN</text>
+<text class="s" x="156" y="308" text-anchor="middle">anything else: cannot see, low</text>
+<text class="s" x="156" y="324" text-anchor="middle">confidence, disagreement</text>
+
+<rect class="w" x="404" y="60" width="240" height="80" rx="8"/>
+<rect class="hl" x="404" y="60" width="240" height="80" rx="8"/>
+<text class="t" x="524" y="84" text-anchor="middle">FAIL</text>
+<text class="s" x="524" y="104" text-anchor="middle">any item DEFECT,</text>
+<text class="s" x="524" y="120" text-anchor="middle">or the ladder lies on the floor</text>
+<rect class="v" x="404" y="169" width="240" height="70" rx="8"/>
+<rect class="hl" x="404" y="169" width="240" height="70" rx="8" style="animation-delay:2s"/>
+<text class="t" x="524" y="193" text-anchor="middle">PASS</text>
+<text class="s" x="524" y="213" text-anchor="middle">every mandatory item OK, type</text>
+<text class="s" x="524" y="229" text-anchor="middle">agreed and confirmed, review complete</text>
+<rect class="o" x="404" y="264" width="240" height="70" rx="8"/>
+<rect class="hl" x="404" y="264" width="240" height="70" rx="8" style="animation-delay:4s"/>
+<text class="t" x="524" y="288" text-anchor="middle">NEEDS_REVIEW</text>
+<text class="s" x="524" y="308" text-anchor="middle">everything else</text>
+<text class="s" x="524" y="324" text-anchor="middle">(never a PASS by default)</text>
+<text class="el" x="524" y="372" text-anchor="middle">FAIL wins over NEEDS_REVIEW, which wins over PASS</text>
+
+<rect class="w" x="690" y="56" width="244" height="60" rx="8"/>
+<text class="t" x="812" y="80" text-anchor="middle">Take out of use now</text>
+<text class="s" x="812" y="100" text-anchor="middle">a structural part is defective</text>
+<rect class="o" x="690" y="128" width="244" height="48" rx="8"/>
+<text class="t" x="812" y="150" text-anchor="middle">Repair needed</text>
+<text class="s" x="812" y="166" text-anchor="middle">marking, dirt, accessories, edges</text>
+<rect class="v" x="690" y="190" width="244" height="46" rx="8"/>
+<text class="t" x="812" y="218" text-anchor="middle">In order and fit for use</text>
+<rect class="o" x="690" y="274" width="244" height="50" rx="8"/>
+<text class="t" x="812" y="304" text-anchor="middle">Competent person checks it</text>
+
+<text class="s" x="480" y="398" text-anchor="middle">The models only describe; the verdict is a pure function of their answers, re-run offline from the logged calls.</text>
+<text class="s" x="480" y="416" text-anchor="middle">The label informs the form, never the verdict.</text>
+</svg>

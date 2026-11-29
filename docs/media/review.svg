@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 546" width="960" height="546" role="img" aria-labelledby="title desc">
+<title id="title">How SightHound reviews one ladder</title>
+<desc id="desc">Photos split into two image sets, screened band by band by one model with a look-closer loop, confirmed by a second model only if no defect is found, then code rules produce the verdict, protocol and site report.</desc>
+<style>
+svg{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+.bg{fill:#fff;stroke:#d0d7de}
+.n{fill:#ddf4ff;stroke:#54aeff;stroke-width:1.5}
+.o{fill:#fff8c5;stroke:#d4a72c;stroke-width:1.5}
+.v{fill:#dafbe1;stroke:#4ac26b;stroke-width:1.5}
+.t{font-size:15px;font-weight:600;fill:#1f2328}
+.s{font-size:12px;fill:#59636e}
+.pl{fill:#fff;fill-opacity:.6;stroke:#d4a72c}
+.pg{fill:#fff;fill-opacity:.6;stroke:#4ac26b}
+.pt{font-size:11px;font-style:italic;fill:#59636e}
+.e{fill:none;stroke:#8c959f;stroke-width:2;stroke-dasharray:6 4;animation:f .8s linear infinite}
+.ah{fill:#8c959f}
+.d{fill:#0969da}
+@keyframes f{to{stroke-dashoffset:-10}}
+@media (prefers-color-scheme:dark){
+.bg{fill:#0d1117;stroke:#30363d}
+.t{fill:#e6edf3}
+.s,.pt{fill:#9198a1}
+.n{fill:#0c2d6b;stroke:#4493f8}
+.o{fill:#3b2e00;stroke:#bb8009}
+.v{fill:#04260f;stroke:#3fb950}
+.pl{fill:#000;fill-opacity:.3;stroke:#bb8009}
+.pg{fill:#000;fill-opacity:.3;stroke:#3fb950}
+.e{stroke:#6e7681}.ah{fill:#6e7681}
+.d{fill:#4493f8}
+}
+</style>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="ah" d="M0,0L10,5L0,10z"/></marker>
+</defs>
+<rect class="bg" x=".5" y=".5" width="959" height="545" rx="12"/>
+<circle class="d" r="4.5"><animateMotion dur="9s" repeatCount="indefinite" path="M104,90 H856V286"/></circle>
+<circle class="d" r="4.5"><animateMotion dur="13s" repeatCount="indefinite" path="M104,90 H856V286"/></circle>
+<circle class="d" r="4.5"><animateMotion dur="3.5s" repeatCount="indefinite" path="M640,134V310H696V134H640"/></circle>
+<path class="e" d="M186,90H209" marker-end="url(#a)"/>
+<path class="e" d="M374,90H397" marker-end="url(#a)"/>
+<path class="e" d="M562,90H585" marker-end="url(#a)"/>
+<path class="e" d="M750,90H773" marker-end="url(#a)"/>
+<path class="e" d="M856,159V217" marker-end="url(#a)"/>
+<path class="e" d="M640,159V217" marker-end="url(#a)"/>
+<path class="e" d="M696,217V159" marker-end="url(#a)"/>
+<path class="e" d="M856,355V405" marker-end="url(#a)"/>
+<path class="e" d="M856,355V380H668V405" marker-end="url(#a)"/>
+<path class="e" d="M856,355V380H480V405" marker-end="url(#a)"/>
+<path class="e" d="M374,450H397" marker-end="url(#a)"/>
+<rect class="n" x="24" y="24" width="160" height="132" rx="8"/>
+<text class="t" x="104" y="50" text-anchor="middle">Evidence</text>
+<text class="s" x="104" y="70" text-anchor="middle">photos of each side</text>
+<text class="s" x="104" y="86" text-anchor="middle">height bands,</text>
+<text class="s" x="104" y="102" text-anchor="middle">sharpness</text>
+<rect class="n" x="212" y="24" width="160" height="132" rx="8"/>
+<text class="t" x="292" y="50" text-anchor="middle">Two image sets</text>
+<text class="s" x="292" y="70" text-anchor="middle">A: front and left</text>
+<text class="s" x="292" y="86" text-anchor="middle">B: back and right</text>
+<text class="s" x="292" y="102" text-anchor="middle">never share a photo</text>
+<rect class="o" x="400" y="24" width="160" height="132" rx="8"/>
+<text class="t" x="480" y="50" text-anchor="middle">Overview</text>
+<text class="s" x="480" y="70" text-anchor="middle">per set: ladder type,</text>
+<text class="s" x="480" y="86" text-anchor="middle">text in view</text>
+<rect class="pl" x="428" y="128" width="104" height="20" rx="10"/>
+<text class="pt" x="480" y="142" text-anchor="middle">gpt-6.2-sol</text>
+<rect class="o" x="588" y="24" width="160" height="132" rx="8"/>
+<text class="t" x="668" y="50" text-anchor="middle">Screen each band</text>
+<text class="s" x="668" y="70" text-anchor="middle">bottom, middle, top</text>
+<text class="s" x="668" y="86" text-anchor="middle">set A and set B apart</text>
+<rect class="pl" x="616" y="128" width="104" height="20" rx="10"/>
+<text class="pt" x="668" y="142" text-anchor="middle">gpt-6.2-sol</text>
+<rect class="o" x="776" y="24" width="160" height="132" rx="8"/>
+<text class="t" x="856" y="50" text-anchor="middle">Confirm</text>
+<text class="s" x="856" y="70" text-anchor="middle">only if no defect yet</text>
+<text class="s" x="856" y="86" text-anchor="middle">type and mandatory</text>
+<text class="s" x="856" y="102" text-anchor="middle">items</text>
+<rect class="pl" x="804" y="128" width="104" height="20" rx="10"/>
+<text class="pt" x="856" y="142" text-anchor="middle">gpt-6.1-terra</text>
+<rect class="o" x="588" y="220" width="160" height="132" rx="8"/>
+<text class="t" x="668" y="246" text-anchor="middle">Look closer</text>
+<text class="s" x="668" y="266" text-anchor="middle">crops the model</text>
+<text class="s" x="668" y="282" text-anchor="middle">asks for,</text>
+<text class="s" x="668" y="298" text-anchor="middle">3 turns, 8 crops</text>
+<text class="s" x="668" y="314" text-anchor="middle">at most</text>
+<rect class="pl" x="616" y="324" width="104" height="20" rx="10"/>
+<text class="pt" x="668" y="338" text-anchor="middle">gpt-6.2-sol</text>
+<rect class="v" x="776" y="220" width="160" height="132" rx="8"/>
+<text class="t" x="856" y="246" text-anchor="middle">Rules</text>
+<text class="s" x="856" y="266" text-anchor="middle" font-size="11">PASS, FAIL or</text>
+<text class="s" x="856" y="282" text-anchor="middle" font-size="11">NEEDS_REVIEW</text>
+<rect class="pg" x="804" y="324" width="104" height="20" rx="10"/>
+<text class="pt" x="856" y="338" text-anchor="middle">code, no model</text>
+<rect class="n" x="212" y="408" width="160" height="84" rx="8"/>
+<text class="t" x="292" y="434" text-anchor="middle">Label reader</text>
+<text class="s" x="292" y="454" text-anchor="middle">OCR, barcode, sticker</text>
+<text class="s" x="292" y="470" text-anchor="middle">informs,</text>
+<text class="s" x="292" y="486" text-anchor="middle">never decides</text>
+<rect class="n" x="400" y="408" width="160" height="84" rx="8"/>
+<text class="t" x="480" y="434" text-anchor="middle">Protocol</text>
+<text class="s" x="480" y="454" text-anchor="middle">HTML and PDF,</text>
+<text class="s" x="480" y="470" text-anchor="middle">German and English</text>
+<rect class="n" x="588" y="408" width="160" height="84" rx="8"/>
+<text class="t" x="668" y="434" text-anchor="middle">verdict.json</text>
+<text class="s" x="668" y="454" text-anchor="middle">per item: state,</text>
+<text class="s" x="668" y="470" text-anchor="middle">reason, evidence</text>
+<text class="s" x="668" y="486" text-anchor="middle">photo ids</text>
+<rect class="n" x="776" y="408" width="160" height="84" rx="8"/>
+<text class="t" x="856" y="434" text-anchor="middle">Site report</text>
+<text class="s" x="856" y="454" text-anchor="middle">NervROS app,</text>
+<text class="s" x="856" y="470" text-anchor="middle">3D pins by verdict</text>
+<text class="s" x="480" y="524" text-anchor="middle">Every call is logged (prompt, image hashes, reply, cost), so a run replays offline. Limits: 30 calls and 0.50 USD per ladder.</text>
+</svg>

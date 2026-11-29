@@ -1,5 +1,7 @@
 # SightHound: Ladder Patrol
 
+Project website: [sighthound-nesseler.vercel.app](https://sighthound-nesseler.vercel.app/)
+
 A Unitree B2 quadruped that patrols a construction site, finds every ladder, inspects each one
 from several sides and heights, reads its inspection label, and writes a digital safety protocol
 with photo evidence, live. Built for nesseler's Challenge 2, Site Safety Patrol, at the CTRL
@@ -129,28 +131,7 @@ The B2 carries an NVIDIA Orin ("byte"); our stack runs there in its own Docker c
 beside the organisers' stack and on Unitree's DDS domain 0. The operator's laptop is cabled to the
 robot's network.
 
-```mermaid
-flowchart LR
-    subgraph robot["Unitree B2 + Orin (Docker)"]
-        direction TB
-        drv["Drivers<br/>RS-Helios lidar, D455 on top,<br/>front and rear cameras (RTP H.264)"]
-        ad["sighthound_adapter<br/>sport API, postures, controller,<br/>watchdog, stop"]
-        loc["FAST-LIO2 + slam_toolbox"]
-        nav["Nav2"]
-        can["canopy world model<br/>+ inspection"]
-        drv --> loc --> nav --> ad
-        drv --> can
-    end
-    subgraph laptop["Operator laptop (GPU)"]
-        direction TB
-        sam["SAM 3.1<br/>segment_objects service"]
-        ui["NervROS app, RViz"]
-        estop["Keyboard stop"]
-    end
-    can <-- "keyframes / masks" --> sam
-    ui <-- "map, ladders, goals" --> robot
-    estop -- "adapter stop" --> ad
-```
+![On the robot: drivers, localization, Nav2, the adapter and canopy run on the B2's Orin in Docker; SAM 3.1, the NervROS app, RViz and a keyboard stop run on the operator's laptop](docs/media/robot.svg)
 
 What runs on the real B2 today:
 
@@ -168,12 +149,7 @@ What runs on the real B2 today:
 
 ### Localization
 
-```mermaid
-flowchart LR
-    L["Lidar + IMU"] --> F["FAST-LIO2<br/>odom → base_footprint"]
-    F --> SL["slam_toolbox<br/>2D map"]
-    SL --> M["map → odom"]
-```
+![Localization: lidar and IMU feed FAST-LIO2, which gives odom to base_footprint; slam_toolbox builds the 2D map and publishes map to odom](docs/media/localization.svg)
 
 FAST-LIO2 fuses lidar and IMU into smooth odometry; slam_toolbox corrects its drift against the 2D
 map and publishes `map → odom`. canopy saves the map with its world (ladders, coverage), so a
@@ -190,15 +166,7 @@ resumed session names every ladder as before.
 
 ### Inspecting a ladder
 
-```mermaid
-flowchart TB
-    A["Approach<br/>a pose off the ladder, facing it"] --> V["Views: level, look up<br/>fit footprint, stance, model"]
-    V --> N["Next station<br/>candidate spots round the box"]
-    N --> C{"free, reachable,<br/>clear sight?"}
-    C -- "yes" --> T["walk, face the ladder,<br/>save a view per posture"]
-    C -- "none left" --> H["views from where it stands"]
-    T --> N
-```
+![Inspecting a ladder: approach, first views, then station after station while one is free, reachable and in clear sight, walking there and saving a view per posture; when none is left, views from where it stands](docs/media/inspection.svg)
 
 - A standing ladder gets the front, the sides, the back and a view of its top; a lying one gets
   stations along both long sides and at both ends, looking down.
@@ -209,23 +177,62 @@ flowchart TB
 
 ### From photos to a verdict
 
-```mermaid
-flowchart LR
-    I["image index<br/>photos + poses"] --> O["Overview<br/>type, flags"]
-    O --> B["Per band: bottom, middle, top<br/>2 image sets (A, B)"]
-    B --> Z["Closer looks<br/>crops the model asks for"]
-    Z --> K["Second model<br/>confirms"]
-    K --> R["Rules<br/>PASS / FAIL / NEEDS_REVIEW"]
-```
+The review is NervROS's generic `review` module (Rust), set up for ladders in
+`sighthound_bringup/config/nervros/review/`: the checklist after DGUV Information 208-016 (17
+items, 12 of them mandatory), the rules, the prompts and the inspection form. It starts when a
+ladder's inspection ends.
 
-- The review splits each band's photos into two disjoint sets, so one bad photo cannot decide
-  alone, and asks the checklist items as questions with JSON answers: status, confidence, which
-  images show it.
-- Rules: FAIL when two answers agree on a defect; PASS only when every mandatory item was seen
-  safe in both sets, from enough sides, with high confidence, and confirmed by the second model;
-  everything else NEEDS_REVIEW. A lying ladder is FAIL. The label is read and reported but never
-  decides.
-- Every model call is logged with its images, so a run replays offline.
+![The review of one ladder: the photos split into two image sets, an overview and a screening of each height band by gpt-6.2-sol with closer looks at crops, a confirmation by gpt-6.1-terra, then fixed rules; the verdict feeds verdict.json, the protocol and the site report, and the label reader fills the protocol](docs/media/review.svg)
+
+| Step | Model | Asks and returns |
+|---|---|---|
+| Overview | `gpt-6.2-sol` | Per image set: the ladder type (Stehleiter, Anlegeleiter, ...) and any text in view |
+| Screen each band | `gpt-6.2-sol` | Bottom, middle and top, set A and set B apart: each checklist item of that band as `ok`, `defect`, `cannot_see` or `not_applicable`, with a confidence, the images that show it and a region |
+| Look closer | `gpt-6.2-sol` | The crops the model asked for, at most 3 turns and 8 crops per ladder |
+| Confirm | `gpt-6.1-terra` | Only when no defect was found: the type and the mandatory items over up to 6 photos; a defect only this model sees is asked again on each set |
+| Rules | none | Code: a pure function of the answers, below |
+| Label | none | After the verdict: OCR (RapidOCR, Tesseract), EAN barcodes and the round inspection sticker; fills the form, never decides |
+
+- Both models are OpenAI's (`sighthound_bringup/config/nervros/models.toml`), and no model sits in both chains. The
+  models only describe what they see: every answer is JSON checked against a schema, and an
+  unusable reply is asked once more with the reason.
+- Limits: 30 calls and 0.50 USD per ladder. Items left unanswered at a limit keep the ladder at
+  NEEDS_REVIEW.
+- Every call is logged in `review/<id>/calls/` (prompt, image hashes, raw reply, tokens, cost):
+  `nervros-cli review --replay` re-runs a review offline, without the network.
+
+![The rules: each checklist item is DEFECT, OK or UNCERTAIN; any defect or a ladder on the floor makes FAIL, every mandatory item OK with the type confirmed makes PASS, anything else NEEDS_REVIEW; the inspection form turns these into take out of use, repair, a competent person's check, or fit for use](docs/media/verdict.svg)
+
+What a review writes, per run in `data/runs/<run>/review/`:
+
+- `<id>/verdict.json`: the verdict and the operator's final word, the agreed type, every checklist
+  item's state with its reason, confidence, models and evidence photo ids, the conditions a PASS
+  still lacks, and the hashes of the checklist, rules and prompt it ran with.
+- `site.json`: every ladder with its verdict, pose, size and defects, FAIL first; a ladder found
+  but never inspected is NEEDS_REVIEW.
+- The protocol: nesseler's inspection form (after BGI 694) per ladder, in German and English, as
+  HTML and PDF, each row marked in order, defect, could not be judged, by hand or not applicable,
+  sealed by `evidence.sha256`.
+- Live: verdicts on `/inspection/verdicts`, pins on `/inspection/markers` (red, amber, green), and
+  the review window and site report in the NervROS app.
+
+```json
+{
+  "object": "L2",
+  "outcome": {
+    "verdict": "FAIL",
+    "agreed_type": "stehleiter",
+    "criteria": [
+      {"item": "rungs", "state": "DEFECT", "confidence": 0.857, "models": ["gpt-6.2-sol"],
+       "evidence": ["L2-001", "L2-002", "L2-003", "L2-004"],
+       "reason": "On the left-hand climbing face, two rungs are visible from the bottom, followed by a gap about twice the normal rung spacing."},
+      {"item": "stiles", "state": "UNCERTAIN", "reason": "gpt-6.2-sol was only medium sure"}
+    ]
+  },
+  "calls": 16,
+  "usd": 0.337
+}
+```
 
 ## Running it
 
