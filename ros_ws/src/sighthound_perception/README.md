@@ -150,7 +150,8 @@ purpose `label`.
 ## Configuration
 
 - `config/world_model.yaml`: canopy's values for the B2: keyframe rules, footprint radius,
-  speeds and dwell for planning, approach standoff, and the body box the self filter drops.
+  speeds and dwell for planning, approach standoff, the body box the self filter drops, and
+  ladders among the kinds clean-up keeps however low they lie (a ladder flat on the floor).
 - `config/detector.yaml`: the ladder phrases and SAM 3.1's score threshold, with how they were
   chosen (`tests/sim/score_segmentation.py` on simulated frames with true masks).
 - `config/stance.yaml`: the stance rule's thresholds, with how they were tuned; loaded by both

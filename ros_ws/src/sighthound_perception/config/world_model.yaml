@@ -80,3 +80,7 @@
       # site_flat test of 15 Nov two ladders were each mapped as two objects 0.20 and 0.32 m apart
       # at canopy's 0.10. The sites' ladders stand at least 0.83 m apart, box to box.
       merge_gap: 0.4
+    cleanup:
+      # A ladder lying flat tops out near canopy's floor_top (0.14 m; the venue's wooden double
+      # ladder lies 0.154 m high), and a fallen ladder is a hazard to report, never the floor.
+      flat_labels: ["rug", "mat", "carpet", "doormat", "ladder"]
