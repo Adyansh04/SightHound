@@ -37,13 +37,36 @@ Contents: [architecture at a glance](#architecture-at-a-glance) · [demo videos]
 
 ## Demo videos
 
-<!-- Video links: GitHub assets, to be added. -->
+All four run in Isaac Sim on the same stack as the robot, sped up as noted.
 
-| Run | NervROS window | RViz | Isaac Sim |
-|---|---|---|---|
-| The venue room, the full loop: explore, find the ladders (two standing, two on the floor), inspect each from several sides with postures, review, site report | _(link to come)_ | _(link to come)_ | _(link to come)_ |
-| The Entrance, a large gallery world with 14 ladders: a full exploration building the semantic map of the ground floor, sped up 15 times (four panels) | _(link to come)_ | | |
-| The real B2: postures, walking, FAST-LIO and Nav2 goals in the team's room, SAM 3.1 finding a ladder in the robot's own camera | _(link to come)_ | _(link to come)_ | |
+### The venue room: the full loop
+
+The B2 explores the room, finds the ladders (two standing, two on the floor), inspects each from
+several sides with postures and reviews them. Isaac Sim's chase camera, RViz and the NervROS app
+side by side, 10 times faster.
+
+https://github.com/user-attachments/assets/e82d1c92-8af8-4260-8329-302a1f20e3fa
+
+### Inspecting a ladder
+
+One ladder close up: the robot walks to free stations round it, faces it, tilts its body to look up
+and down and keeps the sharpest frames, 4 times faster.
+
+https://github.com/user-attachments/assets/e7910a5a-80ca-4738-94bc-eec59831b2ab
+
+### The review and the site report
+
+The NervROS app's review of six ladders, four from the venue room in simulation and two
+photographed by the real B2: each verdict with its reasons and photos, and the site report.
+
+https://github.com/user-attachments/assets/6fd39398-0c2d-4f69-ac83-afcc79041d53
+
+### The Entrance: exploration
+
+A large gallery world with 14 ladders and site equipment, explored with five cameras into canopy's
+semantic map of the ground floor, 15 times faster.
+
+https://github.com/user-attachments/assets/ad7f9d8b-a7ce-4bd4-8273-2870132083ab
 
 ## What we built
 
