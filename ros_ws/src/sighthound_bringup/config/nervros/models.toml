@@ -1,17 +1,17 @@
 # The models NervROS asks (nervros.toml [models]): OpenAI's, in every role. Key files hold the
 # bare key and are never printed; a provider whose key file is missing is left out with its models.
 
-# The key holds 75 USD of credit for the whole hackathon. NervROS stops at 60 of it, counted in its
-# own file, so tests and anything outside NervROS keep a margin. The key file stays outside the
-# repo. Reasoning models take the reply's cap only as max_completion_tokens, and no temperature
+# NervROS stops asking when its own count of the spend reaches the budget below (usd), so tests and
+# anything outside NervROS keep a margin of the key's credit. The key file stays outside the repo.
+# Reasoning models take the reply's cap only as max_completion_tokens, and no temperature
 # (none is set). The API does not train on what it is sent: real site images may go here.
 [[provider]]
 id = "openai"
 kind = "openai_compat"
 base_url = "https://api.openai.com/v1"
-key = { file = "~/api_keys/openai_sighthound_1.key" }
+key = { file = "~/.config/sighthound/openai.key" }
 timeout_s = 120
-budget = { usd = 60.0, spent_file = "~/.config/nervros/sighthound-openai-spend.json" }
+budget = { usd = 60.0, spent_file = "~/.config/sighthound/openai-spend.json" }
 
 # US dollars per million tokens, standard tier (developers.openai.com/api/docs/pricing, 23 Nov):
 # cached input a twentieth of input, a cache write 1.25 times input.

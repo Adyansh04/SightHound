@@ -18,7 +18,10 @@ from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-SHARE = Path(get_package_share_directory('sighthound_dataset'))
+
+def share() -> Path:
+    """Return this package's share folder."""
+    return Path(get_package_share_directory('sighthound_dataset'))
 
 
 def sensors() -> dict:
@@ -27,12 +30,15 @@ def sensors() -> dict:
     return yaml.safe_load(path.read_text())['sensors']
 
 
-def topics(profile: str, cameras: list[str]) -> list[str]:
+def record_config() -> dict:
+    """Return config/record.yaml."""
+    return yaml.safe_load((share() / 'config' / 'record.yaml').read_text())
+
+
+def topics(config: dict, profile_sensors: dict, profile: str, cameras: list[str]) -> list[str]:
     """Return a profile's topics, its groups expanded from config/record.yaml and the sensors."""
-    config = yaml.safe_load((SHARE / 'config' / 'record.yaml').read_text())
     if profile not in config['profiles']:
         raise RuntimeError(f"profile {profile!r} not among {sorted(config['profiles'])}")
-    profile_sensors = sensors()
     names = [c['name'] for c in profile_sensors['cameras']]
     unknown = [c for c in cameras if c not in names]
     if unknown:
@@ -66,7 +72,7 @@ def session(context) -> list:
         f'{profile}_{time.strftime("%Y%m%d_%H%M%S")}'
     )
     folder.mkdir(parents=True, exist_ok=False)
-    recorded = topics(profile, cameras)
+    recorded = topics(record_config(), sensors(), profile, cameras)
     (folder / 'session.yaml').write_text(
         yaml.safe_dump(
             {
@@ -78,7 +84,7 @@ def session(context) -> list:
             sort_keys=False,
         )
     )
-    remote = SHARE / 'config' / 'remote_actions.yaml'
+    remote = share() / 'config' / 'remote_actions.yaml'
     sim_time = LaunchConfiguration('use_sim_time').perform(context) == 'true'
     clock = ['--use-sim-time'] if sim_time else []
     return [
@@ -89,11 +95,12 @@ def session(context) -> list:
             name='snapshot',
             output='screen',
             parameters=[
+                str(share() / 'config' / 'snapshot.yaml'),
                 {
                     'out_dir': str(folder / 'snapshots'),
                     'cameras': cameras or [''],
                     'use_sim_time': sim_time,
-                }
+                },
             ],
         ),
         Node(
@@ -135,7 +142,7 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument(
                 'profile',
                 default_value='gait',
-                choices=['gait', 'mapping', 'sensors', 'ladder', 'replay'],
+                choices=list(record_config()['profiles']),
                 description='What to record (config/record.yaml): gait is the '
                 "robot's state, mapping adds the lidar, sensors and "
                 'ladder add every camera raw, replay is the raw sensors '
@@ -149,8 +156,8 @@ def generate_launch_description() -> LaunchDescription:
             ),
             DeclareLaunchArgument(
                 'out',
-                default_value='/sighthound/data/recordings',
-                description='Where the session folder is made',
+                default_value='data/recordings',
+                description='Where the session folder is made (relative to the working directory)',
             ),
             DeclareLaunchArgument(
                 'remote',

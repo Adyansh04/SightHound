@@ -68,7 +68,20 @@ class RemoteActions(Node):
             )
         )
         self.presets = list(
-            self.declare_parameter('posture_presets', ['neutral', 'look_down', 'look_up']).value
+            self.declare_parameter(
+                'posture_presets',
+                [
+                    'neutral',
+                    'look_down',
+                    'look_up',
+                    'crouch',
+                    'tall',
+                    'lean_left',
+                    'lean_right',
+                    'turn_left',
+                    'turn_right',
+                ],
+            ).value
         )
         self.snapshots = self.create_client(
             Trigger, self.declare_parameter('snapshot_service', '/snapshot/take').value

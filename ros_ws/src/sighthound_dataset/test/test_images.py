@@ -2,7 +2,6 @@
 
 import numpy as np
 import pytest
-
 from sighthound_dataset.images import depth_mm, to_array, to_bgr
 
 

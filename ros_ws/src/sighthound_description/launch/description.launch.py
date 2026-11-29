@@ -11,7 +11,6 @@ import math
 from pathlib import Path
 
 import yaml
-
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
@@ -20,49 +19,96 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
+def mounts(sensors: dict) -> list[dict]:
+    """Return the static transforms the sensor profile asks for.
+
+    The lidar driver's frame on the URDF's lidar link, at the profile's mount offset. Each
+    camera's colour (and aligned depth) frame as realsense2_camera stamps it, on the URDF frame
+    of its mount: the same pose, so the URDF frame stays the one to measure; or the profile's
+    optical frame and pose, which the driver itself publishes on the robot. The simulator-only
+    cameras (sim_cameras) get their frames under the simulator only.
+    """
+    lidar = sensors['lidar']
+    found = [
+        {
+            'name': 'lidar_mount',
+            'parent': lidar['frame'],
+            'child': lidar['frame_id'],
+            'xyz_m': list(lidar.get('mount_offset_m', (0.0, 0.0, 0.0))),
+            'rpy_deg': [0, 0, 0],
+            'sim_only': False,
+        }
+    ]
+    sim_only = [c['name'] for c in sensors.get('sim_cameras', [])]
+    for camera in sensors['cameras'] + sensors.get('sim_cameras', []):
+        optical = camera.get('optical')
+        found.append(
+            {
+                'name': f'{camera["name"]}_mount',
+                'parent': camera['frame'],
+                'child': optical['frame'] if optical else f'{camera["name"]}_color_optical_frame',
+                'xyz_m': list(optical['xyz_m']) if optical else [0.0, 0.0, 0.0],
+                'rpy_deg': list(optical['rpy_deg']) if optical else [0, 0, 0],
+                'sim_only': optical is not None or camera['name'] in sim_only,
+            }
+        )
+    return found
+
+
+def mount_node(mount: dict) -> Node:
+    """Return the static_transform_publisher of one mount."""
+    x, y, z = (str(v) for v in mount['xyz_m'])
+    roll, pitch, yaw = (str(math.radians(v)) for v in mount['rpy_deg'])
+    return Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name=mount['name'],
+        condition=IfCondition(LaunchConfiguration('use_sim_time')) if mount['sim_only'] else None,
+        arguments=[
+            '--x',
+            x,
+            '--y',
+            y,
+            '--z',
+            z,
+            '--roll',
+            roll,
+            '--pitch',
+            pitch,
+            '--yaw',
+            yaw,
+            '--frame-id',
+            mount['parent'],
+            '--child-frame-id',
+            mount['child'],
+        ],
+        parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}],
+    )
+
+
 def generate_launch_description() -> LaunchDescription:
     share = Path(get_package_share_directory('sighthound_description'))
     urdf = share / 'urdf' / 'b2.urdf'
     sensors = yaml.safe_load((share / 'config' / 'sensors.yaml').read_text())['sensors']
-    lidar = sensors['lidar']
-    # The lidar driver's frame on the URDF's lidar link, at the profile's mount offset.
-    x, y, z = (str(v) for v in lidar.get('mount_offset_m', (0.0, 0.0, 0.0)))
-    # Each camera's colour (and aligned depth) frame as realsense2_camera stamps it, on the URDF
-    # frame of its mount: the same pose, so the URDF frame stays the one to measure; or the
-    # profile's optical frame and pose, which the driver itself publishes on the robot.
-    cameras = []
-    # The simulator-only cameras (sim_cameras) get their frames under the simulator only.
-    sim_only = [c['name'] for c in sensors.get('sim_cameras', [])]
-    for camera in sensors['cameras'] + sensors.get('sim_cameras', []):
-        optical = camera.get('optical')
-        if optical is None:
-            cameras.append(Node(
-                package='tf2_ros', executable='static_transform_publisher',
-                name=f'{camera["name"]}_mount',
-                condition=IfCondition(LaunchConfiguration('use_sim_time'))
-                if camera['name'] in sim_only else None,
-                arguments=['--frame-id', camera['frame'],
-                           '--child-frame-id', f'{camera["name"]}_color_optical_frame'],
-                parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}]))
-            continue
-        x, y, z = (str(v) for v in optical['xyz_m'])
-        roll, pitch, yaw = (str(math.radians(v)) for v in optical['rpy_deg'])
-        cameras.append(Node(
-            package='tf2_ros', executable='static_transform_publisher',
-            name=f'{camera["name"]}_mount', condition=IfCondition(LaunchConfiguration('use_sim_time')),
-            arguments=['--x', x, '--y', y, '--z', z, '--roll', roll, '--pitch', pitch,
-                       '--yaw', yaw, '--frame-id', camera['frame'],
-                       '--child-frame-id', optical['frame']],
-            parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}]))
-    return LaunchDescription([
-        DeclareLaunchArgument('use_sim_time', default_value='true', choices=['true', 'false'],
-                              description='true against the simulator (/clock), false on the robot'),
-        Node(package='robot_state_publisher', executable='robot_state_publisher', output='screen',
-             parameters=[{'robot_description': urdf.read_text(),
-                          'use_sim_time': LaunchConfiguration('use_sim_time')}]),
-        Node(package='tf2_ros', executable='static_transform_publisher', name='lidar_mount',
-             arguments=['--x', x, '--y', y, '--z', z, '--frame-id', lidar['frame'],
-                        '--child-frame-id', lidar['frame_id']],
-             parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}]),
-        *cameras,
-    ])
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument(
+                'use_sim_time',
+                default_value='true',
+                choices=['true', 'false'],
+                description='true against the simulator (/clock), false on the robot',
+            ),
+            Node(
+                package='robot_state_publisher',
+                executable='robot_state_publisher',
+                output='screen',
+                parameters=[
+                    {
+                        'robot_description': urdf.read_text(),
+                        'use_sim_time': LaunchConfiguration('use_sim_time'),
+                    }
+                ],
+            ),
+            *(mount_node(m) for m in mounts(sensors)),
+        ]
+    )

@@ -19,8 +19,11 @@ def test_every_sensor_frame_is_in_the_urdf():
 
 def test_the_urdf_has_the_b2s_twelve_motors_and_mass():
     revolute = [j for j in URDF.findall('joint') if j.get('type') == 'revolute']
-    mass = sum(float(link.find('inertial/mass').get('value'))
-               for link in URDF.findall('link') if link.find('inertial') is not None)
+    mass = sum(
+        float(link.find('inertial/mass').get('value'))
+        for link in URDF.findall('link')
+        if link.find('inertial') is not None
+    )
     assert len(revolute) == 12
     assert abs(mass - 74.58) < 0.05
 

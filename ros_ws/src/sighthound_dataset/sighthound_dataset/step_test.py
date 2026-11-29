@@ -1,5 +1,5 @@
 """Small velocity steps through the adapter, for the gait's response on the real robot once the
-adapter's first checks have passed (docs/guides/on-site-checks.md, section 3): each step of a
+adapter's first checks have passed (docs/guides/robot.md): each step of a
 session file is shown and waits for Enter, then goes out on ``/cmd_vel`` at 20 Hz for its time and
 stops; each is marked on ``/dataset/marks`` for the report. Ctrl-C stops sending at once, and the
 adapter's watchdog stops the robot within 0.25 s. An e-stop (the remote's R1+R2, or

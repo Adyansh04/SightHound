@@ -1,7 +1,6 @@
 """The bag report's arithmetic on synthetic data, without ROS."""
 
 import numpy as np
-
 from sighthound_dataset.analysis import Series, floor_noise_m, rate_stats, response, steps_of
 
 

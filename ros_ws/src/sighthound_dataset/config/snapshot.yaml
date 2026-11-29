@@ -1,0 +1,11 @@
+# The snapshot node (snapshot.py); record.launch.py overrides out_dir and cameras per session.
+snapshot:
+  ros__parameters:
+    # Where the snapshots go, relative to the working directory.
+    out_dir: "data/snapshots"
+    # TF frames each camera's pose is written in, beside its snapshot.
+    frames: ["map", "odom"]
+    # s: a stream older than this is left out of a snapshot.
+    max_age_s: 1.0
+    # Camera names of the sensor profile to keep; [""] keeps all.
+    cameras: [""]

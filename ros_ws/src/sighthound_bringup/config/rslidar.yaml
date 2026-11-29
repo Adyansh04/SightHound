@@ -23,7 +23,7 @@ lidar:
       use_lidar_clock: false
       # Points without a return are dropped; each point keeps its ring and its time (XYZIRT).
       dense_points: true
-      # The cloud's stamp is its first point's time, as in the organisers' bag of 28 Nov 2026.
+      # The cloud's stamp is its first point's time, as in the robot's bags.
       ts_first_point: true
     ros:
       ros_frame_id: lidar_link

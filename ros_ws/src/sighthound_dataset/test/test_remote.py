@@ -3,7 +3,6 @@
 import struct
 
 import pytest
-
 from sighthound_dataset.remote import (
     BUTTONS,
     Combo,
