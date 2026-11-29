@@ -59,8 +59,9 @@ adapter:
       # Ramp rates: rad/s, m/s ("ramp, don't snap").
       angle_rate_rps: 0.4
       height_rate_mps: 0.1
-      # Settled: the measured attitude within this of the target (rad) for settle_hold_s.
-      settle_tolerance_rad: 0.03
+      # Settled: the measured attitude within this of the target (rad) for settle_hold_s. On the
+      # B2 the trunk came back to within 0.04 rad of its stance after look_down (29 Nov 2026).
+      settle_tolerance_rad: 0.05
       settle_hold_s: 0.3
       settle_timeout_s: 5.0
       # Standing still: base speed below this (m/s) for still_time_s.
