@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 488" width="960" height="488" role="img" aria-labelledby="title desc">
+<title id="title">SightHound architecture</title>
+<desc id="desc">On the B2, the sensors feed localization, navigation and the robot adapter, and perception and inspection. On the operator side, SAM 3.1 segments the camera frames, the review judges the evidence, and the NervROS agent sends one approved mission.</desc>
+<style>
+svg{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+.bg{fill:#fff;stroke:#d0d7de}
+.box{fill:#f6f8fa;stroke:#d0d7de;stroke-width:1.5}
+.lbl{font-size:13px;font-weight:600;fill:#59636e}
+.n{fill:#ddf4ff;stroke:#54aeff;stroke-width:1.5}
+.o{fill:#fff8c5;stroke:#d4a72c;stroke-width:1.5}
+.w{fill:#ffebe9;stroke:#ff8182;stroke-width:1.5}
+.t{font-size:15px;font-weight:600;fill:#1f2328}
+.s{font-size:12px;fill:#59636e}
+.e{fill:none;stroke:#8c959f;stroke-width:2;stroke-dasharray:7 5;animation:f .9s linear infinite}
+.m{fill:none;stroke:#8250df;stroke-width:2.5;stroke-dasharray:7 5;animation:f .9s linear infinite}
+.ah{fill:#8c959f}.mh{fill:#8250df}
+.el{font-size:12px;font-style:italic;fill:#59636e}
+.ml{font-size:12px;font-weight:600;fill:#8250df}
+.d{fill:#0969da}.dm{fill:#8250df}
+.lb{fill:#f6f8fa}
+@keyframes f{to{stroke-dashoffset:-12}}
+@media (prefers-color-scheme:dark){
+.bg{fill:#0d1117;stroke:#30363d}
+.box{fill:#161b22;stroke:#30363d}
+.lbl,.s,.el{fill:#9198a1}
+.n{fill:#0c2d6b;stroke:#4493f8}
+.o{fill:#3b2e00;stroke:#bb8009}
+.w{fill:#4c1515;stroke:#f85149}
+.t{fill:#e6edf3}
+.e{stroke:#6e7681}.ah{fill:#6e7681}
+.m{stroke:#ab7df8}.mh,.dm,.ml{fill:#ab7df8}
+.d{fill:#4493f8}
+.lb{fill:#161b22}
+}
+</style>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path class="ah" d="M0,0L10,5L0,10z"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path class="mh" d="M0,0L10,5L0,10z"/></marker>
+</defs>
+<rect class="bg" x=".5" y=".5" width="959" height="487" rx="12"/>
+<rect class="box" x="16" y="16" width="928" height="284" rx="10"/>
+<text class="lbl" x="36" y="44">On the robot: Unitree B2 and its Jetson Orin</text>
+<rect class="box" x="16" y="324" width="928" height="148" rx="10"/>
+
+<path class="e" d="M228,100H273" marker-end="url(#a)"/>
+<path class="e" d="M456,100H501" marker-end="url(#a)"/>
+<path class="e" d="M684,100H729" marker-end="url(#a)"/>
+<path class="e" d="M138,136V193" marker-end="url(#a)"/>
+<path class="e" d="M228,232H501" marker-end="url(#a)"/>
+<path class="e" d="M594,196V139" marker-end="url(#a)"/>
+<path class="e" d="M130,268V373" marker-end="url(#a)"/>
+<path class="e" d="M146,376V271" marker-end="url(#a)"/>
+<path class="e" d="M594,268V373" marker-end="url(#a)"/>
+<path class="e" d="M684,412H729" marker-end="url(#a)"/>
+<path class="m" d="M822,376V232H687" marker-end="url(#am)"/>
+<rect class="lb" x="28" y="337" width="268" height="22"/>
+<text class="lbl" x="36" y="352">Operator side: a laptop or a GPU server</text>
+<text class="el" x="366" y="223" text-anchor="middle">ladders on /ladders</text>
+<text class="el" x="604" y="172">goals</text>
+<text class="el" x="156" y="316">frames and masks</text>
+<text class="el" x="604" y="316">photos, depth, labels</text>
+<text class="ml" x="832" y="264">one approved</text>
+<text class="ml" x="832" y="279">mission</text>
+
+<circle class="d" r="4.5"><animateMotion dur="3s" repeatCount="indefinite" path="M228,100H732"/></circle>
+<circle class="d" r="4.5"><animateMotion dur="6s" repeatCount="indefinite" path="M138,136V232H594V412H822"/></circle>
+<circle class="dm" r="5"><animateMotion dur="3s" repeatCount="indefinite" path="M822,376V232H594"/></circle>
+
+<rect class="n" x="48" y="64" width="180" height="72" rx="8"/>
+<text class="t" x="138" y="94" text-anchor="middle">Sensors</text>
+<text class="s" x="138" y="116" text-anchor="middle">lidar, IMU, 5 cameras</text>
+<rect class="n" x="276" y="64" width="180" height="72" rx="8"/>
+<text class="t" x="366" y="94" text-anchor="middle">Localization</text>
+<text class="s" x="366" y="116" text-anchor="middle">FAST-LIO2 + slam_toolbox</text>
+<rect class="n" x="504" y="64" width="180" height="72" rx="8"/>
+<text class="t" x="594" y="94" text-anchor="middle">Navigation</text>
+<text class="s" x="594" y="116" text-anchor="middle">Nav2: plan, walk, align</text>
+<rect class="w" x="732" y="64" width="180" height="72" rx="8"/>
+<text class="t" x="822" y="88" text-anchor="middle">Robot adapter</text>
+<text class="s" x="822" y="108" text-anchor="middle">the only motion interface</text>
+<text class="s" x="822" y="124" text-anchor="middle">speed caps, watchdog, stop</text>
+<rect class="n" x="48" y="196" width="180" height="72" rx="8"/>
+<text class="t" x="138" y="220" text-anchor="middle">Perception</text>
+<text class="s" x="138" y="240" text-anchor="middle">canopy world model</text>
+<text class="s" x="138" y="256" text-anchor="middle">ladder fit, stance, model</text>
+<rect class="n" x="504" y="196" width="180" height="72" rx="8"/>
+<text class="t" x="594" y="220" text-anchor="middle">Inspection</text>
+<text class="s" x="594" y="240" text-anchor="middle">stations, postures</text>
+<text class="s" x="594" y="256" text-anchor="middle">sharpest frames, label</text>
+<rect class="o" x="48" y="376" width="180" height="72" rx="8"/>
+<text class="t" x="138" y="406" text-anchor="middle">SAM 3.1</text>
+<text class="s" x="138" y="428" text-anchor="middle">segmentation on a GPU</text>
+<rect class="o" x="504" y="376" width="180" height="72" rx="8"/>
+<text class="t" x="594" y="400" text-anchor="middle">Review</text>
+<text class="s" x="594" y="420" text-anchor="middle">vision models, checklist</text>
+<text class="s" x="594" y="436" text-anchor="middle">fixed verdict rules</text>
+<rect class="o" x="732" y="376" width="180" height="72" rx="8"/>
+<text class="t" x="822" y="400" text-anchor="middle">NervROS agent</text>
+<text class="s" x="822" y="420" text-anchor="middle">chat, missions</text>
+<text class="s" x="822" y="436" text-anchor="middle">3D view, site report</text>
+</svg>

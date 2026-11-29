@@ -18,25 +18,7 @@ Contents: [architecture at a glance](#architecture-at-a-glance) · [demo videos]
 
 ## Architecture at a glance
 
-```mermaid
-flowchart TB
-    subgraph robot["On the robot: Unitree B2 + Orin"]
-        S["Sensors<br/>lidar, IMU, 5 cameras"] --> L["Localization<br/>FAST-LIO2 + slam_toolbox"]
-        L --> N["Navigation<br/>Nav2"]
-        N --> A["Robot adapter<br/>the only motion interface"]
-        S --> P["Perception<br/>canopy world model,<br/>ladder fit, stance, model"]
-        P --> I["Inspection<br/>stations, postures, evidence"]
-        I --> N
-    end
-    subgraph op["Operator side"]
-        G["SAM 3.1<br/>segmentation on a GPU"]
-        R["Review<br/>vision models + fixed rules"]
-        U["NervROS agent<br/>chat, missions, 3D view, report"]
-    end
-    P <--> G
-    I --> R --> U
-    U -- "one approved mission" --> I
-```
+![SightHound's architecture: on the B2, the sensors feed localization, navigation and the robot adapter, and perception and inspection; on the operator side, SAM 3.1 segments the camera frames, the review judges the evidence and the NervROS agent sends one approved mission](docs/media/architecture.svg)
 
 - **One request, one approval.** The NervROS agent turns "inspect every ladder" into a mission of
   the robot's behaviour-tree skills, and the robot runs it on its own.
@@ -95,32 +77,7 @@ B2 from the same code; only the robot adapter's backend differs.
 
 One request and one approval, then the B2 runs the whole patrol on its own:
 
-```mermaid
-flowchart LR
-    subgraph s1["1 · Move safely"]
-        direction TB
-        a1["Unitree B2 or Isaac Sim<br/>lidar, IMU, 5 cameras"] --> a2["Localize<br/>FAST-LIO2 + slam_toolbox"]
-        a2 --> a3["Navigate<br/>Nav2: plan, walk, align"]
-    end
-    subgraph s2["2 · Find every ladder"]
-        direction TB
-        b1["Explore<br/>canopy picks viewpoints"] --> b2["Segment<br/>SAM 3.1 masks"]
-        b2 --> b3["Map<br/>ladders on /ladders"]
-    end
-    subgraph s3["3 · Inspect each one"]
-        direction TB
-        c1["Fit and match<br/>footprint, stance, model"] --> c2["Plan stations<br/>sides, top, ends"]
-        c2 --> c3["Capture<br/>face it, tilt, sharpest frames, label"]
-    end
-    subgraph s4["4 · Judge and report"]
-        direction TB
-        d1["Review<br/>vision models answer the checklist"] --> d2["Rules<br/>PASS, FAIL or NEEDS_REVIEW"]
-        d2 --> d3["Report<br/>protocol, site report, 3D view"]
-    end
-    s1 --> s2 --> s3 --> s4
-    ag(["NervROS agent<br/>request to mission"]) -.-> s2
-    ag -.-> s3
-```
+![How a patrol runs: move safely, find every ladder, inspect each one, judge and report; the NervROS agent turns one request into the mission for stages two and three](docs/media/pipeline.svg)
 
 | Step | What does it | Where |
 |---|---|---|
