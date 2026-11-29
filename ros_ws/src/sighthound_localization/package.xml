@@ -9,7 +9,7 @@
     publisher (from FAST-LIO2, sport mode or the simulator's truth). See README.
   </description>
   <maintainer email="gupta.adyansh@gmail.com">Adyansh</maintainer>
-  <license>BSD-3-Clause</license>
+  <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 

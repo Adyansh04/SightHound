@@ -5,7 +5,7 @@
   <version>0.1.0</version>
   <description>Composes the B2's stack (description, adapter, odometry, navigation) for the simulator or the robot.</description>
   <maintainer email="gupta.adyansh@gmail.com">Adyansh</maintainer>
-  <license>BSD-3-Clause</license>
+  <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 

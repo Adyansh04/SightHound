@@ -5,7 +5,7 @@
   <version>0.1.0</version>
   <description>The Unitree B2's description and the one sensor profile the simulator and the stack read.</description>
   <maintainer email="gupta.adyansh@gmail.com">Adyansh04</maintainer>
-  <license>BSD-3-Clause</license>
+  <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <exec_depend>robot_state_publisher</exec_depend>

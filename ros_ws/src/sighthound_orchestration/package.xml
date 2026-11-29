@@ -10,7 +10,7 @@
     that runs those missions for the NervROS agent.
   </description>
   <maintainer email="gupta.adyansh@gmail.com">Adyansh</maintainer>
-  <license>BSD-3-Clause</license>
+  <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 

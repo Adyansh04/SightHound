@@ -19,7 +19,7 @@ setup(
     maintainer='Adyansh',
     maintainer_email='gupta.adyansh@gmail.com',
     description='A vision-language model on the ladders whose stance geometry left unknown.',
-    license='BSD-3-Clause',
+    license='Apache-2.0',
     tests_require=['pytest'],
     entry_points={'console_scripts': [f'stance_checker = {PACKAGE}.stance_checker:main']},
 )
