@@ -8,15 +8,20 @@
 #include <cmath>
 #include <cstddef>
 #include <exception>
+#include <initializer_list>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
+#include "geometry_msgs/msg/transform_stamped.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/point_cloud2.hpp"
 #include "sighthound_localization/lidar_cloud.hpp"
+#include "sighthound_localization/odom_math.hpp"
+#include "tf2/exceptions.h"
 #include "tf2_ros/buffer.h"
 #include "tf2_ros/transform_listener.h"
 
@@ -47,6 +52,19 @@ public:
         min_range_m_ = declare_parameter<double>("min_range_m", 0.1);
         max_range_m_ = declare_parameter<double>("max_range_m", 0.0);
         max_stamp_lag_s_ = declare_parameter<double>("max_stamp_lag_s", 0.5);
+        const std::initializer_list<std::tuple<const char *, double, double, double>> ranges{
+            {"min_range_m", min_range_m_, 0.0, 100.0},
+            {"max_range_m", max_range_m_, 0.0, 1000.0},
+            {"time_scale_s", layout_.time_scale_s, 1e-12, 1.0},
+            {"max_stamp_lag_s", max_stamp_lag_s_, 0.0, 60.0},
+        };
+        for (const auto & [name, value, lo, hi] : ranges)
+        {
+            if (const auto error = rangeError(name, value, lo, hi))
+            {
+                throw std::invalid_argument(*error);
+            }
+        }
         if (box_min.size() != 3 || box_max.size() != 3)
         {
             throw std::invalid_argument("body_box_min_m and body_box_max_m need three values each");
@@ -126,8 +144,18 @@ private:
                 cloud_frame.c_str());
             return false;
         }
-        const auto tf =
-            tf_buffer_->lookupTransform(base_frame_id_, cloud_frame, tf2::TimePointZero);
+        geometry_msgs::msg::TransformStamped tf;
+        try
+        {
+            tf = tf_buffer_->lookupTransform(base_frame_id_, cloud_frame, tf2::TimePointZero);
+        }
+        catch (const tf2::TransformException & e)
+        {
+            // The transform can drop out of the buffer between the check and the lookup.
+            RCLCPP_WARN_THROTTLE(
+                get_logger(), steady_clock_, 5000, "Body box not placed: %s", e.what());
+            return false;
+        }
         const auto & q = tf.transform.rotation;
         const double xx = q.x * q.x;
         const double yy = q.y * q.y;

@@ -19,10 +19,15 @@ odometry_publisher:
     max_tilt_deg: 80.0
     # Per LiDAR sample: about a 2 s time constant at 10 Hz pulling FAST-LIO's tilt to the IMU's.
     tilt_correction_gain: 0.05
+    # Hz: how often the timer looks for a new sample to publish; odom goes out once per source
+    # stamp (FAST-LIO's 10 Hz), so a higher rate only shortens the wait for it.
     publish_rate_hz: 50.0
-    publish_odom_msg: true
-    # ms without a new sample before publishing stops: FAST-LIO runs at 10 Hz.
+    # ms of ROS time (simulated time in the simulator) without a new stamp before publishing
+    # stops: five FAST-LIO periods (10 Hz).
     source_timeout_ms: 500.0
+    # ms of wall time without a new stamp before publishing stops; it still runs when the ROS
+    # clock is frozen. Long enough for FAST-LIO's period at the simulator's slowest real-time
+    # factor (0.8 today).
     wall_timeout_ms: 2000.0
     # A FAST-LIO sample implying more than these since the last good one is dropped as a
     # diverged match (m/s, rad/s): well above the adapter's caps (0.4 m/s planar, 0.6 rad/s)
@@ -32,3 +37,5 @@ odometry_publisher:
     # Placeholders, not characterisations (Nav2 rejects all-zero covariances).
     pose_covariance: 1.0e-3
     twist_covariance: 1.0e-2
+    # Whether the node configures and activates itself at start; localization.launch.py sets it.
+    autostart: false

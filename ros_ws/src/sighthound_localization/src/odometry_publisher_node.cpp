@@ -10,10 +10,16 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <format>
+#include <initializer_list>
 #include <numbers>
 #include <optional>
+#include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
+
+#include "lifecycle_msgs/msg/state.hpp"
 
 namespace sighthound_localization
 {
@@ -31,12 +37,18 @@ rclcpp::QoS baseStateQos()
 std::optional<Quaternion> normalisedAttitude(const geometry_msgs::msg::Quaternion & q)
 {
     const double norm2 = (q.w * q.w) + (q.x * q.x) + (q.y * q.y) + (q.z * q.z);
-    if (!std::isfinite(norm2) || norm2 < 0.5)
+    if (!std::isfinite(norm2) || norm2 < kMinQuaternionNorm2)
     {
         return std::nullopt;
     }
     const double inv = 1.0 / std::sqrt(norm2);
     return Quaternion{q.x * inv, q.y * inv, q.z * inv, q.w * inv};
+}
+
+double wallNowS()
+{
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
 }
 }  // namespace
 
@@ -48,32 +60,34 @@ OdometryPublisher::OdometryPublisher(const rclcpp::NodeOptions & options)
     // REP-105 ground projection, the base frame Nav2 and slam_toolbox expect.
     declare_parameter<std::string>("base_frame_id", "base_footprint");
     // Empty means one edge carrying the full pose; naming a link splits it (see GroundSplit).
-    declare_parameter<std::string>("body_frame_id", "");
+    declare_parameter<std::string>("body_frame_id", "base_link");
     declare_parameter<double>("max_tilt_deg", 80.0);
     // Empty means the LiDAR odometry already reports the frame this node publishes.
-    declare_parameter<std::string>("lidar_body_frame_id", "");
+    declare_parameter<std::string>("lidar_body_frame_id", "imu_link");
     // fast_lio only: body height above the floor at the latch. FAST-LIO's origin knows no floor.
-    declare_parameter<double>("start_height_m", 0.0);
+    declare_parameter<double>("start_height_m", 0.55);
     // Feet in TF give the body height above the floor on a walking robot, whatever the LiDAR
     // odometry's z drifts to; empty takes it from the odometry.
-    declare_parameter<std::vector<std::string>>("foot_frame_ids", std::vector<std::string>{});
-    declare_parameter<double>("sole_below_foot_m", 0.0);
+    declare_parameter<std::vector<std::string>>(
+        "foot_frame_ids", std::vector<std::string>{"FL_foot", "FR_foot", "RL_foot", "RR_foot"});
+    declare_parameter<double>("sole_below_foot_m", 0.032);
     // Per-sample slerp toward the IMU's tilt; must stay slow, see levelledAttitude().
     declare_parameter<double>("tilt_correction_gain", 0.05);
     declare_parameter<double>("publish_rate_hz", 50.0);
-    declare_parameter<bool>("publish_odom_msg", true);
-    declare_parameter<double>("source_timeout_ms", 200.0);
+    declare_parameter<double>("source_timeout_ms", 500.0);
     declare_parameter<double>("wall_timeout_ms", 2000.0);
     declare_parameter<double>("max_speed_mps", 2.0);
     declare_parameter<double>("max_yaw_rate_rps", 4.0);
-    declare_parameter<double>("pose_covariance", 1.0e-6);
-    declare_parameter<double>("twist_covariance", 1.0e-6);
+    declare_parameter<double>("pose_covariance", 1.0e-3);
+    declare_parameter<double>("twist_covariance", 1.0e-2);
+    declare_parameter<bool>("autostart", false);
 }
 
 bool OdometryPublisher::readParameters()
 {
     const std::string source_name = get_parameter("odometry_source").as_string();
-    if (!parseOdometrySource(source_name, source_))
+    const std::optional<OdometrySource> source = parseOdometrySource(source_name);
+    if (!source)
     {
         RCLCPP_ERROR(
             get_logger(),
@@ -83,6 +97,7 @@ bool OdometryPublisher::readParameters()
             source_name.c_str());
         return false;
     }
+    source_ = *source;
 
     start_height_m_ = get_parameter("start_height_m").as_double();
     tilt_correction_gain_ = get_parameter("tilt_correction_gain").as_double();
@@ -99,26 +114,31 @@ bool OdometryPublisher::readParameters()
     }
     max_tilt_rad_ = get_parameter("max_tilt_deg").as_double() * std::numbers::pi / 180.0;
     publish_rate_hz_ = get_parameter("publish_rate_hz").as_double();
-    publish_odom_msg_ = get_parameter("publish_odom_msg").as_bool();
-    source_timeout_s_ = get_parameter("source_timeout_ms").as_double() / 1000.0;
-    wall_timeout_s_ = get_parameter("wall_timeout_ms").as_double() / 1000.0;
+    const double source_timeout_ms = get_parameter("source_timeout_ms").as_double();
+    const double wall_timeout_ms = get_parameter("wall_timeout_ms").as_double();
     max_speed_mps_ = get_parameter("max_speed_mps").as_double();
     max_yaw_rate_rps_ = get_parameter("max_yaw_rate_rps").as_double();
-    if (!(max_speed_mps_ > 0.0) || !(max_yaw_rate_rps_ > 0.0))
+    // A NaN or non-positive timeout would never go stale, which removes the stop that Nav2
+    // relies on.
+    const std::initializer_list<std::tuple<const char *, double, double, double>> ranges{
+        {"start_height_m", start_height_m_, 0.0, 2.0},
+        {"sole_below_foot_m", sole_below_foot_m_, 0.0, 0.2},
+        {"publish_rate_hz", publish_rate_hz_, 1.0, 1000.0},
+        {"source_timeout_ms", source_timeout_ms, 1.0, 600000.0},
+        {"wall_timeout_ms", wall_timeout_ms, 1.0, 600000.0},
+        {"max_speed_mps", max_speed_mps_, 0.01, 100.0},
+        {"max_yaw_rate_rps", max_yaw_rate_rps_, 0.01, 100.0},
+    };
+    for (const auto & [name, value, lo, hi] : ranges)
     {
-        RCLCPP_ERROR(
-            get_logger(),
-            "max_speed_mps (%f) and max_yaw_rate_rps (%f) must be positive",
-            max_speed_mps_,
-            max_yaw_rate_rps_);
-        return false;
+        if (const auto error = rangeError(name, value, lo, hi))
+        {
+            RCLCPP_ERROR(get_logger(), "%s", error->c_str());
+            return false;
+        }
     }
+    watchdog_ = SourceWatchdog(source_timeout_ms / 1000.0, wall_timeout_ms / 1000.0);
 
-    if (publish_rate_hz_ <= 0.0)
-    {
-        RCLCPP_ERROR(get_logger(), "publish_rate_hz must be positive, got %f", publish_rate_hz_);
-        return false;
-    }
     // Empty or self-referential frame ids reach tf2 as an error naming tf2, not this node.
     if (base_frame_id_.empty() || body_frame_id_ == base_frame_id_)
     {
@@ -161,31 +181,27 @@ OdometryPublisher::on_configure(const rclcpp_lifecycle::State & /*state*/)
     }
 
     tf_broadcaster_.emplace(*this);
-    if (publish_odom_msg_)
-    {
-        odom_pub_ = create_publisher<nav_msgs::msg::Odometry>("~/odom", rclcpp::QoS(10));
-    }
-    // rclcpp has no const-ref dispatch for a mutable pointee, so these take SharedPtr by value.
-    // NOLINTBEGIN(performance-unnecessary-value-param)
+    odom_pub_ = create_publisher<nav_msgs::msg::Odometry>("~/odom", rclcpp::QoS(10));
     if (source_ == OdometrySource::kGroundTruth || source_ == OdometrySource::kSportMode)
     {
         base_state_sub_ = create_subscription<nav_msgs::msg::Odometry>(
-            "~/base_state", baseStateQos(), [this](nav_msgs::msg::Odometry::SharedPtr msg) {
-                onBaseState(msg);
-            });
+            "~/base_state",
+            baseStateQos(),
+            [this](const nav_msgs::msg::Odometry::ConstSharedPtr & msg) { onBaseState(msg); });
     }
     else
     {
         lidar_odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
-            "~/lidar_odometry", baseStateQos(), [this](nav_msgs::msg::Odometry::SharedPtr msg) {
-                onLidarOdometry(msg);
-            });
+            "~/lidar_odometry",
+            baseStateQos(),
+            [this](const nav_msgs::msg::Odometry::ConstSharedPtr & msg) { onLidarOdometry(msg); });
         // The trunk IMU, since the trunk attitude is what gets levelled: at the latch, then
         // continuously against FAST-LIO's tilt drift.
         imu_sub_ = create_subscription<sensor_msgs::msg::Imu>(
-            "~/imu", baseStateQos(), [this](sensor_msgs::msg::Imu::SharedPtr msg) { onImu(msg); });
+            "~/imu", baseStateQos(), [this](const sensor_msgs::msg::Imu::ConstSharedPtr & msg) {
+                onImu(msg);
+            });
     }
-    // NOLINTEND(performance-unnecessary-value-param)
     // TF for the LiDAR's body frame (fast_lio) and for the feet (any source).
     if (!lidar_body_frame_id_.empty() || !foot_frame_ids_.empty())
     {
@@ -196,8 +212,9 @@ OdometryPublisher::on_configure(const rclcpp_lifecycle::State & /*state*/)
     source_topic_ =
         base_state_sub_ ? base_state_sub_->get_topic_name() : lidar_odom_sub_->get_topic_name();
     const std::string chain =
-        body_frame_id_.empty() ? odom_frame_id_ + " -> " + base_frame_id_
-                               : odom_frame_id_ + " -> " + base_frame_id_ + " -> " + body_frame_id_;
+        body_frame_id_.empty()
+            ? std::format("{} -> {}", odom_frame_id_, base_frame_id_)
+            : std::format("{} -> {} -> {}", odom_frame_id_, base_frame_id_, body_frame_id_);
     if (source_ == OdometrySource::kGroundTruth)
     {
         RCLCPP_INFO(
@@ -231,15 +248,9 @@ OdometryPublisher::on_configure(const rclcpp_lifecycle::State & /*state*/)
 rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn
 OdometryPublisher::on_cleanup(const rclcpp_lifecycle::State & /*state*/)
 {
-    timer_.reset();
-    base_state_sub_.reset();
-    imu_sub_.reset();
-    lidar_odom_sub_.reset();
-    odom_pub_.reset();
-    tf_broadcaster_.reset();
-    tf_listener_.reset();
-    tf_buffer_.reset();
+    releaseResources();
     have_sample_ = false;
+    watchdog_.reset();
     have_orientation_ = false;
     have_imu_orientation_ = false;
     // Not gated by have_* flags, so a re-configure would publish the last session's values.
@@ -275,6 +286,12 @@ OdometryPublisher::on_deactivate(const rclcpp_lifecycle::State & previous_state)
 rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn
 OdometryPublisher::on_shutdown(const rclcpp_lifecycle::State & /*state*/)
 {
+    releaseResources();
+    return CallbackReturn::SUCCESS;
+}
+
+void OdometryPublisher::releaseResources()
+{
     timer_.reset();
     base_state_sub_.reset();
     imu_sub_.reset();
@@ -283,7 +300,18 @@ OdometryPublisher::on_shutdown(const rclcpp_lifecycle::State & /*state*/)
     tf_broadcaster_.reset();
     tf_listener_.reset();
     tf_buffer_.reset();
-    return CallbackReturn::SUCCESS;
+}
+
+bool OdometryPublisher::bringUp()
+{
+    if (!get_parameter("autostart").as_bool())
+    {
+        return true;
+    }
+    // Brought up here, not by launch events: a state change reported before launch has matched
+    // the node's event topic is lost.
+    return configure().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE
+           && activate().id() == lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE;
 }
 
 std::optional<double> OdometryPublisher::heightFromFeetInTf(const Quaternion & tilt)
@@ -340,7 +368,7 @@ bool OdometryPublisher::lookUpLidarBodyOffset()
     try
     {
         // Not cached, so a corrected mount is followed. TimePointZero pairs the newest state
-        // state with a scan up to one FAST-LIO period older.
+        // with a scan up to one FAST-LIO period older.
         const auto tf = buffer.lookupTransform(lidar_body_frame_id_, body, tf2::TimePointZero);
         lio_body_from_base_.x = tf.transform.translation.x;
         lio_body_from_base_.y = tf.transform.translation.y;
@@ -410,7 +438,7 @@ bool OdometryPublisher::latchLidarOrigin(const Pose3d & lio_from_base)
     return true;
 }
 
-void OdometryPublisher::onLidarOdometry(const nav_msgs::msg::Odometry::SharedPtr & msg)
+void OdometryPublisher::onLidarOdometry(const nav_msgs::msg::Odometry::ConstSharedPtr & msg)
 {
     if (!lookUpLidarBodyOffset())
     {
@@ -450,18 +478,19 @@ void OdometryPublisher::onLidarOdometry(const nav_msgs::msg::Odometry::SharedPtr
     const PlanarPose previous = pose_;
     const bool have_previous = have_sample_;
     const double dt = have_previous ? (stamp - last_sample_stamp_).seconds() : 0.0;
-    constexpr double kMinTwistDtS = 0.005;
+    // The same sample again: nothing new to difference, and no interval to judge a move over.
+    if (have_previous && dt == 0.0)
+    {
+        return;
+    }
 
     // A diverged match jumps the pose: drop a sample no gait could reach. It does not become the
     // reference, and if such samples persist the source timeout stops publishing odom.
     if (have_previous)
     {
-        const double span_s = std::max(dt, kMinTwistDtS);
-        const double speed_mps =
-            std::hypot(base_in_odom.x - previous.x, base_in_odom.y - previous.y) / span_s;
-        const double yaw_rate_rps =
-            std::abs(wrapAngle(quaternionToYaw(base_in_odom.q) - previous.yaw)) / span_s;
-        if (speed_mps > max_speed_mps_ || yaw_rate_rps > max_yaw_rate_rps_)
+        const PlanarPose next{base_in_odom.x, base_in_odom.y, quaternionToYaw(base_in_odom.q)};
+        const ImpliedRates rates = impliedRates(previous, next, dt);
+        if (isJump(rates, max_speed_mps_, max_yaw_rate_rps_))
         {
             RCLCPP_WARN_THROTTLE(
                 get_logger(),
@@ -469,8 +498,8 @@ void OdometryPublisher::onLidarOdometry(const nav_msgs::msg::Odometry::SharedPtr
                 2000,
                 "Discarding a LiDAR odometry jump: %.2f m/s, %.2f rad/s since the last sample "
                 "(limits %.2f m/s, %.2f rad/s)",
-                speed_mps,
-                yaw_rate_rps,
+                rates.speed_mps,
+                rates.yaw_rate_rps,
                 max_speed_mps_,
                 max_yaw_rate_rps_);
             return;
@@ -540,7 +569,7 @@ void OdometryPublisher::applyOrientation(const Quaternion & q)
     have_orientation_ = true;
 }
 
-void OdometryPublisher::onBaseState(const nav_msgs::msg::Odometry::SharedPtr & msg)
+void OdometryPublisher::onBaseState(const nav_msgs::msg::Odometry::ConstSharedPtr & msg)
 {
     // A full base pose and body-frame twist: the simulator's truth or the sport-mode odometry.
     const auto & p = msg->pose.pose.position;
@@ -578,7 +607,7 @@ void OdometryPublisher::onBaseState(const nav_msgs::msg::Odometry::SharedPtr & m
     noteSample(rclcpp::Time(msg->header.stamp, get_clock()->get_clock_type()));
 }
 
-void OdometryPublisher::onImu(const sensor_msgs::msg::Imu::SharedPtr & msg)
+void OdometryPublisher::onImu(const sensor_msgs::msg::Imu::ConstSharedPtr & msg)
 {
     // The trunk IMU, which the adapter publishes from LowState on both tracks. Gravity reference
     // only; heading comes from the scan match.
@@ -598,12 +627,9 @@ void OdometryPublisher::onImu(const sensor_msgs::msg::Imu::SharedPtr & msg)
 
 void OdometryPublisher::noteSample(const rclcpp::Time & stamp)
 {
-    // Tracks the last stamp change, not the last message: a wedged source can repeat a sample.
-    // have_sample_ first: operator!= throws against the initial RCL_SYSTEM_TIME stamp.
-    if (!have_sample_ || stamp != last_sample_stamp_)
-    {
-        last_advance_wall_ = std::chrono::steady_clock::now();
-    }
+    // The watchdog tracks the last stamp change, not the last message: a wedged source can repeat
+    // a sample.
+    watchdog_.onSample(stamp.nanoseconds(), now().seconds(), wallNowS());
     last_sample_stamp_ = stamp;
     have_sample_ = true;
 }
@@ -627,13 +653,11 @@ void OdometryPublisher::onTimer()
         return;
     }
 
-    // Steady time since the stamp last changed. now() minus the stamp would mix two clocks, and
-    // the simulator can run below real time.
-    const double since_advance =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - last_advance_wall_)
-            .count();
-    // Judged separately: a non-positive budget is disabled, and min() would disable both.
-    if (isStale(since_advance, source_timeout_s_) || isStale(since_advance, wall_timeout_s_))
+    // Each budget on its own clock, from the moment the stamp last changed: the stamp itself is
+    // never compared with now(), and the simulator can run below real time.
+    const double ros_s = now().seconds();
+    const double wall_s = wallNowS();
+    if (watchdog_.stale(ros_s, wall_s))
     {
         // Go silent rather than re-stamp: a frozen pose with fresh stamps looks like a robot
         // standing still.
@@ -641,15 +665,21 @@ void OdometryPublisher::onTimer()
             get_logger(),
             steady_clock_,
             2000,
-            "Base state stamp has not advanced for %.3f s (limits: source %.3f, wall %.3f); "
+            "Base state stamp has not advanced for %.3f s of ROS time, %.3f s of wall time; "
             "stopped publishing %s -> %s.",
-            since_advance,
-            source_timeout_s_,
-            wall_timeout_s_,
+            watchdog_.rosElapsed(ros_s),
+            watchdog_.wallElapsed(wall_s),
             odom_frame_id_.c_str(),
             base_frame_id_.c_str());
         return;
     }
+    // Both edges and /odom carry the source's stamp: a repeat would give tf2 a second value for
+    // the same time.
+    if (!watchdog_.hasNewStamp())
+    {
+        return;
+    }
+    watchdog_.markPublished();
 
     const Quaternion orientation = orientation_;
     const PlanarTwist body_twist = toBodyTwist(world_twist_, pose_.yaw);

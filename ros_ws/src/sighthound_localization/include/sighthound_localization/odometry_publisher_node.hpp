@@ -6,7 +6,7 @@
  * @brief LifecycleNode publishing the odom -> base chain, from a source it names explicitly.
  */
 
-#include <chrono>
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -44,6 +44,13 @@ public:
     CallbackReturn on_deactivate(const rclcpp_lifecycle::State & previous_state) override;
     CallbackReturn on_shutdown(const rclcpp_lifecycle::State & previous_state) override;
 
+    /**
+     * @brief Configures and activates the node when `autostart` is set.
+     * @return False when it is set and the node did not reach the active state; true when it is
+     *         not set (a lifecycle manager brings the node up) or the node is active.
+     */
+    [[nodiscard]] bool bringUp();
+
 private:
     /**
      * @brief Reads and validates every parameter.
@@ -55,17 +62,17 @@ private:
     /**
      * @brief Takes a full base state: the simulator's truth, or the B2's sport-mode odometry.
      */
-    void onBaseState(const nav_msgs::msg::Odometry::SharedPtr & msg);
+    void onBaseState(const nav_msgs::msg::Odometry::ConstSharedPtr & msg);
 
     /**
      * @brief Takes the trunk IMU's attitude, the fast_lio source's gravity reference.
      */
-    void onImu(const sensor_msgs::msg::Imu::SharedPtr & msg);
+    void onImu(const sensor_msgs::msg::Imu::ConstSharedPtr & msg);
 
     /**
      * @brief Takes a FAST-LIO pose, levels it, and differences it for the twist.
      */
-    void onLidarOdometry(const nav_msgs::msg::Odometry::SharedPtr & msg);
+    void onLidarOdometry(const nav_msgs::msg::Odometry::ConstSharedPtr & msg);
 
     /**
      * @brief Latches odom_from_lio_ so the first LiDAR sample lands at a canonical start pose.
@@ -102,13 +109,17 @@ private:
     /// when no feet are configured or TF has none yet.
     std::optional<double> heightFromFeetInTf(const Quaternion & tilt);
 
+    /// Drops every subscription, publisher, timer and TF object.
+    void releaseResources();
+
     /**
      * @brief Shared tail of the position callbacks: staleness bookkeeping against a new stamp.
      */
     void noteSample(const rclcpp::Time & stamp);
 
     /**
-     * @brief Publishes the transform chain, and the odometry message when it is enabled.
+     * @brief Publishes the transform chain and the odometry message once per new source stamp,
+     *        unless the source is stale.
      */
     void onTimer();
 
@@ -138,9 +149,6 @@ private:
     double max_tilt_rad_ = 0.0;
     double start_height_m_ = 0.0;
     double publish_rate_hz_ = 50.0;
-    bool publish_odom_msg_ = true;
-    double source_timeout_s_ = 0.2;
-    double wall_timeout_s_ = 2.0;
     /// LiDAR odometry samples implying more than these, m/s and rad/s, are dropped as jumps.
     double max_speed_mps_ = 2.0;
     double max_yaw_rate_rps_ = 4.0;
@@ -168,8 +176,7 @@ private:
     PlanarTwist world_twist_;
     bool have_sample_ = false;
     rclcpp::Time last_sample_stamp_;
-    /// Wall time at which the sample stamp last changed.
-    std::chrono::steady_clock::time_point last_advance_wall_;
+    SourceWatchdog watchdog_;
     /// Throttling clock for the staleness warnings; the ROS clock freezes with the sim.
     rclcpp::Clock steady_clock_{RCL_STEADY_TIME};
 };

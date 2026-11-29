@@ -9,32 +9,33 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <format>
 #include <numbers>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace sighthound_localization
 {
 
-bool parseOdometrySource(const std::string & name, OdometrySource & out)
+std::optional<OdometrySource> parseOdometrySource(std::string_view name)
 {
     if (name == "ground_truth")
     {
-        out = OdometrySource::kGroundTruth;
-        return true;
+        return OdometrySource::kGroundTruth;
     }
     if (name == "fast_lio")
     {
-        out = OdometrySource::kFastLio;
-        return true;
+        return OdometrySource::kFastLio;
     }
     if (name == "sport_mode")
     {
-        out = OdometrySource::kSportMode;
-        return true;
+        return OdometrySource::kSportMode;
     }
-    return false;
+    return std::nullopt;
 }
 
 bool isUsablePose(const Pose3d & pose)
@@ -45,9 +46,7 @@ bool isUsablePose(const Pose3d & pose)
     }
     const double norm2 =
         pose.q.w * pose.q.w + pose.q.x * pose.q.x + pose.q.y * pose.q.y + pose.q.z * pose.q.z;
-    // Same 0.5 floor the IMU path uses: it admits an unnormalised quaternion but rejects the
-    // all-zero default and anything that has collapsed toward it.
-    return std::isfinite(norm2) && norm2 >= 0.5;
+    return std::isfinite(norm2) && norm2 >= kMinQuaternionNorm2;
 }
 
 namespace
@@ -217,11 +216,86 @@ PlanarTwist toBodyTwist(const PlanarTwist & world_twist, double yaw)
 
 bool isStale(double elapsed_s, double timeout_s)
 {
-    if (timeout_s <= 0.0)
+    return !(elapsed_s <= timeout_s);
+}
+
+SourceWatchdog::SourceWatchdog(double source_timeout_s, double wall_timeout_s)
+    : source_timeout_s_(source_timeout_s), wall_timeout_s_(wall_timeout_s)
+{
+    for (const double timeout_s : {source_timeout_s, wall_timeout_s})
     {
-        return false;
+        if (!std::isfinite(timeout_s) || timeout_s <= 0.0)
+        {
+            throw std::invalid_argument(
+                std::format("a staleness budget must be finite and positive, got {} s", timeout_s));
+        }
     }
-    return elapsed_s > timeout_s;
+}
+
+void SourceWatchdog::onSample(std::int64_t stamp_ns, double ros_s, double wall_s)
+{
+    if (!have_sample_ || stamp_ns != stamp_ns_)
+    {
+        advance_ros_s_ = ros_s;
+        advance_wall_s_ = wall_s;
+        new_stamp_ = true;
+    }
+    stamp_ns_ = stamp_ns;
+    have_sample_ = true;
+}
+
+bool SourceWatchdog::stale(double ros_s, double wall_s) const
+{
+    return !have_sample_ || isStale(rosElapsed(ros_s), source_timeout_s_)
+           || isStale(wallElapsed(wall_s), wall_timeout_s_);
+}
+
+double SourceWatchdog::rosElapsed(double ros_s) const
+{
+    return ros_s - advance_ros_s_;
+}
+
+double SourceWatchdog::wallElapsed(double wall_s) const
+{
+    return wall_s - advance_wall_s_;
+}
+
+bool SourceWatchdog::hasNewStamp() const
+{
+    return new_stamp_;
+}
+
+void SourceWatchdog::markPublished()
+{
+    new_stamp_ = false;
+}
+
+void SourceWatchdog::reset()
+{
+    have_sample_ = false;
+    new_stamp_ = false;
+}
+
+ImpliedRates impliedRates(const PlanarPose & previous, const PlanarPose & next, double dt_s)
+{
+    const double span_s = std::max(dt_s, kMinTwistDtS);
+    return ImpliedRates{
+        .speed_mps = std::hypot(next.x - previous.x, next.y - previous.y) / span_s,
+        .yaw_rate_rps = std::abs(wrapAngle(next.yaw - previous.yaw)) / span_s};
+}
+
+bool isJump(const ImpliedRates & rates, double max_speed_mps, double max_yaw_rate_rps)
+{
+    return !(rates.speed_mps <= max_speed_mps && rates.yaw_rate_rps <= max_yaw_rate_rps);
+}
+
+std::optional<std::string> rangeError(std::string_view name, double value, double lo, double hi)
+{
+    if (std::isnan(value) || value < lo || value > hi)
+    {
+        return std::format("{} is {}; it must lie in [{}, {}]", name, value, lo, hi);
+    }
+    return std::nullopt;
 }
 
 std::array<double, 36> diagonalCovariance(double value)
