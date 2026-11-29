@@ -46,3 +46,18 @@
       - fire hose cabinet
       - gas cylinder
       - scaffolding
+      # The Entrance world's ground floor (a gallery lobby, simulation only), from the stage's own
+      # object list (29 Nov 2026): its exhibits (concrete canoes, a coracle), lobby and hallway,
+      # and the SimReady hard hat and barrier. "stairs" doubles as a look-alike for steps; no
+      # "pallet", which a ladder lying on the ground resembles.
+      - boat
+      - boat=canoe
+      - potted plant
+      - locker
+      - cardboard box
+      - elevator
+      - evacuation plan
+      - cable reel
+      - hard hat
+      - safety barrier
+      - stairs
