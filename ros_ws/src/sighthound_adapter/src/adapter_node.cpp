@@ -826,8 +826,8 @@ private:
                         get_logger(),
                         steady_clock_,
                         2000,
-                        "Velocity refused: sport mode %u (lying, damped or recovering); "
-                        "call ~/stand_up first",
+                        "Velocity refused: sport mode %u takes no Move (balance stand 1 and "
+                        "locomotion 3 do; lying or damped needs ~/stand_up)",
                         static_cast<unsigned>(sport_mode_));
                 }
                 return;

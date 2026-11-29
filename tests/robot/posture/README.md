@@ -57,15 +57,16 @@ laptop.
 
 ## What to expect
 
-- Walk only at neutral. The adapter refuses velocity commands while the body is tilted, and in
-  Unitree's pose mode the remote's sticks tilt the body instead of walking. Neutral leaves pose
-  mode, and the sticks walk again.
+- Walk only at neutral. The adapter refuses velocity commands while the body is tilted. After
+  neutral the B2's `normal` controller still reports pose mode (sport mode 2), where the adapter
+  takes no velocity either and, in Unitree's pose mode, the remote's sticks tilt the body.
+- Switching to the `normal` controller makes the robot stand up by itself.
 - A posture goes out only while the robot stands still (below 0.05 m/s for 0.5 s): right after a
   turn the panel can answer "refused: the robot is not standing still"; click again a moment
-  later.
+  later. Neutral is refused only while the robot walks.
 - look up pitches the nose up 0.3 rad (17 degrees). look down pitches it down 0.3 rad and lowers
-  the body 5 cm through BodyHeight, whose unit on the B2 is not yet confirmed: watch the first
-  look down.
+  the body 5 cm (BodyHeight, metres from the stance: the trunk came down 9.5 cm with the
+  pitch).
 - After stop, nothing moves until resume. Lie down is refused while walking or tilted.
 - In the `ai` controller a posture ends at once with Unitree's 3203 (no posture call), and later
   postures are refused until the controller changes.

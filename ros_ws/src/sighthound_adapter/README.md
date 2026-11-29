@@ -46,15 +46,19 @@ serves the same API.
   killed process (SIGKILL) cannot; how long the B2 keeps a Move without a refresh is unmeasured.
 - Limits outside Unitree's B2 caps (Move vx 0.6, vy 0.4 m/s, vyaw 0.8 rad/s; Euler 0.6 rad), NaN
   or negative fail the node at start, naming the parameter.
-- Posture: refused unless the robot has stood still for `posture.still_time_s`, and for a lying,
-  damped or recovering robot; from joint lock it switches to BalanceStand first. The posture ramps
+- Posture: refused unless the robot has stood still for `posture.still_time_s` (back to neutral
+  only while it walks), and for a lying, damped or recovering robot; from joint lock it switches
+  to BalanceStand first. The posture ramps
   at `posture.angle_rate_rps` and succeeds once the IMU, relative to the stance, holds within
   `posture.settle_tolerance_rad`. Velocity is refused while a posture is held; a posture that
   does not settle within `posture.settle_timeout_s` aborts and ramps back to neutral.
 - Posture calls follow `motion_mode`. The B2's `normal` controller (unitree_sdk2_python's 2024 B2
   client) tilts only in its pose mode, where its sticks set the attitude unless Euler mode is on:
   the adapter sends Pose(true) and SwitchEulerMode(true), then Euler (1007), and once level again
-  SwitchEulerMode(false), Pose(false) and BalanceStand. The `ai` controller and the simulator
+  SwitchEulerMode(false) and Pose(false). No BalanceStand after them: on the B2 it held the sport
+  API for 10 s, answered -1 and lost the next posture's calls. The B2 then reports sport mode 2
+  (pose) again, where the adapter takes no velocity; BodyHeight there is metres from the stance
+  (look_down's -0.05 m lowered the trunk 5 cm beyond its pitch). The `ai` controller and the simulator
   take Euler as 1051 (unitree_sdk2's current B2 client). A controller that answers a posture call
   with 3203 (not implemented) ends the posture at once and refuses the next ones; one without
   BodyHeight keeps the standing height. The B2's `ai` controller as of 28 Nov 2026 has neither.
