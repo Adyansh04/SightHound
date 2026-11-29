@@ -710,8 +710,18 @@ private:
             RCLCPP_WARN(get_logger(), "Posture refused: stopped; call ~/resume first");
             return rclcpp_action::GoalResponse::REJECT;
         }
-        if (walking_ || base_speed_mps_ > still_speed_mps_
-            || (now() - last_motion_).seconds() < still_time_s_)
+        if (!goal.preset.empty() && !presets_.contains(goal.preset))
+        {
+            RCLCPP_WARN(get_logger(), "Posture refused: no preset '%s'", goal.preset.c_str());
+            return rclcpp_action::GoalResponse::REJECT;
+        }
+        // Back to neutral needs no standstill but walking: right after a posture settles, the
+        // trunk's own tilt reads as motion for about 0.5 s (the B2, 29 Nov 2026).
+        const bool to_neutral = sameAttitude(goalAttitude(goal), Attitude{});
+        if (walking_
+            || (!to_neutral
+                && (base_speed_mps_ > still_speed_mps_
+                    || (now() - last_motion_).seconds() < still_time_s_)))
         {
             RCLCPP_WARN(get_logger(), "Posture refused: the robot is not standing still");
             return rclcpp_action::GoalResponse::REJECT;
@@ -725,20 +735,19 @@ private:
                 static_cast<unsigned>(sport_mode_));
             return rclcpp_action::GoalResponse::REJECT;
         }
-        if (!goal.preset.empty() && !presets_.contains(goal.preset))
-        {
-            RCLCPP_WARN(get_logger(), "Posture refused: no preset '%s'", goal.preset.c_str());
-            return rclcpp_action::GoalResponse::REJECT;
-        }
         return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
+    }
+
+    /// The goal's attitude: its preset's, or its own values without one.
+    [[nodiscard]] Attitude goalAttitude(const SetPosture::Goal & g) const
+    {
+        return g.preset.empty() ? Attitude{g.roll_rad, g.pitch_rad, g.yaw_rad, g.height_offset_m}
+                                : presets_.at(g.preset);
     }
 
     void onPostureAccepted(const std::shared_ptr<GoalHandle> & goal)
     {
-        const auto & g = *goal->get_goal();
-        const Attitude wanted =
-            g.preset.empty() ? Attitude{g.roll_rad, g.pitch_rad, g.yaw_rad, g.height_offset_m}
-                             : presets_.at(g.preset);
+        const Attitude wanted = goalAttitude(*goal->get_goal());
         // The stance: what the IMU reads with nothing commanded (on a slope, not level).
         if (!postureHeld())
         {
@@ -928,7 +937,7 @@ private:
             if (pose_mode_on_ && sameAttitude(commanded_, Attitude{})
                 && sameAttitude(target_, Attitude{}))
             {
-                leavePoseMode(t);
+                leavePoseMode();
             }
         }
         else if (modeAllowsBalanceStand(sport_mode_) && (t - last_balance_).seconds() >= 1.0)
@@ -939,12 +948,13 @@ private:
     }
 
     /// Back to the balance stand once the ramp is level again, in the reverse order of entering.
-    void leavePoseMode(const rclcpp::Time & t)
+    /// No BalanceStand after it: Pose(false) already returns the B2 to its balance stand, and a
+    /// BalanceStand then held the normal controller's sport API for 10 s before answering -1,
+    /// losing the next posture's calls (29 Nov 2026).
+    void leavePoseMode()
     {
         send(SportApi::kSwitchEulerMode, flagParameter(false), false);
         send(SportApi::kPose, flagParameter(false), false);
-        send(SportApi::kBalanceStand, "", false);
-        last_balance_ = t;
         pose_mode_on_ = false;
     }
 
