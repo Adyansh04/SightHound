@@ -5,24 +5,29 @@ through.
 
     ros2 launch sighthound_bringup robot.launch.py
     ros2 launch sighthound_bringup robot.launch.py mode:=localization map:=<map.yaml>
+    ros2 launch sighthound_bringup robot.launch.py motion_mode:=normal
 """
 
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
-from launch.substitutions import PathJoinSubstitution
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description() -> LaunchDescription:
     launch = PathJoinSubstitution([FindPackageShare('sighthound_bringup'), 'launch'])
     return LaunchDescription([
+        DeclareLaunchArgument(
+            'motion_mode', default_value='ai',
+            description="The controller the adapter waits for: ai (the B2's learned gait, the "
+                        "organisers' default) or normal (Unitree's classic gait, which takes "
+                        "posture calls); the adapter's ~/select_normal switches, the robot lying"),
         IncludeLaunchDescription(PathJoinSubstitution([launch, 'robot_sensors.launch.py'])),
         IncludeLaunchDescription(
             PathJoinSubstitution([launch, 'bringup.launch.py']),
             launch_arguments={
                 'sim': 'false',
-                # adapter.launch.py's: the adapter waits for the B2's learned gait.
-                'motion_mode': 'ai',
+                'motion_mode': LaunchConfiguration('motion_mode'),
                 'front_end_params': PathJoinSubstitution(
                     [FindPackageShare('sighthound_localization'), 'config',
                      'lidar_front_end.yaml']),
