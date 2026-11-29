@@ -15,7 +15,7 @@ NEEDS_REVIEW.
 
 Contents: [architecture at a glance](#architecture-at-a-glance) · [demo videos](#demo-videos) ·
 [what we built](#what-we-built) · [how it works](#how-it-works) · [on the robot](#on-the-robot) ·
-[key algorithms](#key-algorithms) · [running it](#running-it) · [layout](#repository-layout) ·
+[key algorithms](#key-algorithms) · [running it](#running-it) · [packages](#packages) ·
 [references](#references)
 
 ## Architecture at a glance
@@ -236,49 +236,359 @@ What a review writes, per run in `data/runs/<run>/review/`:
 
 ## Running it
 
-In simulation (a machine with an NVIDIA GPU and Docker):
+Everything runs in Docker. The simulator needs one machine with an NVIDIA GPU; the real B2 needs
+its Orin, a laptop on the robot's network and an e-stop holder. Guides with more detail are in
+[docs/guides](docs/guides): [simulation](docs/guides/simulation.md),
+[navigation](docs/guides/navigation.md), [semantic map](docs/guides/semantic_map.md),
+[inspection](docs/guides/inspection.md), [agent](docs/guides/agent.md) and
+[recordings](docs/guides/recordings.md).
+
+### Requirements
+
+1. Docker with the compose plugin. Nothing else project-related is installed on the host.
+2. For the simulator: an x86_64 machine with an NVIDIA RTX GPU, the NVIDIA container toolkit and a
+   current driver. The simulator image is based on `nvcr.io/nvidia/isaac-sim:6.2.0.1`, so accept
+   NVIDIA's licence and log in to NGC once (`docker login nvcr.io`). The first start compiles
+   shaders for a few minutes. The simulator is the heavy part: do not run it on a machine you
+   need for something else.
+3. SAM 3.1 needs a GPU with CUDA 13 and TensorRT 11 where the `sam3_inference` package is built
+   (its engines take about 2.6 GB of GPU memory). It is not in the stack image. The weights are
+   gated on Hugging Face (request access at https://huggingface.co/facebook/sam3.1).
+4. DDS: Cyclone DDS (`rmw_cyclonedds_cpp`). In simulation the simulator and the stack share the
+   host's network and talk over loopback (`config/cyclonedds_sim.xml`). On the robot, Unitree's
+   domain 0 on the interface cabled to it carries DDS (`config/cyclonedds_robot.xml`, the interface
+   name in `ROBOT_NIC`). The two env files `.env.sim` and `.env.robot` are the only difference
+   between simulation and robot.
+5. The OpenAI API key: a file holding the bare key, outside the repository. NervROS reads the
+   path in `ros_ws/src/sighthound_bringup/config/nervros/models.toml` (`key = { file = ... }`,
+   `~/api_keys/openai_sighthound_1.key` as committed). Create that file on the machine that runs
+   the NervROS app and the review, or change the path in `models.toml`. Without it the agent has
+   no model. NervROS stops at 60 USD of spend.
+6. Internet only for the first fetch and for the OpenAI calls. The robot's Orin needs none.
+
+### Build
+
+1. Clone with the submodules (canopy, NervROS and our FAST-LIO2 fork), on the laptop host:
+
+   ```bash
+   git clone --recurse-submodules https://github.com/Adyansh04/SightHound.git
+   cd SightHound
+   export HOST_UID=$(id -u) HOST_GID=$(id -g)
+   ```
+
+2. Fetch the B2's model and walking policy, convert the policy to ONNX (Python 3.12 with torch
+   (CPU), onnx and onnxruntime), and fetch the third-party assets (Poly Haven textures and
+   models; checked against their MD5):
+
+   ```bash
+   scripts/fetch_robot.sh
+   python3 scripts/policy_to_onnx.py data/robot/policy/policy.pt data/robot/policy/policy.onnx
+   python3 scripts/fetch_assets.py
+   ```
+
+3. Build the two images on an amd64 machine (the stack image has Nav2, RViz, FAST-LIO2's
+   dependencies, Rust for NervROS and the Orin's sensor drivers; the sim image holds Isaac Sim):
+
+   ```bash
+   docker compose build stack
+   docker compose --profile sim build sim
+   ```
+
+4. The arm64 stack image for the Orin: download the prebuilt one (a GitHub release, checked
+   against SHA256SUMS), or build `docker/stack` on an arm64 machine as its header says:
+
+   ```bash
+   scripts/robot_sync.sh --fetch-image
+   ```
+
+5. Draw the ladder textures and labels (in the sim image) and build the ladder library (Blender
+   5.3 on the host). The localizer's shape match reads the library, so the robot needs it too:
+
+   ```bash
+   docker compose --profile sim run --rm sim /isaac-sim/python.sh assets/ladders/textures.py data/assets/ladders/textures/kit
+   blender -b -Y -P assets/ladders/build.py -- data/assets/ladders
+   docker compose --profile sim run --rm sim /isaac-sim/python.sh assets/markers/make.py data/assets/labels
+   ```
+
+6. SAM 3.1 weights (not in the repository). Export the ONNX graphs once, with the recipe in
+   [sam3_inference's README](ros_ws/src/sam3_inference/sam3_inference/README.md#models); they end
+   up in `data/models/sam3/`, and the engines are built on the GPU at the first start. The OCR
+   models for the label reader go to `data/models/rapidocr/`.
+
+7. Build the ROS workspace inside the stack container, with capped parallelism (the compiler
+   otherwise runs a laptop out of memory):
+
+   ```bash
+   docker compose up -d stack
+   docker exec -it -w /sighthound/ros_ws sighthound-stack bash -c "source /opt/ros/jazzy/setup.bash && source /opt/unitree_ws/install/setup.bash && source /opt/semantic_ws/install/setup.bash && MAKEFLAGS=-j4 colcon build --parallel-workers 2 --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF"
+   ```
+
+8. Build NervROS (the app and the CLI) in the same container, with its interface overlay:
+
+   ```bash
+   docker exec -it -w /sighthound/ros_ws/src/nervros sighthound-stack bash
+   ```
+
+   ```bash
+   export NERVROS_EXTRA_IDL_PACKAGES="sighthound_msgs;canopy_msgs"
+   ./scripts/build-overlay.sh ../sighthound_msgs ../canopy/canopy_msgs
+   source scripts/ros-env.sh
+   cargo build --release -p nervros-gui -p nervros-cli
+   ```
+
+### Simulation
+
+1. Run a demo world end to end (laptop host). It starts the simulator and the stack, drives the
+   B2, writes its results and tears everything down:
+
+   ```bash
+   tests/sim/run.sh venue_room
+   ```
+
+   `tests/sim/run.sh <world> [seconds] [mode]`. Worlds are the files of `sim/config/worlds/`:
+   `venue_room` (the venue's room with two ladders standing and one fallen), `site_flat` (17
+   ladders), `site_rough`, `entrance`, `test_open` (an empty slab). Modes: `scenario` (default),
+   `walk`, `tour`, and the gates `nav_gate`, `posture_gate`, `ladder_scan`, `semantic_gate`,
+   `localize_gate`, `inspect_gate`, `patrol_gate`, `ladder_dataset`, `recording_kit` and
+   `agent_run`. The default time is 240 s. Useful variables: `RECORD=true` (a video of RViz beside
+   the simulator's chase camera), `SHOWCASE=false` (no overview cameras), `REAL_TIME_FACTOR=0.25`
+   (for a slower GPU), `NAV_ARGS="..."` (extra bringup arguments).
+
+2. Results land in `data/sim/runs/<world>_<time>/`: `sim.log`, `stack.log`, `report.json` and the
+   camera frames, plus `video.mp4` with `RECORD=true`. The gates that need perception
+   (`semantic_gate`, `localize_gate`, `inspect_gate`, `patrol_gate`, `agent_run`) wait for the
+   `/segment_objects` service, so start SAM 3.1 first, where it is built (step 6 above):
+
+   ```bash
+   ros2 launch sam3_inference sam3_segmentation.launch.py use_sim_time:=true
+   ```
+
+3. The full demo with the agent, a patrol from one request (needs SAM 3.1 and the OpenAI key).
+   `agent_run` plays a scripted request and approves it, recording the app:
+
+   ```bash
+   RECORD=true tests/sim/run.sh site_flat 6000 agent_run
+   ```
+
+4. To drive it yourself and use the app, start the pieces by hand. On the laptop host start the
+   simulator (`HEADLESS=false` opens Isaac Sim's window, `WORLD` picks the world):
+
+   ```bash
+   docker compose --env-file .env.sim --profile sim up -d
+   docker exec -it -e WORLD=venue_room sighthound-sim /isaac-sim/python.sh /sighthound/sim/sim.py
+   ```
+
+5. In a second shell, start the stack with the semantic map and the mission executor, in the
+   stack container (SAM 3.1 running as in step 2):
+
+   ```bash
+   docker exec -it -w /sighthound sighthound-stack bash -c "source /opt/ros/jazzy/setup.bash && source /opt/unitree_ws/install/setup.bash && source /opt/semantic_ws/install/setup.bash && source ros_ws/install/setup.bash && ros2 launch sighthound_bringup bringup.launch.py sim:=true semantic_map:=true executor:=true"
+   ```
+
+6. Open RViz (a third shell; run `xhost +local:` on the host first):
+
+   ```bash
+   docker exec -it -w /sighthound sighthound-stack bash -c "source /opt/ros/jazzy/setup.bash && source ros_ws/install/setup.bash && ros2 launch sighthound_navigation rviz.launch.py config:=mapping use_sim_time:=true"
+   ```
+
+7. Open the NervROS app in the stack container (the profile is the B2's), and type the request,
+   for example "inspect every ladder":
+
+   ```bash
+   docker exec -it -w /sighthound/ros_ws/src/nervros sighthound-stack bash -c "source scripts/ros-env.sh && cargo run --release -p nervros-gui -- --profile ../sighthound_bringup/config/nervros/nervros.toml"
+   ```
+
+8. The profile starts observe-only and supervised: arm the robot in the app, read the mission it
+   shows (explore the site, find and inspect each ladder, review, report), and approve it once.
+   The robot then runs the whole patrol by itself. The Review tab shows each ladder's verdict and
+   evidence; the protocol exports from there or from the CLI (last section).
+
+9. Teardown (laptop host):
+
+   ```bash
+   docker compose --profile sim down
+   ```
+
+### On the real B2
+
+The stack runs in a container on the B2's Orin (arm64, JetPack 6), on Unitree's DDS domain 0.
+SAM 3.1, the app and RViz run on the laptop, cabled to the robot's network
+(192.168.123.0/24; give the laptop the static address 192.168.123.99/24 and set `ROBOT_NIC` in
+`.env.robot` to its interface name). Do all of this with an e-stop holder beside the robot, at low
+speed first. Nothing in this section is run without the operator saying so.
+
+1. Copy the checkout, the ladder library, the OCR models, SAM 3.1's ONNX graphs and the arm64
+   image to the Orin (laptop host; `ssh b2` is the robot's address in `~/.ssh/config`):
+
+   ```bash
+   scripts/robot_sync.sh icom@<robot>
+   ```
+
+2. Stop the organisers' drivers and motion program on the Orin first (`robot_stack.sh` refuses to
+   start while `rslidar_sdk_node`, `realsense2_camera_node`, `xsens_mti_node`, `FSM_b2.py` or
+   `mononavi` run, since they hold the lidar, the camera and the sport API). Then load the image,
+   start the container and build the workspace, capped for the Orin's memory (on the Orin, in the
+   synced checkout):
+
+   ```bash
+   scripts/robot_stack.sh setup
+   ```
+
+3. Start the drivers and the stack on the Orin. This runs `robot.launch.py`: the lidar, the D455
+   and the two Unitree cameras, the adapter, FAST-LIO2, slam_toolbox, Nav2 and the collision
+   monitor. `motion_mode:=normal` is the controller that takes posture calls; the default `ai` has
+   none. Other bringup arguments pass through:
+
+   ```bash
+   scripts/robot_stack.sh launch motion_mode:=normal semantic_map:=true executor:=true
+   ```
+
+   To localize on a saved map instead of mapping, add `mode:=localization map:=<map.yaml>`.
+
+4. Start SAM 3.1 on the laptop's GPU, on the robot's DDS domain, so the Orin's canopy can call
+   `/segment_objects`:
+
+   ```bash
+   ros2 launch sam3_inference sam3_segmentation.launch.py
+   ```
+
+5. Check the graph before anything moves (on the Orin, in `scripts/robot_stack.sh shell`): every
+   sensor at its rate, the TF chain `map`, `odom`, `base_footprint`, `base_link`, and each camera's
+   info. It sends nothing to the robot.
+
+   ```bash
+   python3 scripts/smoke_check.py
+   ```
+
+6. Stand the robot up and test the stop. On the Orin, in `scripts/robot_stack.sh shell`. The
+   adapter is the only node that commands the robot; the services below are its own. The remote's
+   R1+R2 does what `stop` does, and R2+A resumes; the log must say `Remote seen on LowState`
+   before the first walk:
+
+   ```bash
+   ros2 service call /adapter/stand_up std_srvs/srv/Trigger
+   ros2 service call /adapter/stop std_srvs/srv/Trigger
+   ros2 service call /adapter/resume std_srvs/srv/Trigger
+   ros2 service call /adapter/stand_down std_srvs/srv/Trigger
+   ros2 service call /adapter/select_normal std_srvs/srv/Trigger
+   ros2 service call /adapter/select_ai std_srvs/srv/Trigger
+   ros2 action send_goal /adapter/set_posture sighthound_msgs/action/SetPosture "{preset: look_up}"
+   ```
+
+   `stop` is latched: no velocity or posture command is obeyed until `resume`. The controller
+   switches work only while the robot lies down. Postures go out only while it stands still and
+   ramp slowly; presets are `look_up`, `neutral` and `look_down`. Motion stops 0.25 s after the
+   last `/cmd_vel`. Speeds are capped at 0.4 m/s and 0.6 rad/s.
+
+7. Drive by hand, at 0.2 m/s to start (on the Orin, in the container shell; keys i forward, comma
+   back, j and l turn, J and L sideways, k or space stop, q and z faster or slower). A button page
+   (postures, stand up, lie down, stop, resume, controller) is at http://192.168.123.222:8091:
+
+   ```bash
+   python3 tests/robot/posture/teleop_keys.py --speed 0.2 --turn 0.4
+   ```
+
+   ```bash
+   python3 tests/robot/posture/robot_panel.py
+   ```
+
+8. RViz and Nav2 goals on the laptop (host: `xhost +local:`, with `.env.robot` and `ROBOT_NIC`
+   set). Click "2D Goal Pose" in RViz and the robot walks there at up to 0.2 to 0.35 m/s:
+
+   ```bash
+   docker compose --env-file .env.robot up -d stack
+   docker exec -it -w /sighthound sighthound-stack bash -c "source /opt/ros/jazzy/setup.bash && source /opt/unitree_ws/install/setup.bash && source ros_ws/install/setup.bash && ros2 launch sighthound_navigation rviz.launch.py config:=mapping"
+   ```
+
+9. Record a bag on the Orin (profiles `gait`, `mapping`, `sensors`, `ladder`; stop with Ctrl-C;
+   the report gives rates, noise and the postures reached):
+
+   ```bash
+   ros2 launch sighthound_dataset record.launch.py profile:=mapping
+   ros2 run sighthound_dataset bag_report data/recordings/<session>/bag
+   ```
+
+10. Start the exploration and inspection from the app on the laptop (it needs the OpenAI key
+    file, as above). Pull the Orin's evidence runs to the laptop while it works, so the app
+    reviews them live; then open the app as in the simulation, arm the robot, approve the mission
+    once:
+
+    ```bash
+    scripts/robot_sync.sh --pull-runs icom@<robot>
+    ```
+
+    The robot walks, finds each ladder, inspects it from several sides and heights, and the app
+    fills the protocol. Press the remote's R1+R2 at any time to stop.
+
+11. Shutdown. Return the robot to Unitree's own mode: lie it down, switch to the `ai`
+    controller, then stop our container (the adapter sends StopMove as it exits). Restart the
+    organisers' drivers and motion program as they set them up:
+
+    ```bash
+    ros2 service call /adapter/stand_down std_srvs/srv/Trigger
+    ros2 service call /adapter/select_ai std_srvs/srv/Trigger
+    ```
+
+    ```bash
+    scripts/robot_stack.sh stop
+    ```
+
+### The review offline
+
+On a saved run (`data/runs/<run>`, as the evidence recorder wrote it), in the stack container. It
+needs the OpenAI key for a fresh review; `--replay` needs no network:
 
 ```bash
-scripts/fetch_robot.sh
+nervros-cli --profile ros_ws/src/sighthound_bringup/config/nervros/nervros.toml review data/runs/<run> --object L3
+nervros-cli --profile ros_ws/src/sighthound_bringup/config/nervros/nervros.toml review data/runs/<run> --replay
+nervros-cli --profile ros_ws/src/sighthound_bringup/config/nervros/nervros.toml review data/runs/<run> --export --lang de
+nervros-cli --profile ros_ws/src/sighthound_bringup/config/nervros/nervros.toml review data/runs/<run> --export --lang en
 ```
 
-```bash
-python3 scripts/fetch_assets.py
-```
+`--replay` re-runs the verdict rules from each call's log. `--export` writes one printable sheet
+per ladder to `<run>/review/protocol-de/` (or `protocol-en/`) and seals the evidence in
+`review/evidence.sha256`; `--verify` names any file changed since. A verdict is PASS, FAIL or
+NEEDS_REVIEW, and anything uncertain is NEEDS_REVIEW.
 
-```bash
-tests/sim/run.sh venue_room
-```
+## Packages
 
-The full steps, including the ladder and label builds, are in the
-[simulation guide](docs/guides/simulation.md); navigation, the semantic map, the inspection, the
-agent and recordings each have a guide in [docs/guides](docs/guides).
+The ROS 2 workspace is `ros_ws/src/`. Our packages are named `sighthound_<responsibility>`, their
+interfaces live in `sighthound_msgs`, and `sighthound_bringup` composes the stack for the simulator
+or the robot. canopy and NervROS are git submodules (our commits on their `sighthound` branches), as
+is our FAST-LIO2 fork under `vendor/`. The rows follow the pipeline, from the robot to the review.
 
-On the robot (the Orin, with an e-stop holder present):
+| Package | Language | Responsible for | Main nodes or tools |
+|---|---|---|---|
+| [sighthound_adapter](ros_ws/src/sighthound_adapter/README.md) | C++20 | The only client of the B2's sport API. Every motion command passes its speed limits and watchdog; it also changes posture (look up, look down) while the robot stands still. Takes `/cmd_vel`, talks to the sport API and motion switcher, serves the `SetPosture` action. | `adapter` |
+| [sighthound_description](ros_ws/src/sighthound_description/README.md) | URDF, YAML | The B2's URDF and the one sensor profile (`config/sensors.yaml`: lidar, cameras, topics, frames, intrinsics) that the simulator and the stack both read. | `description.launch.py` |
+| [sighthound_localization](ros_ws/src/sighthound_localization/README.md) | C++20 | Odometry, `odom -> base_footprint -> base_link` and `/odom`. Cleans the lidar cloud for FAST-LIO2 and turns its output into a gravity-aligned odometry, with a divergence check that stops odometry if the match jumps. | `lidar_front_end`, `odometry_publisher` (runs FAST-LIO2 beside them) |
+| [sighthound_navigation](ros_ws/src/sighthound_navigation/README.md) | C++20, YAML | Mapping, localization and navigation configuration: slam_toolbox (mapping) or AMCL (saved map), Nav2, the lidar scan, and one Nav2 behaviour-tree condition. Ladders on the floor become keep-out zones in the costmaps. | `pointcloud_to_laserscan` (config), `is_goal_behind` BT condition, `navigation.launch.py`, `rviz.launch.py` |
+| [sam3_inference](ros_ws/src/sam3_inference/sam3_inference/README.md) and `sam3_inference_msgs` | C++20 | SAM 3.1 open-vocabulary instance segmentation on TensorRT, served as the `segment_objects` service (an image and phrases in, instance masks out). canopy's detectors and `ladder_localizer` call it. The messages package holds the service so clients build without CUDA. | `sam3_segmentation_node`, `export_sam3.py` |
+| [sighthound_perception](ros_ws/src/sighthound_perception/README.md) | C++20 | The B2's ladder map. Puts canopy's ladders on `/ladders` under ids that hold for the run, with stance (upright or lying), keep-out zones and the stations to inspect from. `ladder_localizer` fits each ladder's footprint, heading, height and stance from close by and matches it to the closest model. Also floor obstacles, lidar-based depth and SAM label masks for the costmaps. | `ladder_index`, `ladder_localizer`, `floor_obstacles`, `lidar_depth`, `semantic_masks` |
+| [sighthound_vlm](ros_ws/src/sighthound_vlm/README.md) | Python | Asks a vision model for the stance of a ladder whose shape left it unknown. The answer is taken only while the stance is unknown, and never lifts a keep-out zone. | `stance_checker` |
+| [sighthound_inspection](ros_ws/src/sighthound_inspection/README.md) | C++20 | The evidence of each inspection. At each view it saves the sharpest frame of a burst from every camera with a JSON sidecar, searches it for the label's code (AprilTag, ArUco, QR), writes each ladder's image index that the review reads, and reports on `/inspection/events`. Serves the `CaptureEvidence` action. | `evidence_recorder` |
+| [sighthound_labels](ros_ws/src/sighthound_labels/README.md) | Python | Reads the labels on inspected ladders (maker, type, serial and article numbers, barcode, handwritten number) with two OCR engines and a barcode reader, and the round inspection sticker for the next inspection date. The label informs the protocol and never decides a verdict. | `read_labels` |
+| [sighthound_orchestration](ros_ws/src/sighthound_orchestration/README.md) | C++20 | The patrol as BehaviorTree.CPP v4 trees. The tree decides the order; each leaf calls Nav2, canopy, the localizer, the evidence recorder or the adapter. Also the executor that checks and runs the missions a NervROS agent sends. | `sighthound_bt_executor`, `nervros_executor`, `sighthound_bt_node_model` |
+| [sighthound_msgs](ros_ws/src/sighthound_msgs/README.md) | ROS 2 interfaces | Our interfaces: `Ladder` and `LadderArray` (`/ladders`), `InspectionEvent` and `CodeSighting` (`/inspection/events`), `LadderCrop`, `Viewpoint`, `ViewGap`, the `LadderApproach` and `LadderViewpoints` services, and the `CaptureEvidence`, `ObserveLadder` and `SetPosture` actions. | none |
+| [sighthound_bringup](ros_ws/src/sighthound_bringup/README.md) | Launch, YAML | Composes the stack (description, adapter, odometry, navigation, and with `semantic_map:=true` the semantic map and inspection) for the simulator (`sim:=true`) or the robot, and holds the NervROS review configuration in `config/nervros/`. | `bringup.launch.py`, `robot.launch.py`, `robot_sensors.launch.py` |
+| [canopy](https://github.com/Adyansh04/canopy) (submodule `ros_ws/src/canopy`) | C++, Python | The world model: rooms, objects and camera coverage over the SLAM map, the viewpoint planner for exploration, and the detector and describer front end that call SAM 3.1. Packages `canopy`, `canopy_msgs` and `canopy_perception`, plus the model servers in `servers/`. | `canopy` (`world_model.launch.py`), `detector`, `object_describer`, `segmenter`, `mock_detector` |
+| [NervROS](https://github.com/Adyansh04/nervros) (submodule `ros_ws/src/nervros`) | Rust | The agent and the review. It turns "inspect every ladder" into a mission for approval, and its generic `review` module judges the photos against the DGUV 208-016 checklist with fixed verdict rules, configured from `sighthound_bringup`. A Cargo workspace, not a colcon package. | crates and apps below |
+| `nervros-core` (crate) | Rust | Configuration, model providers, tools, guard, missions and the session, and the `review` module: the review passes, the rules engine, the verdicts and the protocol export (the checklist, rules and prompts themselves are configured in `sighthound_bringup`). | library |
+| `nervros-ros`, `rosidl-schema`, `nervros-viz`, `nervros-replay` (crates) | Rust | ROS 2 access (calls, actions, images, TF) behind one trait; `.msg`, `.srv` and `.action` files turned into JSON Schema; the Rerun view of agent and map data; recorded model exchanges replayed offline. | libraries |
+| `nervros-gui`, `nervros-cli` (apps) | Rust | The desktop app (chat, Rerun viewer, review window, site report) and the headless tool (chat, doctor, evals, `review --replay`). | `nervros-gui`, `nervros-cli` |
+| [FAST_LIO](https://github.com/Adyansh04/FAST_LIO) (submodule `ros_ws/src/vendor/FAST_LIO`) | C++ | Our fork of hku-mars FAST-LIO2, the lidar-inertial odometry that `sighthound_localization` runs and reads. | `fastlio_mapping` |
+| [sighthound_dataset](ros_ws/src/sighthound_dataset/README.md) | Python | The recording kit for the first hours on the real B2: bags and camera snapshots driven by Unitree's remote, plus reports on rates, noise, sharpness and posture response, and a ladder point cloud tool. | `remote_actions`, `snapshot`, `bag_report`, `step_test`, `ladder_cloud`, `sim_remote`, `record.launch.py` |
 
-```bash
-scripts/robot_sync.sh icom@<robot>
-```
+### Other folders
 
-```bash
-scripts/robot_stack.sh setup
-```
-
-```bash
-scripts/robot_stack.sh launch motion_mode:=normal
-```
-
-## Repository layout
-
-| Path | What it holds |
+| Folder | What it holds |
 |---|---|
-| `compose.yaml`, `docker/` | The stack image (ROS 2 Jazzy, Cyclone DDS, Unitree's messages and SDK) and the simulator image (Isaac Sim 6.2 with Jazzy) |
-| `config/` | DDS for the simulator and for the robot |
-| `sim/` | The Isaac Sim app: the B2, its sport mode, sensors and worlds (`site_flat`, `site_edges`, `venue_room`, `entrance`, ...) |
-| `ros_ws/src/` | The ROS 2 stack: the adapter, localization (FAST-LIO2 in `vendor/`), navigation, perception (ladder index, fit, stance, model match), inspection and labels, orchestration (behaviour trees, mission executor), the dataset kit, bringup; canopy and NervROS as submodules; SAM 3.1 in `sam3_inference` |
-| `assets/` | The ladder factory and the team's reconstructions of the venue's ladders (Blender), labels and tags |
-| `scripts/` | Fetching the robot model and assets, syncing to the robot and running the stack there |
-| `tests/` | The simulator gates and agent runs (`tests/sim/`), the robot's posture panel, teleoperation and calibration (`tests/robot/`), the review's evaluation set (`tests/eval/`) |
+| `sim/` | The Isaac Sim app: the B2, its sport mode behind Unitree's DDS interface, sensors, the walking policy and the worlds (`site_flat`, `site_edges`, `venue_room`, `entrance`, ...; `sim/config/`). Unit tests in `sim/test`. |
+| `assets/` | The ladder factory (`assets/ladders/build.py`, the team's Blender reconstructions of the venue's ladders), the venue room, and the label and inspection-sticker generators (`assets/markers/`). |
+| `scripts/` | Fetching the robot model and assets, converting the walking policy to ONNX, and syncing to and running the stack on the robot (`robot_sync.sh`, `robot_stack.sh`). |
+| `docker/`, `compose.yaml`, `config/` | The stack image and the simulator image, their compose profiles, and the Cyclone DDS settings for the simulator and the robot. |
+| `tests/` | Simulator gates and agent runs (`tests/sim/`), the robot's posture panel, teleoperation, velocity and calibration tools (`tests/robot/`), and the review's evaluation set and scoring (`tests/eval/`). |
+| `docs/` | Guides (agent, inspection, navigation, recordings, semantic map, simulation) and the figures used in the README (`docs/media/`). |
 
 ## References
 
