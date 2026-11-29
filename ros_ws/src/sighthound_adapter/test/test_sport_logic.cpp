@@ -181,9 +181,10 @@ TEST(Posture, CallsFollowTheController)
     EXPECT_EQ(static_cast<int>(SportApi::kSwitchEulerMode), 1037);
 }
 
-TEST(Modes, OnlyBalanceStandAndLocomotionTakeMove)
+TEST(Modes, OnlyStandingAndLocomotionTakeMove)
 {
     EXPECT_TRUE(modeAcceptsMove(1));
+    EXPECT_TRUE(modeAcceptsMove(2));  // the B2's pose mode after a posture
     EXPECT_TRUE(modeAcceptsMove(3));
     EXPECT_FALSE(modeAcceptsMove(6));   // joint lock after StandUp
     EXPECT_FALSE(modeAcceptsMove(5));   // lying

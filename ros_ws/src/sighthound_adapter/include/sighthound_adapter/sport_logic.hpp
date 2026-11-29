@@ -264,7 +264,8 @@ struct ImuCheck
     const std::array<float, 4> & quat_wxyz, const std::array<float, 3> & accel);
 
 /**
- * @brief SportModeState modes in which Move is accepted (balance stand, locomotion).
+ * @brief SportModeState modes in which Move is accepted (balance stand, the B2's pose mode it
+ *        rests in after a posture, locomotion).
  */
 [[nodiscard]] bool modeAcceptsMove(std::uint8_t mode);
 

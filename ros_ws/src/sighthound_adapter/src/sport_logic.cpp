@@ -274,8 +274,10 @@ ImuCheck checkImu(const std::array<float, 4> & quat_wxyz, const std::array<float
 
 bool modeAcceptsMove(std::uint8_t mode)
 {
-    // 1 balance stand, 3 locomotion (Unitree's SportModeState.mode).
-    return mode == 1 || mode == 3;
+    // 1 balance stand, 3 locomotion (Unitree's SportModeState.mode), and 2: the B2's normal
+    // controller stays in pose mode after Pose(false). Velocity is refused while a
+    // posture is held whatever the mode.
+    return mode == 1 || mode == 2 || mode == 3;
 }
 
 bool modeAcceptsPosture(std::uint8_t mode)
