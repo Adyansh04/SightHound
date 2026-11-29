@@ -59,9 +59,20 @@ https://github.com/user-attachments/assets/e7910a5a-80ca-4738-94bc-eec59831b2ab
 ### The review and the site report
 
 The NervROS app's review of six ladders, four from the venue room in simulation and two
-photographed by the real B2: each verdict with its reasons and photos, and the site report.
+photographed by the real B2: each verdict with its reasons and photos and the site report, then the
+real wooden ladder's inspection protocol in nesseler's form with the data read from its tag (a
+close-up of the tag added from its print file), 2 times faster.
 
-https://github.com/user-attachments/assets/6fd39398-0c2d-4f69-ac83-afcc79041d53
+https://github.com/user-attachments/assets/05dcd793-174c-45e3-a431-cf9f95ceb1a8
+
+### Reviewing a standing ladder
+
+The agent reviews a standing step ladder live: the overview, each height band on two image sets
+and closer looks at crops, then a second model. Then a full review of the same ladder: FAIL on two
+feet without caps, the site report, and the defect marked on the ladder's matched 3D model, 2 times
+faster.
+
+https://github.com/user-attachments/assets/011feff7-0ed5-4f2f-ad04-a30e62e9ff10
 
 ### The Entrance: exploration
 
@@ -75,6 +86,35 @@ https://github.com/user-attachments/assets/ad7f9d8b-a7ce-4bd4-8273-2870132083ab
 https://github.com/user-attachments/assets/f28d4292-311b-4b85-a8cb-1b8a2a52060c
 
 
+
+### Real world mapping example
+
+The real B2's teleoperated bag from the venue (29 Nov, 02:55), replayed offline on a laptop:
+FAST-LIO2 and slam_toolbox map the room from the lidar, canopy adds the room and the objects it
+places, and SAM 3.1 masks the front camera (ladder, doors, desk, chair, ...), 6 times faster.
+
+https://github.com/user-attachments/assets/448f86e1-be4e-430c-a503-a0ad382ee5c9
+
+### Real world navigation example
+
+The B2's Nav2 run at the venue (29 Nov, 11:03), replayed as recorded: the map slam_toolbox built
+live, the nine goals given in RViz, Nav2's plans and the path walked, with canopy's room and
+camera coverage on top and SAM 3.1 masks on the front camera beside it, 2 times faster.
+
+https://github.com/user-attachments/assets/85a0e01e-c084-46f4-ab5d-54163126e6e2
+
+### Semantic maps
+
+canopy's map at the end of a run: the occupancy map from the lidar, and every object SAM 3.1
+found in the cameras, boxed and named (ladders, doors, desks, radiators, fire extinguishers, ...).
+
+| The Entrance, final run: 11 of its 14 ladders and the site's equipment | The Entrance in the NervROS app's 3D view |
+|---|---|
+| ![The Entrance's semantic map: the ground floor with the objects found boxed in red](docs/media/semantic_map_entrance.png) | ![The NervROS app showing the Entrance's semantic map in 3D with the ladders and objects labelled](docs/media/entrance_3d_view.jpg) |
+
+![The site_flat world's semantic map, a construction site with 17 ladders explored in full, with the objects found boxed](docs/media/semantic_map_site_flat.png)
+
+site_flat, a construction site with 17 ladders, explored in full.
 
 ## What we built
 
