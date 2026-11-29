@@ -1,6 +1,7 @@
-# entrance: the ground floor of a museum entrance hall and its hallway (assets/models/entrance,
-# a purchased stage: Z-up, metres, own lights and cameras). The robot starts in the hallway at the
-# stage's suggested clear spot and faces the hall. The stage's own colliders (floors, steps, walls,
+# entrance: the ground floor of a museum entrance hall and its hallway (data/assets/models/entrance,
+# a purchased stage that is not part of this repository and must be supplied under its own licence:
+# Z-up, metres, own lights and cameras). The world does not start without it. The robot starts in
+# the hallway at the stage's suggested clear spot and faces the hall. The stage's own colliders (floors, steps, walls,
 # columns, glazing, big furnishings) are kept (`approximation: keep`); its PhysicsScene sits outside
 # /World, so the simulator's is the only one. Ground floor only: the stairs and the upper gallery
 # above them, and the sunken courtyard behind its glass guard (3.5 m down) are keep-out (`keepout`
@@ -110,8 +111,8 @@ ladders:
      strip: {number: 2, height_mm: 42, where: 'HACA combination ladder (A-frame): front of the 3rd rung of the wide base section (0.70 m up), centred, outer side'},
      type_plate: {pruefschild: L}}
   - {id: L3, type: reconstructed_step_alu_2, usd: ladders/reconstructed_step_alu_2.usd,
-     xyz: [-4.7, -2.9, 0.211], rpy: [0, 90, 0], placement: fallen over onto its side beside the
-     exhibits, off the walkway (in it the robot wedged itself on the ladder), jitter: false, defects: [], label: valid, marker: strip, expected: FAIL,
+     xyz: [-4.7, -2.9, 0.211], rpy: [0, 90, 0], placement: 'fallen over onto its side beside the
+     exhibits, off the walkway (in it the robot wedged itself on the ladder)', jitter: false, defects: [], label: valid, marker: strip, expected: FAIL,
      strip: {number: 3, height_mm: 31, where: 'Two-step ladder: front face of the top step (0.43 m up), centred, on its inspection side'},
      type_plate: {pruefschild: B}}
   # The wooden double ladder lying flat along the hall's east wall, north of the passage.

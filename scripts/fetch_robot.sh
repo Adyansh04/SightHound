@@ -8,7 +8,8 @@
 #   scripts/fetch_robot.sh
 set -euo pipefail
 
-readonly ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly ROOT
 readonly DEST="${ROOT}/data/robot"
 readonly ROBOT_LAB=https://raw.githubusercontent.com/fan-ziqi/robot_lab/26acb225aad129e222da7a34ba11f39e29b73e39/source/robot_lab/robot_lab/assets/data/Robots/unitree/b2_description
 readonly RL_SAR=https://raw.githubusercontent.com/fan-ziqi/rl_sar/376d42c9b128f963ab08579762d5a216a976ce39/policy/b2
@@ -20,7 +21,8 @@ fetch() {
 }
 
 main() {
-    mkdir -p "${DEST}/b2_description/urdf" "${DEST}/b2_description/meshes" "${DEST}/policy"
+    mkdir -p "${DEST}/b2_description/urdf" "${DEST}/b2_description/meshes" "${DEST}/policy" \
+        "${ROOT}/ros_ws/src/sighthound_description/meshes"
     fetch "${ROBOT_LAB}/urdf/b2_description.urdf" "${DEST}/b2_description/urdf/b2_description.urdf"
     local mesh
     for mesh in "${MESHES[@]}"; do

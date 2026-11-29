@@ -10,6 +10,7 @@ import sys
 import bpy
 
 out = sys.argv[sys.argv.index('--') + 1]
-bpy.ops.wm.usd_export(filepath=out, export_materials=True,
-                      relative_paths=True, selected_objects_only=False)
+bpy.ops.wm.usd_export(
+    filepath=out, export_materials=True, relative_paths=True, selected_objects_only=False
+)
 print(f'exported {out}')

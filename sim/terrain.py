@@ -58,8 +58,9 @@ def generate(cfg: dict) -> tuple[np.ndarray, float, tuple[float, float]]:
         heights -= float(rut['depth_m']) * 0.5 * (1.0 + np.cos(np.pi * np.clip(d / half, 0, 1)))
     for curb in cfg.get('curbs', []):
         d = _segment_distance(px, py, curb['from'], curb['to'])
-        heights = np.where(d <= float(curb['width_m']) / 2.0,
-                           np.maximum(heights, float(curb['height_m'])), heights)
+        heights = np.where(
+            d <= float(curb['width_m']) / 2.0, np.maximum(heights, float(curb['height_m'])), heights
+        )
     ramp = cfg.get('ramp')
     if ramp:
         a, b = np.asarray(ramp['from'], dtype=float), np.asarray(ramp['to'], dtype=float)
@@ -69,8 +70,9 @@ def generate(cfg: dict) -> tuple[np.ndarray, float, tuple[float, float]]:
         across = np.abs(-(px - a[0]) * axis[1] + (py - a[1]) * axis[0])
         height = float(ramp['height_m'])
         plateau = float(ramp['plateau_m'])
-        inside = ((across <= float(ramp['width_m']) / 2.0) & (along >= 0.0)
-                  & (along <= length + plateau))
+        inside = (
+            (across <= float(ramp['width_m']) / 2.0) & (along >= 0.0) & (along <= length + plateau)
+        )
         ramp_h = np.where(along <= length, height * along / length, height)
         heights = np.where(inside, np.maximum(heights, ramp_h), heights)
     for pad in cfg.get('flat', []):
@@ -98,7 +100,9 @@ def obstacle_mask(cfg: dict, heights: np.ndarray, cell: float, origin) -> np.nda
         for a, b in zip(rut['points'][:-1], rut['points'][1:], strict=True):
             mask |= _segment_distance(px, py, a, b) <= rut['width_m'] / 2 + 2 * cell
     for curb in cfg.get('curbs', []):
-        mask |= _segment_distance(px, py, curb['from'], curb['to']) <= curb['width_m'] / 2 + 2 * cell
+        mask |= (
+            _segment_distance(px, py, curb['from'], curb['to']) <= curb['width_m'] / 2 + 2 * cell
+        )
     ramp = cfg.get('ramp')
     if ramp:
         a, b = np.asarray(ramp['from'], dtype=float), np.asarray(ramp['to'], dtype=float)
@@ -107,6 +111,10 @@ def obstacle_mask(cfg: dict, heights: np.ndarray, cell: float, origin) -> np.nda
         across = np.abs(-(px - a[0]) * axis[1] + (py - a[1]) * axis[0])
         end = np.linalg.norm(b - a) + float(ramp['plateau_m'])
         near_edge = (np.abs(along - end) < 3 * cell) | (across > ramp['width_m'] / 2 - 3 * cell)
-        mask |= near_edge & (across <= ramp['width_m'] / 2 + 3 * cell) & (along > -3 * cell) & (
-            along < end + 3 * cell)
+        mask |= (
+            near_edge
+            & (across <= ramp['width_m'] / 2 + 3 * cell)
+            & (along > -3 * cell)
+            & (along < end + 3 * cell)
+        )
     return mask

@@ -6,18 +6,14 @@ Run without Isaac Sim, from sim/: python3 -m pytest test
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
+import legs
 import numpy as np
+import policy
 import pytest
+import sport_mode as sm
 import yaml
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-import legs  # noqa: E402
-import policy  # noqa: E402
-import sport_mode as sm  # noqa: E402
 
 CFG = yaml.safe_load((Path(__file__).resolve().parents[1] / 'config/sim.yaml').read_text())
 DEFAULT_Q = np.asarray(CFG['policy']['default_q'])
@@ -43,8 +39,9 @@ class StubPolicy:
 
 def make_mode(phase: str = 'balance') -> tuple[sm.SportMode, StubPolicy]:
     stub = StubPolicy()
-    mode = sm.SportMode({**CFG['sport_mode'], 'initial_phase': phase}, stub, DEFAULT_Q,
-                        CFG['policy']['decimation'])
+    mode = sm.SportMode(
+        {**CFG['sport_mode'], 'initial_phase': phase}, stub, DEFAULT_Q, CFG['policy']['decimation']
+    )
     return mode, stub
 
 
@@ -95,8 +92,14 @@ def test_support_margin_is_positive_when_standing():
 def test_observation_layout_matches_rl_sar():
     q = DEFAULT_Q + 0.1
     obs = policy.observation(
-        CFG['policy'], gyro_body=np.array([1.0, 2.0, 3.0]), quat_wxyz=UPRIGHT,
-        command=np.array([0.5, 0.0, 0.2]), q=q, dq=np.ones(12), last_action=np.full(12, 0.3))
+        CFG['policy'],
+        gyro_body=np.array([1.0, 2.0, 3.0]),
+        quat_wxyz=UPRIGHT,
+        command=np.array([0.5, 0.0, 0.2]),
+        q=q,
+        dq=np.ones(12),
+        last_action=np.full(12, 0.3),
+    )
     assert obs.shape == (policy.NUM_OBSERVATIONS,)
     np.testing.assert_allclose(obs[:3], [0.25, 0.5, 0.75])
     np.testing.assert_allclose(obs[3:6], [0.0, 0.0, -1.0])
@@ -220,9 +223,13 @@ def test_walking_runs_explicit_and_standing_implicit():
 
 def test_move_speed_maps_through_the_calibration():
     mode, _ = make_mode()
-    mode.cfg = {**mode.cfg, 'move_calibration': {
-        'vx': {'achieved': [0.0, 0.46], 'command': [0.0, 0.5]},
-        'vyaw': {'achieved': [0.0, 0.372], 'command': [0.0, 0.6]}}}
+    mode.cfg = {
+        **mode.cfg,
+        'move_calibration': {
+            'vx': {'achieved': [0.0, 0.46], 'command': [0.0, 0.5]},
+            'vyaw': {'achieved': [0.0, 0.372], 'command': [0.0, 0.6]},
+        },
+    }
     mode.velocity = np.array([0.46, 0.2, 0.372])
     np.testing.assert_allclose(mode.policy_command(), [0.5, 0.2, 0.6])
     mode.velocity = np.zeros(3)

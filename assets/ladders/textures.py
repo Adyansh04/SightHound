@@ -47,7 +47,7 @@ def fractal(rng: np.random.Generator, size: int, base_cells: int, octaves: int =
     """Return tileable fractal noise in [0, 1]."""
     total, weight, amp = np.zeros((size, size)), 0.0, 1.0
     for k in range(octaves):
-        total += amp * smooth_noise(rng, size, base_cells * 2 ** k)
+        total += amp * smooth_noise(rng, size, base_cells * 2**k)
         weight += amp
         amp *= 0.5
     return total / weight
@@ -71,8 +71,11 @@ def scratches(rng: np.random.Generator, size: int, count: int, length: float) ->
         dx, dy = np.cos(angle) * n, np.sin(angle) * n
         for ox in (-size, 0, size):
             for oy in (-size, 0, size):
-                draw.line([(x + ox, y + oy), (x + dx + ox, y + dy + oy)],
-                          fill=int(rng.uniform(120, 255)), width=1)
+                draw.line(
+                    [(x + ox, y + oy), (x + dx + ox, y + dy + oy)],
+                    fill=int(rng.uniform(120, 255)),
+                    width=1,
+                )
     return np.asarray(mask, dtype=float) / 255.0
 
 
@@ -85,13 +88,21 @@ def height_to_normal(height: np.ndarray, strength: float) -> np.ndarray:
     return ((n * 0.5 + 0.5) * 255).astype(np.uint8)
 
 
-def save_set(out: Path, name: str, diffuse: np.ndarray, roughness: np.ndarray,
-             height: np.ndarray, strength: float) -> None:
+def save_set(
+    out: Path,
+    name: str,
+    diffuse: np.ndarray,
+    roughness: np.ndarray,
+    height: np.ndarray,
+    strength: float,
+) -> None:
     """Write one tiling PBR set."""
     Image.fromarray((np.clip(diffuse, 0, 1) * 255).astype(np.uint8)).save(
-        out / f'{name}_diffuse.png')
+        out / f'{name}_diffuse.png'
+    )
     Image.fromarray((np.clip(roughness, 0, 1) * 255).astype(np.uint8)).save(
-        out / f'{name}_roughness.png')
+        out / f'{name}_roughness.png'
+    )
     Image.fromarray(height_to_normal(height, strength)).save(out / f'{name}_normal.png')
 
 
@@ -100,8 +111,9 @@ def tint(grey: np.ndarray, colour) -> np.ndarray:
 
 
 # ------------------------------------------------------------------------------ PBR sets
-def aluminium(out: Path, name: str, rng, base: float, rough: float, grime: float,
-              oxide: float) -> None:
+def aluminium(
+    out: Path, name: str, rng, base: float, rough: float, grime: float, oxide: float
+) -> None:
     """Brushed aluminium with scratches, grime and (for old ladders) white oxide spots."""
     s = SIZE
     brushed = streaks(rng, s)
@@ -138,8 +150,9 @@ def plastic(out: Path, name: str, rng, colour, rough: float) -> None:
     scuff = scratches(rng, s, 140, 0.05)
     dirt = fractal(rng, s, 5)
     grey = 1.0 + 0.05 * (grain - 0.5) - 0.2 * np.clip(dirt - 0.5, 0, 1) + 0.18 * scuff
-    save_set(out, name, tint(grey, colour), rough + 0.08 * grain + 0.25 * scuff,
-             0.8 * grain - scuff, 1.0)
+    save_set(
+        out, name, tint(grey, colour), rough + 0.08 * grain + 0.25 * scuff, 0.8 * grain - scuff, 1.0
+    )
 
 
 def rubber(out: Path, rng) -> None:
@@ -147,8 +160,14 @@ def rubber(out: Path, rng) -> None:
     grain = fractal(rng, s, 64, 3)
     dust = fractal(rng, s, 6)
     grey = 0.04 + 0.03 * grain + 0.06 * np.clip(dust - 0.5, 0, 1)
-    save_set(out, 'rubber', tint(np.ones((s, s)), (1, 1, 1)) * grey[..., None],
-             0.85 + 0.1 * grain, 2.0 * grain, 3.0)
+    save_set(
+        out,
+        'rubber',
+        tint(np.ones((s, s)), (1, 1, 1)) * grey[..., None],
+        0.85 + 0.1 * grain,
+        2.0 * grain,
+        3.0,
+    )
 
 
 def tread(out: Path, rng) -> None:
@@ -173,15 +192,16 @@ def galvanised(out: Path, rng) -> None:
     spangle = np.round(spangle * 4) / 4 * 0.6 + 0.4 * spangle
     blend = fractal(rng, s, 8)
     shade = 0.6 + 0.08 * spangle + 0.05 * blend
-    save_set(out, 'galvanised', tint(shade, (1.0, 1.0, 1.02)), 0.3 + 0.2 * spangle,
-             0.3 * spangle, 1.0)
+    save_set(
+        out, 'galvanised', tint(shade, (1.0, 1.0, 1.02)), 0.3 + 0.2 * spangle, 0.3 * spangle, 1.0
+    )
 
 
 def webbing(out: Path, rng, colour) -> None:
     """Woven polyester strap (spreader straps of German ladders)."""
     s = SIZE
     x = np.arange(s)
-    weave = (np.sin(x * 2 * np.pi * 160 / s)[None, :] * np.sin(x * 2 * np.pi * 40 / s)[:, None])
+    weave = np.sin(x * 2 * np.pi * 160 / s)[None, :] * np.sin(x * 2 * np.pi * 40 / s)[:, None]
     dirt = fractal(rng, s, 4)
     grey = 1.0 + 0.12 * weave - 0.25 * np.clip(dirt - 0.5, 0, 1)
     save_set(out, 'webbing_red', tint(grey, colour), 0.8 + 0.1 * weave, weave, 2.0)
@@ -203,18 +223,27 @@ def woven_polypropylene(out: Path, rng) -> None:
     diffuse = tint(grey, (0.90, 0.88, 0.82))
     Image.fromarray((np.clip(diffuse, 0, 1) * 255).astype(np.uint8)).save(folder / 'diffuse.png')
     Image.fromarray((np.clip(0.75 + 0.1 * weave, 0, 1) * 255).astype(np.uint8)).save(
-        folder / 'roughness.png')
+        folder / 'roughness.png'
+    )
     Image.fromarray(height_to_normal(0.4 * weave + 6.0 * folds, 1.5)).save(folder / 'normal.png')
 
 
 def duct_tape(out: Path, rng) -> None:
     s = SIZE
     x = np.arange(s)
-    mesh = 0.5 * (np.sin(x * 2 * np.pi * 120 / s)[None, :] + np.sin(x * 2 * np.pi * 120 / s)[:, None])
+    mesh = 0.5 * (
+        np.sin(x * 2 * np.pi * 120 / s)[None, :] + np.sin(x * 2 * np.pi * 120 / s)[:, None]
+    )
     creases = scratches(rng, s, 60, 0.3)
     shade = 0.55 + 0.04 * mesh + 0.15 * creases
-    save_set(out, 'duct_tape', tint(shade, (1.0, 1.0, 1.03)), 0.45 + 0.1 * mesh,
-             0.4 * mesh + 2 * creases, 1.5)
+    save_set(
+        out,
+        'duct_tape',
+        tint(shade, (1.0, 1.0, 1.03)),
+        0.45 + 0.1 * mesh,
+        0.4 * mesh + 2 * creases,
+        1.5,
+    )
 
 
 # --------------------------------------------------------------------------------- decals
@@ -232,8 +261,11 @@ def blob_mask(rng, size: int, blobs: int, radius: tuple[float, float], soft: flo
 
 
 def save_decal(out: Path, name: str, rgb, alpha: np.ndarray) -> None:
-    rgb = np.broadcast_to(np.asarray(rgb, dtype=float), alpha.shape + (3,)) if np.ndim(rgb) == 1 \
+    rgb = (
+        np.broadcast_to(np.asarray(rgb, dtype=float), alpha.shape + (3,))
+        if np.ndim(rgb) == 1
         else rgb
+    )
     rgba = np.concatenate([np.clip(rgb, 0, 1), np.clip(alpha, 0, 1)[..., None]], axis=-1)
     Image.fromarray((rgba * 255).astype(np.uint8), 'RGBA').save(out / f'decal_{name}.png')
 
@@ -251,13 +283,18 @@ def decals(out: Path, rng) -> None:
     save_decal(out, 'paint_white', [0.93, 0.93, 0.9], paint)
     save_decal(out, 'paint_blue', [0.1, 0.25, 0.65], paint[::-1])
     mud = blob_mask(rng, s, 7, (0.1, 0.25), 0.4)
-    save_decal(out, 'mud', np.stack([0.32, 0.24, 0.15], -1) * (0.8 + 0.4 * noise[..., None]),
-               mud * 0.95)
+    save_decal(
+        out, 'mud', np.stack([0.32, 0.24, 0.15], -1) * (0.8 + 0.4 * noise[..., None]), mud * 0.95
+    )
     # Crushed fibreglass: a frayed white patch with fibres along the rail.
     fibres = np.clip(streaks(rng, s) * 0.5 + 0.5, 0, 1) ** 2
     patch = blob_mask(rng, s, 2, (0.15, 0.3), 0.3)
-    save_decal(out, 'crushed_fibres', np.stack([0.95, 0.93, 0.86], -1) * (0.75 + 0.25 * fibres[..., None]),
-               np.clip(patch * (0.6 + 0.6 * fibres), 0, 1))
+    save_decal(
+        out,
+        'crushed_fibres',
+        np.stack([0.95, 0.93, 0.86], -1) * (0.75 + 0.25 * fibres[..., None]),
+        np.clip(patch * (0.6 + 0.6 * fibres), 0, 1),
+    )
     # A crack: a dark jagged line across the decal.
     crack = Image.new('L', (s, s), 0)
     draw = ImageDraw.Draw(crack)
@@ -269,12 +306,19 @@ def decals(out: Path, rng) -> None:
         points.append((x, y))
     draw.line(points, fill=255, width=5)
     for px, py in points[2::4]:
-        draw.line([(px, py), (px + rng.uniform(-30, 30), py + rng.uniform(-40, 40))], fill=200,
-                  width=2)
+        draw.line(
+            [(px, py), (px + rng.uniform(-30, 30), py + rng.uniform(-40, 40))], fill=200, width=2
+        )
     save_decal(out, 'crack', [0.04, 0.04, 0.04], np.asarray(crack, dtype=float) / 255)
-    corrosion = (fractal(rng, s, 24, 3) > 0.62).astype(float) * blob_mask(rng, s, 4, (0.2, 0.35), 0.5)
-    save_decal(out, 'corrosion', np.stack([0.85, 0.85, 0.82], -1) * (0.8 + 0.2 * noise[..., None]),
-               corrosion * 0.9)
+    corrosion = (fractal(rng, s, 24, 3) > 0.62).astype(float) * blob_mask(
+        rng, s, 4, (0.2, 0.35), 0.5
+    )
+    save_decal(
+        out,
+        'corrosion',
+        np.stack([0.85, 0.85, 0.82], -1) * (0.8 + 0.2 * noise[..., None]),
+        corrosion * 0.9,
+    )
     rust = blob_mask(rng, s, 6, (0.05, 0.18), 0.3) * (0.5 + 0.5 * noise)
     save_decal(out, 'rust', np.stack([0.45, 0.2, 0.08], -1) * (0.7 + 0.5 * noise[..., None]), rust)
 
@@ -298,8 +342,9 @@ def warning_strip(out: Path, rng) -> None:
             draw.ellipse([w / 2 - 6, y + 8, w / 2 + 6, y + 20], fill=(255, 255, 255))
             draw.line([(w / 2, y + 20), (w / 2, y + 40)], fill=(255, 255, 255), width=4)
             for k in range(4):
-                draw.line([(18, y + 22 + 9 * k), (w - 18, y + 22 + 9 * k)], fill=(255, 255, 255),
-                          width=2)
+                draw.line(
+                    [(18, y + 22 + 9 * k), (w - 18, y + 22 + 9 * k)], fill=(255, 255, 255), width=2
+                )
         else:  # a no-symbol
             draw.ellipse([14, y + 8, w - 14, y + 54], outline=(255, 255, 255), width=5)
             draw.line([(22, y + 46), (w - 22, y + 16)], fill=(255, 255, 255), width=5)
@@ -313,7 +358,9 @@ def warning_strip(out: Path, rng) -> None:
     wear = smooth_noise(rng, max(h, w), 40)[:h, :w]
     peeled[..., :3] = peeled[..., :3] * (0.75 + 0.25 * wear[..., None])
     peeled[..., 3] = alpha * (wear > 0.25)
-    Image.fromarray((peeled * 255).astype(np.uint8), 'RGBA').save(out / 'print_warning_strip_peeled.png')
+    Image.fromarray((peeled * 255).astype(np.uint8), 'RGBA').save(
+        out / 'print_warning_strip_peeled.png'
+    )
 
 
 def duty_plate(out: Path) -> None:
@@ -321,8 +368,16 @@ def duty_plate(out: Path) -> None:
     img = Image.new('RGBA', (240, 480), (20, 70, 150, 255))
     draw = ImageDraw.Draw(img)
     draw.rectangle([10, 10, 230, 470], outline=(255, 255, 255), width=4)
-    for i, (text, size) in enumerate((('EN 131-1', 34), ('PROFESSIONAL', 26), ('max', 30),
-                                      ('150 kg', 54), ('TYPE IA', 40), ('136 kg', 40))):
+    for i, (text, size) in enumerate(
+        (
+            ('EN 131-1', 34),
+            ('PROFESSIONAL', 26),
+            ('max', 30),
+            ('150 kg', 54),
+            ('TYPE IA', 40),
+            ('136 kg', 40),
+        )
+    ):
         draw.text((24, 30 + 70 * i), text, fill=(255, 255, 255), font=font(size))
     img.save(out / 'print_duty_plate.png')
 

@@ -27,11 +27,16 @@ def footprint(points_xy: np.ndarray, step_deg: float = 0.5) -> dict:
     u = points_xy @ along
     v = points_xy @ across
     k = int(np.argmin(np.ptp(u, axis=0) * np.ptp(v, axis=0)))
-    centre = ((u[:, k].max() + u[:, k].min()) / 2.0 * along[:, k]
-              + (v[:, k].max() + v[:, k].min()) / 2.0 * across[:, k])
+    centre = (u[:, k].max() + u[:, k].min()) / 2.0 * along[:, k] + (
+        v[:, k].max() + v[:, k].min()
+    ) / 2.0 * across[:, k]
     length, width, yaw = float(np.ptp(u[:, k])), float(np.ptp(v[:, k])), float(angles[k])
     if width > length:
         length, width, yaw = width, length, yaw + math.pi / 2.0
     yaw = (yaw + math.pi / 2.0) % math.pi - math.pi / 2.0
-    return {'xy': [round(float(c), 3) for c in centre], 'length_m': round(length, 3),
-            'width_m': round(width, 3), 'yaw_deg': round(math.degrees(yaw), 1)}
+    return {
+        'xy': [round(float(c), 3) for c in centre],
+        'length_m': round(length, 3),
+        'width_m': round(width, 3),
+        'yaw_deg': round(math.degrees(yaw), 1),
+    }

@@ -1,5 +1,5 @@
 """The B2's cameras and lidar: RTX sensors on the URDF's sensor frames, publishing as the real
-drivers do. After piper's sim/sensors.py.
+drivers do.
 
 Cameras (the sensor profile's ``cameras``) publish ``<namespace>/color/image_raw`` and
 ``color/camera_info`` as realsense2_camera names them, and the depth cameras also
@@ -25,10 +25,18 @@ log = logging.getLogger('sim.sensors')
 
 # Every sensor publisher's QoS: reliable serves best-effort sensor subscribers and RViz alike;
 # only the latest frames matter.
-SENSOR_QOS = json.dumps({
-    'history': 'keepLast', 'depth': 10, 'reliability': 'reliable', 'durability': 'volatile',
-    'deadline': 0.0, 'lifespan': 0.0, 'liveliness': 'systemDefault', 'leaseDuration': 0.0,
-})
+SENSOR_QOS = json.dumps(
+    {
+        'history': 'keepLast',
+        'depth': 10,
+        'reliability': 'reliable',
+        'durability': 'volatile',
+        'deadline': 0.0,
+        'lifespan': 0.0,
+        'liveliness': 'systemDefault',
+        'leaseDuration': 0.0,
+    }
+)
 CAMERA_HELPER = 'isaacsim.ros2.bridge.ROS2CameraHelper'
 CAMERA_INFO_HELPER = 'isaacsim.ros2.bridge.ROS2CameraInfoHelper'
 LIDAR_HELPER = 'isaacsim.ros2.bridge.ROS2RtxLidarHelper'
@@ -84,9 +92,11 @@ def _graph(graph: str, nodes: list[tuple[str, str]], connect: list, values: list
             'pipeline_stage': og.GraphPipelineStage.GRAPH_PIPELINE_STAGE_ONDEMAND,
         },
         {
-            keys.CREATE_NODES: [('OnTick', 'omni.graph.action.OnTick'),
-                                ('RenderProduct', 'isaacsim.core.nodes.IsaacCreateRenderProduct'),
-                                *nodes],
+            keys.CREATE_NODES: [
+                ('OnTick', 'omni.graph.action.OnTick'),
+                ('RenderProduct', 'isaacsim.core.nodes.IsaacCreateRenderProduct'),
+                *nodes,
+            ],
             keys.CONNECT: [('OnTick.outputs:tick', 'RenderProduct.inputs:execIn'), *connect],
             keys.SET_VALUES: values,
         },
@@ -101,8 +111,9 @@ def optical_frame(cfg: dict) -> str:
     return cfg.get('optical', {}).get('frame', f'{cfg["name"]}_color_optical_frame')
 
 
-def add_camera(stage: Usd.Stage, path: str, T_optical: np.ndarray, cfg: dict,
-               render_hz: float) -> str:
+def add_camera(
+    stage: Usd.Stage, path: str, T_optical: np.ndarray, cfg: dict, render_hz: float
+) -> str:
     """Add one camera, its colour publishers and, when ``cfg['depth']``, the aligned depth's
     camera info; return its render product, which DepthPublisher reads depth from.
 
@@ -115,8 +126,10 @@ def add_camera(stage: Usd.Stage, path: str, T_optical: np.ndarray, cfg: dict,
     """
     define_camera(stage, path, T_optical, cfg)
     frame_id = optical_frame(cfg)
-    helpers = {'Rgb': (CAMERA_HELPER, 'color/image_raw', 'rgb'),
-               'RgbInfo': (CAMERA_INFO_HELPER, 'color/camera_info', None)}
+    helpers = {
+        'Rgb': (CAMERA_HELPER, 'color/image_raw', 'rgb'),
+        'RgbInfo': (CAMERA_INFO_HELPER, 'color/camera_info', None),
+    }
     if cfg['depth']:
         helpers['DepthInfo'] = (CAMERA_INFO_HELPER, 'aligned_depth_to_color/camera_info', None)
     skip = frame_skip(render_hz, float(cfg['rate_hz']))
@@ -135,13 +148,22 @@ def add_camera(stage: Usd.Stage, path: str, T_optical: np.ndarray, cfg: dict,
         ]
         if kind is not None:
             values.append((f'{node}.inputs:type', kind))
-    connect = [(f'RenderProduct.outputs:{out}', f'{node}.inputs:{inp}')
-               for node in helpers
-               for out, inp in (('execOut', 'execIn'), ('renderProductPath', 'renderProductPath'))]
-    render_product = _graph(f'/Graphs/{cfg["name"]}', [(n, t) for n, (t, _, _) in helpers.items()],
-                            connect, values)
-    log.info('Camera %s: %s x %s px at %.1f Hz on %s', cfg['name'], cfg['width_px'],
-             cfg['height_px'], render_hz / (skip + 1), cfg['namespace'])
+    connect = [
+        (f'RenderProduct.outputs:{out}', f'{node}.inputs:{inp}')
+        for node in helpers
+        for out, inp in (('execOut', 'execIn'), ('renderProductPath', 'renderProductPath'))
+    ]
+    render_product = _graph(
+        f'/Graphs/{cfg["name"]}', [(n, t) for n, (t, _, _) in helpers.items()], connect, values
+    )
+    log.info(
+        'Camera %s: %s x %s px at %.1f Hz on %s',
+        cfg['name'],
+        cfg['width_px'],
+        cfg['height_px'],
+        render_hz / (skip + 1),
+        cfg['namespace'],
+    )
     return render_product
 
 
@@ -166,7 +188,8 @@ class DepthPublisher:
         self.annotator.attach([render_product])
         qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)
         self.pub = node.create_publisher(
-            Image, f'{cfg["namespace"]}/aligned_depth_to_color/image_raw', qos)
+            Image, f'{cfg["namespace"]}/aligned_depth_to_color/image_raw', qos
+        )
         self.msg = Image()
         self.msg.header.frame_id = optical_frame(cfg)
         self.msg.encoding = '16UC1'
@@ -212,8 +235,9 @@ class FrameSaver:
     MAX_PENDING = 16
 
     def __init__(self, render_product: str, out: Path, rate_hz: float) -> None:
-        import omni.replicator.core as rep
         from concurrent.futures import ThreadPoolExecutor
+
+        import omni.replicator.core as rep
 
         self.rgb = rep.AnnotatorRegistry.get_annotator('rgb')
         self.rgb.attach([render_product])
@@ -240,8 +264,9 @@ class FrameSaver:
         rgba = np.asarray(self.rgb.get_data())
         if rgba.ndim != 3:
             return
-        self.pending.append(self.writer.submit(self._write, sim_s, time.time(),
-                                               np.ascontiguousarray(rgba[..., :3])))
+        self.pending.append(
+            self.writer.submit(self._write, sim_s, time.time(), np.ascontiguousarray(rgba[..., :3]))
+        )
 
     def _write(self, sim_s: float, wall_s: float, rgb: np.ndarray) -> None:
         from PIL import Image
@@ -285,14 +310,25 @@ class MaskRecorder:
     #: The true-mask value of the robot's own body (the cameras see its legs).
     ROBOT_VALUE = 255
 
-    def __init__(self, render_product: str, name: str, T_body: np.ndarray, trunk_pose,
-                 ladders: list[str], robot_prim: str, out: Path, cfg: dict, writer) -> None:
+    def __init__(
+        self,
+        render_product: str,
+        name: str,
+        T_body: np.ndarray,
+        trunk_pose,
+        ladders: list[str],
+        robot_prim: str,
+        out: Path,
+        cfg: dict,
+        writer,
+    ) -> None:
         import omni.replicator.core as rep
 
         self.annotators = {
             'rgb': rep.AnnotatorRegistry.get_annotator('rgb'),
-            'ids': rep.AnnotatorRegistry.get_annotator('instance_id_segmentation_fast',
-                                                       init_params={'colorize': False}),
+            'ids': rep.AnnotatorRegistry.get_annotator(
+                'instance_id_segmentation_fast', init_params={'colorize': False}
+            ),
             'depth': rep.AnnotatorRegistry.get_annotator('distance_to_image_plane'),
         }
         for annotator in self.annotators.values():
@@ -315,8 +351,9 @@ class MaskRecorder:
         if self.last is not None:
             step_m = float(np.linalg.norm(T[:3, 3] - self.last[:3, 3]))
             turn_deg = float(np.degrees(np.arccos(np.clip(T[:3, 2] @ self.last[:3, 2], -1, 1))))
-            if (step_m < float(self.cfg['min_move_m'])
-                    and turn_deg < float(self.cfg['min_turn_deg'])):
+            if step_m < float(self.cfg['min_move_m']) and turn_deg < float(
+                self.cfg['min_turn_deg']
+            ):
                 return
         rgba = np.asarray(self.annotators['rgb'].get_data())
         seg = self.annotators['ids'].get_data()
@@ -328,27 +365,40 @@ class MaskRecorder:
             return
         mask = np.zeros(ids.shape, dtype=np.uint8)
         paths = seg['info']['idToLabels']
-        robot = [int(key) for key, path in paths.items()
-                 if str(path).startswith(f'{self.robot_prim}/')]
+        robot = [
+            int(key) for key, path in paths.items() if str(path).startswith(f'{self.robot_prim}/')
+        ]
         if robot:
             mask[np.isin(ids, robot)] = self.ROBOT_VALUE
         visible = {}
         for k, ladder in enumerate(self.ladders, start=1):
-            keys = [int(key) for key, path in paths.items()
-                    if str(path).startswith(f'/World/Ladders/{ladder}/')]
+            keys = [
+                int(key)
+                for key, path in paths.items()
+                if str(path).startswith(f'/World/Ladders/{ladder}/')
+            ]
             inside = np.isin(ids, keys) if keys else None
             if inside is None or not inside.any():
                 continue
             mask[inside] = k
             vs, us = np.nonzero(inside)
-            visible[ladder] = {'px': int(inside.sum()),
-                               'box': [int(us.min()), int(vs.min()), int(us.max()), int(vs.max())],
-                               'distance_m': round(float(np.median(depth[inside])), 2)}
+            visible[ladder] = {
+                'px': int(inside.sum()),
+                'box': [int(us.min()), int(vs.min()), int(us.max()), int(vs.max())],
+                'distance_m': round(float(np.median(depth[inside])), 2),
+            }
         self.last = T
         stem = f'{self.name}/{self.count:05d}'
         self.count += 1
-        line = json.dumps({'camera': self.name, 'frame': stem, 't_s': round(t_s, 3),
-                           'T_world_optical': np.round(T, 4).tolist(), 'ladders': visible})
+        line = json.dumps(
+            {
+                'camera': self.name,
+                'frame': stem,
+                't_s': round(t_s, 3),
+                'T_world_optical': np.round(T, 4).tolist(),
+                'ladders': visible,
+            }
+        )
         self.writer.submit(_write_frame, self.out, stem, rgba[..., :3].copy(), mask, line)
 
 
@@ -377,27 +427,42 @@ def add_lidar(stage: Usd.Stage, path: str, T: np.ndarray, cfg: dict, assets: Pat
     place(stage, str(parent), T)
     lidar_path = str(parent.AppendChild('lidar'))
     local = assets / cfg['usd'] if cfg.get('usd') else None
-    source = ({'usd_path': str(local)} if local is not None and local.is_file()
-              else {'config': LIDAR_CONFIGS[cfg['model']]})
+    source = (
+        {'usd_path': str(local)}
+        if local is not None and local.is_file()
+        else {'config': LIDAR_CONFIGS[cfg['model']]}
+    )
     try:
-        lidar = Lidar.create(path=lidar_path, tick_rate=float(cfg['rate_hz']),
-                             accumulate_outputs=True, **source)
+        lidar = Lidar.create(
+            path=lidar_path, tick_rate=float(cfg['rate_hz']), accumulate_outputs=True, **source
+        )
     except Exception as error:  # noqa: BLE001 - a missing profile falls back to a known one
         # Ouster OS1, 32 beams: the 6.2 sensor skill's own example, so known to exist.
-        log.warning('Lidar profile %s failed (%s): using Ouster OS1 32 beams',
-                    LIDAR_CONFIGS[cfg['model']], error)
+        log.warning(
+            'Lidar profile %s failed (%s): using Ouster OS1 32 beams',
+            LIDAR_CONFIGS[cfg['model']],
+            error,
+        )
         stage.RemovePrim(lidar_path)
-        lidar = Lidar.create(path=lidar_path, config='OS1', variant='OS1_REV6_32ch20hz512res',
-                             tick_rate=float(cfg['rate_hz']), accumulate_outputs=True)
+        lidar = Lidar.create(
+            path=lidar_path,
+            config='OS1',
+            variant='OS1_REV6_32ch20hz512res',
+            tick_rate=float(cfg['rate_hz']),
+            accumulate_outputs=True,
+        )
     if cfg.get('elevation_deg'):
         # The model's beams, top first: its measured table, or spread evenly between two values.
         attr = stage.GetPrimAtPath(lidar.paths[0]).GetAttribute(
-            'omni:sensor:Core:emitterState:s001:elevationDeg')
+            'omni:sensor:Core:emitterState:s001:elevationDeg'
+        )
         beams, angles = len(attr.Get()), list(cfg['elevation_deg'])
         if len(angles) == 2:
             angles = list(np.linspace(angles[0], angles[1], beams))
         elif len(angles) != beams:
-            raise ValueError(f'elevation_deg lists {len(angles)} beams; the RTX profile has {beams}')
+            raise ValueError(
+                f'elevation_deg lists {len(angles)} beams; the RTX profile has {beams}'
+            )
         attr.Set(Vt.FloatArray([float(v) for v in angles]))
     # The asset may nest its OmniLidar prim below the reference root: the render product needs it.
     values = [
@@ -412,8 +477,15 @@ def add_lidar(stage: Usd.Stage, path: str, T: np.ndarray, cfg: dict, assets: Pat
         # carries intensity and timestamp of the metadata; beam ids it leaves out.
         ('Lidar.inputs:selectedMetadata', ['intensity', 'timestamp']),
     ]
-    connect = [('RenderProduct.outputs:execOut', 'Lidar.inputs:execIn'),
-               ('RenderProduct.outputs:renderProductPath', 'Lidar.inputs:renderProductPath')]
+    connect = [
+        ('RenderProduct.outputs:execOut', 'Lidar.inputs:execIn'),
+        ('RenderProduct.outputs:renderProductPath', 'Lidar.inputs:renderProductPath'),
+    ]
     _graph('/Graphs/lidar', [('Lidar', LIDAR_HELPER)], connect, values)
-    log.info('Lidar %s (RTX %s, %s) on %s', cfg['model'], LIDAR_CONFIGS[cfg['model']],
-             'local' if 'usd_path' in source else 'asset server', cfg['topic'])
+    log.info(
+        'Lidar %s (RTX %s, %s) on %s',
+        cfg['model'],
+        LIDAR_CONFIGS[cfg['model']],
+        'local' if 'usd_path' in source else 'asset server',
+        cfg['topic'],
+    )

@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import numpy as np
+import terrain
 import yaml
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-import terrain  # noqa: E402
-
 GROUND = yaml.safe_load(
-    (Path(__file__).resolve().parents[1] / 'config/worlds/site_rough.yaml').read_text())['ground']
+    (Path(__file__).resolve().parents[1] / 'config/worlds/site_rough.yaml').read_text()
+)['ground']
 MAX_SLOPE_DEG = 15.0
 MAX_STEP_M = 0.15
 
