@@ -35,3 +35,14 @@
       - tripod
       - light stand
       - hand truck
+      # Site safety equipment nesseler's first-aid and fire-protection checklist asks about
+      # (data/nesseler-data: fire extinguishers and their inspection, first-aid box, escape-route
+      # signs, alarm call points, wall hydrants, gas cylinders, scaffolds): mapped so the protocol
+      # can say where they are. About 6 ms more a frame each.
+      - fire extinguisher
+      - first aid kit
+      - exit sign
+      - fire alarm call point
+      - fire hose cabinet
+      - gas cylinder
+      - scaffolding
