@@ -38,7 +38,7 @@ target_include_directories(sighthound_is_goal_behind_bt_node PUBLIC
 )
 
 install(DIRECTORY include/ DESTINATION include)
-install(DIRECTORY config launch maps rviz DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY config launch rviz DESTINATION share/${PROJECT_NAME})
 install(TARGETS goal_behind sighthound_is_goal_behind_bt_node DESTINATION lib)
 
 if(BUILD_TESTING)

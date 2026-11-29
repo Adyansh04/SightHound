@@ -23,7 +23,7 @@ pointcloud_to_laserscan:
     # m: past the B2's half length (0.6 m), so nothing of the robot (a leg the body box missed)
     # can map as a wall around it and leave it unable to plan out.
     range_min: 0.7
-    # m: spans site_flat (24 x 16 m) and most of site_rough's yard.
+    # m: spans the 24 x 16 m site and most of the rough yard.
     range_max: 30.0
 
     scan_time: 0.1

@@ -11,7 +11,7 @@
     <Sequence name="BackThenNavigate">
       <!-- A goal close behind: back straight towards it first, then walk and align as below for
            what is left (a sideways offset, the heading). The 1.2 m body turns round slowly, and
-           no tuning of the walking and aligning controllers made them back (22 Nov). Backing
+           no tuning of the walking and aligning controllers made them back. Backing
            checks the footprint against the local costmap as it goes; where it cannot back, the
            walk below turns round as before. -->
       <ForceSuccess>

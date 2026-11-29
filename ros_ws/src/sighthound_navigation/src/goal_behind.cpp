@@ -33,4 +33,10 @@ std::optional<double> backDistance(
     return -distance * std::cos(bearing);
 }
 
+bool goalWithin(const Pose2 & robot, double goal_x_m, double goal_y_m, double max_distance_m)
+{
+    const double distance = std::hypot(goal_x_m - robot.x_m, goal_y_m - robot.y_m);
+    return std::isfinite(distance) && distance <= max_distance_m;
+}
+
 }  // namespace sighthound_navigation

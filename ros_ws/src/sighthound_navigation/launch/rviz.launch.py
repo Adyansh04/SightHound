@@ -13,16 +13,38 @@ from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description() -> LaunchDescription:
-    return LaunchDescription([
-        DeclareLaunchArgument('config', default_value='navigation',
-                              choices=['navigation', 'mapping'],
-                              description='navigation: on a saved map with AMCL; mapping: '
-                                          'slam_toolbox building the map'),
-        DeclareLaunchArgument('use_sim_time', default_value='false', choices=['true', 'false'],
-                              description='true against the simulator'),
-        Node(package='rviz2', executable='rviz2', name='rviz2', output='screen',
-             arguments=['-d', PathJoinSubstitution([
-                 FindPackageShare('sighthound_navigation'), 'rviz',
-                 [LaunchConfiguration('config'), '.rviz']])],
-             parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}]),
-    ])
+    """Starts RViz with the navigation or the mapping view."""
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument(
+                'config',
+                default_value='navigation',
+                choices=['navigation', 'mapping'],
+                description='navigation: on a saved map with AMCL; mapping: '
+                'slam_toolbox building the map',
+            ),
+            DeclareLaunchArgument(
+                'use_sim_time',
+                default_value='false',
+                choices=['true', 'false'],
+                description='true against the simulator',
+            ),
+            Node(
+                package='rviz2',
+                executable='rviz2',
+                name='rviz2',
+                output='screen',
+                arguments=[
+                    '-d',
+                    PathJoinSubstitution(
+                        [
+                            FindPackageShare('sighthound_navigation'),
+                            'rviz',
+                            [LaunchConfiguration('config'), '.rviz'],
+                        ]
+                    ),
+                ],
+                parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}],
+            ),
+        ]
+    )

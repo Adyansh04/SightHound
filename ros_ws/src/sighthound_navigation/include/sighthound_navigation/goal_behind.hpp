@@ -63,4 +63,18 @@ struct BehindLimits
 [[nodiscard]] std::optional<double> backDistance(
     const Pose2 & robot, double goal_x_m, double goal_y_m, const BehindLimits & limits);
 
+/**
+ * @brief Whether a goal lies within a distance of the robot.
+ *
+ * @param[in] robot The robot's pose.
+ * @param[in] goal_x_m The goal's x, in the frame of @p robot, in metres.
+ * @param[in] goal_y_m The goal's y, in the frame of @p robot, in metres.
+ * @param[in] max_distance_m The distance, in metres, up to and including which the goal is near.
+ *
+ * @return True when the goal is within @p max_distance_m; false when it is further or an input is
+ *         not finite.
+ */
+[[nodiscard]] bool goalWithin(
+    const Pose2 & robot, double goal_x_m, double goal_y_m, double max_distance_m);
+
 }  // namespace sighthound_navigation
