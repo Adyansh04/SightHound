@@ -11,7 +11,8 @@ the app itself is driven as an operator drives it, prompts typed into its chat (
 live_eval test, offscreen on the GPU, so the simulator keeps its speed): every frame it renders in
 gui/<script>.mkv with the playback speeds beside it, its session in gui/, and agent_gui.log;
 AGENT_MODEL names the model of models.toml that answers; AGENT_PROFILE another profile than
-sighthound_bringup's nervros.toml. Sim-only tooling, so Python.
+sighthound_bringup's nervros.toml (without it, a world with `keepout` zones runs on
+nervros.toml plus them, written to <run>/profile). Sim-only tooling, so Python.
 """
 
 from __future__ import annotations
@@ -23,7 +24,11 @@ import sys
 import time
 from pathlib import Path
 
+import yaml
 from record import encoder
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'sim'))
+import zones  # noqa: E402
 
 NERVROS = Path('/sighthound/ros_ws/src/nervros')
 CONFIG = Path('/sighthound/ros_ws/src/sighthound_bringup/config/nervros')
@@ -102,6 +107,12 @@ def main() -> None:
     suite = Path(sys.argv[2]) if len(sys.argv) > 2 else CONFIG / 'eval' / 'site.toml'
     out.mkdir(parents=True, exist_ok=True)
     profile = os.environ.get('AGENT_PROFILE') or str(CONFIG / 'nervros.toml')
+    # A world with keep-out zones gets a profile of its own: nervros.toml plus its zones.
+    world = Path(__file__).resolve().parents[2] / 'sim/config/worlds' / f'{os.environ.get("WORLD", "")}.yaml'
+    if not os.environ.get('AGENT_PROFILE') and world.is_file():
+        world_cfg = yaml.safe_load(world.read_text())
+        if world_cfg.get('keepout'):
+            profile = str(zones.write_profile(world_cfg, CONFIG / 'nervros.toml', out / 'profile'))
     if suite.suffix == '.txt':
         code = run_script(out, suite.resolve(), profile)
         print(f'nervros-gui live_eval exited {code}', flush=True)

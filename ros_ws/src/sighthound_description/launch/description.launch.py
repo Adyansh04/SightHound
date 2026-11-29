@@ -31,12 +31,16 @@ def generate_launch_description() -> LaunchDescription:
     # frame of its mount: the same pose, so the URDF frame stays the one to measure; or the
     # profile's optical frame and pose, which the driver itself publishes on the robot.
     cameras = []
-    for camera in sensors['cameras']:
+    # The simulator-only cameras (sim_cameras) get their frames under the simulator only.
+    sim_only = [c['name'] for c in sensors.get('sim_cameras', [])]
+    for camera in sensors['cameras'] + sensors.get('sim_cameras', []):
         optical = camera.get('optical')
         if optical is None:
             cameras.append(Node(
                 package='tf2_ros', executable='static_transform_publisher',
                 name=f'{camera["name"]}_mount',
+                condition=IfCondition(LaunchConfiguration('use_sim_time'))
+                if camera['name'] in sim_only else None,
                 arguments=['--frame-id', camera['frame'],
                            '--child-frame-id', f'{camera["name"]}_color_optical_frame'],
                 parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}]))

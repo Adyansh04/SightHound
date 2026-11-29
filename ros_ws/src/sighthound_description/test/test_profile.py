@@ -55,3 +55,10 @@ def test_every_camera_says_how_the_robot_reads_it():
             assert stream['address'] and 0 < int(stream['port']) < 65536, camera['name']
         else:
             assert robot == 'realsense', camera['name']
+
+
+def test_sim_only_cameras_have_urdf_frames_and_no_driver():
+    names = [camera['name'] for camera in SENSORS['cameras']]
+    for camera in SENSORS['sim_cameras']:
+        assert camera['name'] not in names and 'robot' not in camera, camera['name']
+        assert camera['frame'] in LINKS, camera['name']
