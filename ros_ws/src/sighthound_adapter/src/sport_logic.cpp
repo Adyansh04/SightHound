@@ -291,4 +291,10 @@ bool modeAllowsBalanceStand(std::uint8_t mode)
     return mode == 6;
 }
 
+bool modeAllowsControllerSwitch(std::uint8_t mode)
+{
+    // 5 lying, 7 damping (Unitree's SportModeState.mode): the robot is on the ground.
+    return mode == 5 || mode == 7;
+}
+
 }  // namespace sighthound_adapter

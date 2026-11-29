@@ -99,6 +99,6 @@ adapter:
     # The controller the robot must run before any sport request but StopMove goes out, as the
     # motion switcher's CheckMode names it ("ai": Unitree's learned gait, which the organisers'
     # FSM selects). Empty: no check, the simulator has no motion switcher; the robot's launch
-    # sets "ai" (adapter.launch.py's motion_mode). The adapter never selects it: a switch makes
-    # the robot squat.
+    # sets "ai" (adapter.launch.py's motion_mode). ~/select_normal and ~/select_ai switch it, only
+    # while the robot lies down: a switch makes a standing robot squat.
     motion_mode: ""

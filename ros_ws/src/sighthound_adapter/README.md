@@ -8,7 +8,7 @@ serves the same API.
 |---|---|---|
 | `cmd_vel` (in, remapped to `/cmd_vel`) | `geometry_msgs/Twist` | Body velocity; clamped, deadband lifted, watchdog |
 | `/api/sport/request` (out), `/api/sport/response` (in) | `unitree_api` | Move, StopMove, BalanceStand, Euler, BodyHeight, Pose, SwitchEulerMode, StandUp, StandDown |
-| `/api/motion_switcher/request` (out), `/api/motion_switcher/response` (in) | `unitree_api` | CheckMode once a second until the robot runs `motion_mode` |
+| `/api/motion_switcher/request` (out), `/api/motion_switcher/response` (in) | `unitree_api` | CheckMode once a second; SelectMode from `~/select_normal`, `~/select_ai` |
 | `/lowstate`, `/sportmodestate` (in) | `unitree_go` | The robot's state; LowState's `wireless_remote` packet is Unitree's remote on the B2 |
 | `/wirelesscontroller` (in) | `unitree_go/WirelessController` | Unitree's remote where LowState carries none (the simulator) |
 | `/imu` (out) | `sensor_msgs/Imu` | Trunk IMU, stamped on receipt, frame `imu_link`, reliable |
@@ -18,6 +18,7 @@ serves the same API.
 | `~/set_posture` | `sighthound_msgs/action/SetPosture` | A body attitude and height, or a preset; only standing still |
 | `~/stand_up`, `~/stand_down` | `std_srvs/Trigger` | Refused while the robot moves (stand down also while a posture is held) |
 | `~/stop`, `~/resume` | `std_srvs/Trigger` | Stop holds until resume: no velocity or posture command is obeyed |
+| `~/select_normal`, `~/select_ai` | `std_srvs/Trigger` | Switch the controller (`motion_mode`), only while the robot lies down |
 
 - E-stop: holding R1 and R2 on Unitree's remote, in any order (`remote.estop`), does what
   `~/stop` does: StopMove at once, then no velocity or posture command is obeyed until R2 and A
@@ -26,8 +27,10 @@ serves the same API.
   B2, in both its controllers; its normal one publishes no `/wirelesscontroller`) or `Remote seen
   on /wirelesscontroller` (the simulator). Check it on the stand before each walk.
 - Motion mode: with `motion_mode` set (`ai` on the robot, `motion_mode:=` of the launch), only
-  StopMove goes out until the motion switcher reports that controller. The adapter never selects
-  it, since a switch makes the robot squat: select it by hand, the robot lying down.
+  StopMove goes out until the motion switcher reports that controller, and again from the moment
+  it reports another. `~/select_normal` and `~/select_ai` switch it only while the robot lies down
+  (sport mode 5 or 7), since a switch makes a standing robot squat; the postures then follow the
+  new controller. Stand the robot up afterwards (`~/stand_up` or the remote).
 - Velocity: no fresh command for `velocity.command_timeout_s` (0.25 s, ROS clock) or
   `velocity.command_timeout_wall_s` (0.5 s, steady clock) stops the robot. With `use_sim_time` set
   and no `/clock`, all motion is refused. Commands are clamped to `velocity.*_max_*`, the planar

@@ -44,8 +44,9 @@
 namespace sighthound_adapter
 {
 
-/// The motion switcher's CheckMode (unitree_sdk2's b2/motion_switcher_api.hpp).
+/// The motion switcher's CheckMode and SelectMode (unitree_sdk2's b2/motion_switcher_api.hpp).
 constexpr std::int64_t kCheckModeApi = 1001;
+constexpr std::int64_t kSelectModeApi = 1002;
 
 /**
  * @brief The B2's sport API behind standard ROS 2 interfaces.
@@ -229,6 +230,12 @@ public:
                     res->message = "Refused: the robot is moving";
                     return;
                 }
+                if (!mode_ok_)
+                {
+                    res->success = false;
+                    res->message = notRunning();
+                    return;
+                }
                 send(SportApi::kStandUp, "", false);
                 res->success = true;
                 res->message = "StandUp sent; the first motion command balances the robot";
@@ -244,10 +251,26 @@ public:
                     res->message = "Refused: stop walking and return to neutral first";
                     return;
                 }
+                if (!mode_ok_)
+                {
+                    res->success = false;
+                    res->message = notRunning();
+                    return;
+                }
                 send(SportApi::kStandDown, "", false);
                 res->success = true;
                 res->message = "StandDown sent";
             });
+        for (const std::string name : {"normal", "ai"})
+        {
+            select_srvs_.push_back(create_service<std_srvs::srv::Trigger>(
+                "~/select_" + name,
+                [this, name](
+                    const std_srvs::srv::Trigger::Request::SharedPtr & /*request*/,
+                    const std_srvs::srv::Trigger::Response::SharedPtr & res) {
+                    selectController(name, *res);
+                }));
+        }
         stop_srv_ = create_service<std_srvs::srv::Trigger>(
             "~/stop",
             [this](
@@ -272,8 +295,8 @@ public:
         if (!motion_mode_.empty())
         {
             mode_ok_ = false;
-            // Asked every second until the robot runs motion_mode: discovery takes a moment, and
-            // an operator may select the mode while the adapter waits.
+            // Asked every second for the whole run: discovery takes a moment, an operator may
+            // select the mode while the adapter waits, and a switch later must stop our commands.
             mode_timer_ = create_wall_timer(std::chrono::seconds(1), [this] { checkMode(); });
         }
         // Ctrl-C, SIGTERM or a callback that threw: the B2 keeps executing its last Move, so
@@ -460,28 +483,84 @@ private:
         mode_request_pub_->publish(req);
     }
 
+    /// Selects a controller with the motion switcher, only while the robot lies on the ground (a
+    /// switch makes a standing robot squat); commands wait until CheckMode reports it.
+    void selectController(const std::string & name, std_srvs::srv::Trigger::Response & res)
+    {
+        if (motion_mode_.empty())
+        {
+            res.success = false;
+            res.message = "Refused: no motion switcher (motion_mode is empty, as in the simulator)";
+            return;
+        }
+        if (!have_sport_ || !modeAllowsControllerSwitch(sport_mode_))
+        {
+            res.success = false;
+            res.message = std::format(
+                "Refused: lay the robot down first (sport mode {}); a switch makes a standing "
+                "robot squat",
+                static_cast<unsigned>(sport_mode_));
+            return;
+        }
+        unitree_api::msg::Request req;
+        req.header.identity.id = mode_request_id_++;
+        req.header.identity.api_id = kSelectModeApi;
+        req.parameter = std::format(R"({{"name":"{}"}})", name);
+        mode_request_pub_->publish(req);
+        mode_ok_ = false;
+        motion_mode_ = name;
+        posture_api_ = postureApiFor(name);
+        euler_unsupported_ = false;
+        height_unsupported_ = false;
+        pose_mode_on_ = false;
+        RCLCPP_WARN(
+            get_logger(),
+            "Selected the '%s' controller: only StopMove goes out until the robot reports it",
+            name.c_str());
+        res.success = true;
+        res.message = std::format(
+            "SelectMode '{}' sent; stand the robot up once it reports the controller", name);
+    }
+
+    [[nodiscard]] std::string notRunning() const
+    {
+        return std::format(
+            "Refused: the robot does not run the '{}' controller (yet)", motion_mode_);
+    }
+
     void onModeResponse(const unitree_api::msg::Response & msg)
     {
-        if (mode_ok_ || msg.header.identity.api_id != kCheckModeApi)
+        if (msg.header.identity.api_id == kSelectModeApi)
+        {
+            RCLCPP_INFO(get_logger(), "SelectMode answered %d", msg.header.status.code);
+            return;
+        }
+        if (msg.header.identity.api_id != kCheckModeApi)
         {
             return;
         }
         const auto name = motionModeName(msg.data);
         if (msg.header.status.code == 0 && name == motion_mode_)
         {
-            mode_ok_ = true;
-            mode_timer_->cancel();
-            RCLCPP_INFO(get_logger(), "The robot runs the '%s' controller", motion_mode_.c_str());
+            if (!mode_ok_.exchange(true))
+            {
+                RCLCPP_INFO(
+                    get_logger(), "The robot runs the '%s' controller", motion_mode_.c_str());
+            }
             return;
         }
-        // The adapter never selects the mode itself: a switch makes the robot squat.
+        if (mode_ok_.exchange(false))
+        {
+            // Switched under us (the robot squats): nothing of ours may follow.
+            send(SportApi::kStopMove, "", false);
+        }
         RCLCPP_ERROR_THROTTLE(
             get_logger(),
             steady_clock_,
             10000,
             "The robot's motion mode is '%s' (status %d), not '%s': only StopMove goes out until "
             "it "
-            "is; select it by hand, the robot lying down and the e-stop ready",
+            "is; ~/select_normal or ~/select_ai switches it while the robot lies down",
             name.value_or("?").c_str(),
             msg.header.status.code,
             motion_mode_.c_str());
@@ -560,6 +639,10 @@ private:
         {
             RCLCPP_INFO(get_logger(), "Sport mode %u", static_cast<unsigned>(msg.mode));
         }
+        if (!have_sport_)
+        {
+            publishState(stopped_ ? "stopped" : "standing");
+        }
         sport_mode_ = msg.mode;
         have_sport_ = true;
         base_speed_mps_ = std::hypot(msg.velocity[0], msg.velocity[1]);
@@ -606,6 +689,11 @@ private:
         if (!have_sport_ || !have_imu_)
         {
             RCLCPP_WARN(get_logger(), "Posture refused: no robot state yet");
+            return rclcpp_action::GoalResponse::REJECT;
+        }
+        if (!mode_ok_)
+        {
+            RCLCPP_WARN(get_logger(), "Posture %s", notRunning().c_str());
             return rclcpp_action::GoalResponse::REJECT;
         }
         if (euler_unsupported_)
@@ -1065,6 +1153,7 @@ private:
     rclcpp_action::Server<SetPosture>::SharedPtr posture_server_;
     rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr stand_up_srv_;
     rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr stand_down_srv_;
+    std::vector<rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr> select_srvs_;
     rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr stop_srv_;
     rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr resume_srv_;
     rclcpp::TimerBase::SharedPtr control_timer_;

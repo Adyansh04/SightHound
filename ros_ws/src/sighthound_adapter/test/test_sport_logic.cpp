@@ -209,6 +209,16 @@ TEST(Modes, OnlyAStandingRobotIsSwitchedToBalanceStand)
     EXPECT_FALSE(modeAllowsBalanceStand(0));  // idle
 }
 
+TEST(Modes, TheControllerIsSwitchedOnlyOnTheGround)
+{
+    EXPECT_TRUE(modeAllowsControllerSwitch(5));   // lying
+    EXPECT_TRUE(modeAllowsControllerSwitch(7));   // damping
+    EXPECT_FALSE(modeAllowsControllerSwitch(1));  // balance stand
+    EXPECT_FALSE(modeAllowsControllerSwitch(2));  // pose
+    EXPECT_FALSE(modeAllowsControllerSwitch(6));  // joint lock
+    EXPECT_FALSE(modeAllowsControllerSwitch(0));  // idle
+}
+
 TEST(Imu, AStillRobotsAccelerometerPointsAlongItsUpAxis)
 {
     // Level: +9.81 on z.
