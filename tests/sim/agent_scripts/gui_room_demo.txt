@@ -2,7 +2,7 @@
 :follow on
 :missions 10
 :approve on
-:limit 30
+:limit 75
 Explore the whole room and map every ladder and object you see.
 :shot explored
 Which ladders have you found, and which are standing and which have fallen over or lie on the floor?
