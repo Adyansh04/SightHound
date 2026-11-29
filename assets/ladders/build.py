@@ -1047,11 +1047,20 @@ def srgb(linear: float) -> float:
 def flatten_materials(textures: Path) -> None:
     """Make an imported .blend's materials exportable to USD and glTF, whose exporters read one
     Principled BSDF on the output: a photo mixed over a plain finish by its alpha becomes one
-    flat texture on the photo's BSDF, and packed images are written to `textures` as PNG."""
+    flat texture on the photo's BSDF, bump maps are dropped, and packed images are written to
+    `textures` as PNG."""
     textures.mkdir(parents=True, exist_ok=True)
     for mat in [m for m in bpy.data.materials if m.use_nodes]:
         tree = mat.node_tree
         name = re.sub(r'[^A-Za-z0-9]+', '_', mat.name).strip('_').lower()
+        # The USD exporter wires a Bump node's height image into `normal` as if it were a normal
+        # map, and an unsaved packed one as a missing file, which RTX shades black. The bumps are
+        # sub-millimetre grain (a tread's 1.35 mm grip ribs), lost at the cameras' range.
+        for bump in [n for n in tree.nodes if n.type == 'BUMP']:
+            tree.nodes.remove(bump)
+        for node in [n for n in tree.nodes if n.type == 'TEX_IMAGE'
+                     and not any(output.is_linked for output in n.outputs)]:
+            tree.nodes.remove(node)
         tex = next((n for n in tree.nodes if n.type == 'TEX_IMAGE' and n.image), None)
         mix = next((n for n in tree.nodes if n.type == 'MIX_SHADER'), None)
         out = next((n for n in tree.nodes if n.type == 'OUTPUT_MATERIAL'), None)
