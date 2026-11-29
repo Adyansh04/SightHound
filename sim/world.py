@@ -576,8 +576,9 @@ def _bind_label(stage: Usd.Stage, ladder_prim: Usd.Prim, ladder: dict, assets: P
     The Blender factory names them ``label*``; the texture is ``labels/<id>_<marker>_<state>.png``
     (assets/markers/make.py), so a different marker or label state is a YAML change. A missing
     label hides the meshes. The label takes its texture's size (10 px per mm) about its centre,
-    moved along its long side by the entry's ``label_shift_m`` (up the part when positive), and the
-    texture's transparent parts are cut out (a plate's sticker and number on the rail).
+    moved along its long side by the entry's ``label_shift_m`` (up the part when positive) and scaled
+    by its ``label_scale``; the texture's transparent parts are cut out (a plate's sticker and
+    number on the rail).
     """
     labels = [p for p in Usd.PrimRange(ladder_prim) if p.GetName().startswith('label')
               and p.IsA(UsdGeom.Mesh)]
@@ -590,7 +591,8 @@ def _bind_label(stage: Usd.Stage, ladder_prim: Usd.Prim, ladder: dict, assets: P
         if not texture.is_file():
             log.warning('Label texture missing (%s): label left as built', texture)
             continue
-        _fit_label(prim, texture, float(ladder.get('label_shift_m', 0.0)))
+        _fit_label(prim, texture, float(ladder.get('label_shift_m', 0.0)),
+                   float(ladder.get('label_scale', 1.0)))
         _texture(stage, prim, texture, f'label_{ladder["id"]}')
     # The maker's type plate on a stile (``print_plate*``): <id>_typeplate_valid.png when the
     # entry has a ``type_plate``, else hidden.
@@ -601,7 +603,7 @@ def _bind_label(stage: Usd.Stage, ladder_prim: Usd.Prim, ladder: dict, assets: P
         if not ladder.get('type_plate') or not texture.is_file():
             UsdGeom.Imageable(prim).MakeInvisible()
             continue
-        _fit_label(prim, texture, 0.0)
+        _fit_label(prim, texture, 0.0, float(ladder.get('label_scale', 1.0)))
         _texture(stage, prim, texture, f'plate_{ladder["id"]}')
 
 
@@ -634,9 +636,10 @@ def _texture(stage: Usd.Stage, prim: Usd.Prim, texture: Path, folder: str) -> No
 LABEL_PX_PER_M = 10000.0
 
 
-def _fit_label(prim: Usd.Prim, texture: Path, shift_m: float) -> None:
+def _fit_label(prim: Usd.Prim, texture: Path, shift_m: float, scale: float = 1.0) -> None:
     """Resize a label quad about its centre to its texture's size, the long side along the long
-    side at LABEL_PX_PER_M, and move it `shift_m` along its long side (positive up). A quad
+    side at LABEL_PX_PER_M times `scale` (the entry's ``label_scale``: a printed label made
+    bigger than life for a demo), and move it `shift_m` along its long side (positive up). A quad
     already that size and place is left as it is."""
     with texture.open('rb') as f:
         width_px, height_px = struct.unpack('>II', f.read(24)[16:24])
@@ -649,7 +652,7 @@ def _fit_label(prim: Usd.Prim, texture: Path, shift_m: float) -> None:
     centre = points.mean(axis=0)
     edges = [points[order[1]] - points[order[0]], points[order[3]] - points[order[0]]]
     world = [float(np.linalg.norm(e @ m)) for e in edges]
-    target = sorted((width_px / LABEL_PX_PER_M, height_px / LABEL_PX_PER_M))
+    target = sorted((scale * width_px / LABEL_PX_PER_M, scale * height_px / LABEL_PX_PER_M))
     long_first = world[0] >= world[1]
     gains = [target[1] / world[0], target[0] / world[1]] if long_first else \
         [target[0] / world[0], target[1] / world[1]]
