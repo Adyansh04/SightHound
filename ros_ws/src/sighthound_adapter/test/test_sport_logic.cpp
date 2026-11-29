@@ -10,6 +10,7 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <string>
 
 #include "sighthound_adapter/sport_logic.hpp"
 
@@ -300,6 +301,78 @@ TEST(Remote, KeysComeFromLowStatesRemotePacket)
     // The simulator's LowState leaves the packet zero: no remote there.
     EXPECT_EQ(remoteKeys(std::array<std::uint8_t, 40>{}), std::nullopt);
     EXPECT_EQ(remoteKeys(std::array<std::uint8_t, 3>{0x55, 0x51, 0x11}), std::nullopt);
+}
+
+TEST(RequestGate, StopMoveAlwaysGoesOut)
+{
+    EXPECT_TRUE(
+        requestAllowed(SportApi::kStopMove, {.stopping = true, .mode_ok = false, .stopped = true}));
+}
+
+TEST(RequestGate, NothingElseGoesOutWhileShuttingDownOrOnTheWrongController)
+{
+    EXPECT_FALSE(requestAllowed(SportApi::kMove, {.stopping = true}));
+    EXPECT_FALSE(requestAllowed(SportApi::kStandUp, {.mode_ok = false}));
+    EXPECT_FALSE(requestAllowed(SportApi::kNormalEuler, {.mode_ok = false}));
+    EXPECT_TRUE(requestAllowed(SportApi::kMove, {}));
+}
+
+TEST(RequestGate, TheLatchedStopRefusesMotionAndStandingButNotTheReturnToNeutral)
+{
+    const RequestGate stopped{.stopped = true};
+    EXPECT_FALSE(requestAllowed(SportApi::kMove, stopped));
+    EXPECT_FALSE(requestAllowed(SportApi::kStandUp, stopped));
+    EXPECT_FALSE(requestAllowed(SportApi::kStandDown, stopped));
+    EXPECT_FALSE(requestAllowed(SportApi::kBalanceStand, stopped));
+    EXPECT_TRUE(requestAllowed(SportApi::kAiEuler, stopped));
+    EXPECT_TRUE(requestAllowed(SportApi::kBodyHeight, stopped));
+    EXPECT_TRUE(requestAllowed(SportApi::kPose, stopped));
+    EXPECT_TRUE(requestAllowed(SportApi::kSwitchEulerMode, stopped));
+}
+
+TEST(Staleness, AnOldOrNanAgeIsStale)
+{
+    EXPECT_FALSE(isStale(0.1, 0.5));
+    EXPECT_FALSE(isStale(0.5, 0.5));
+    EXPECT_TRUE(isStale(0.51, 0.5));
+    EXPECT_TRUE(isStale(std::numeric_limits<double>::quiet_NaN(), 0.5));
+}
+
+TEST(Staleness, TheRosClockIsStalledOnlyWhenActiveAndAtZero)
+{
+    EXPECT_TRUE(rosClockStalled(true, 0));
+    EXPECT_FALSE(rosClockStalled(true, 1));
+    EXPECT_FALSE(rosClockStalled(false, 0));
+}
+
+TEST(StopMove, ARefusalIsSentAgainAFewTimes)
+{
+    EXPECT_FALSE(stopNeedsRetry(0, 0));
+    EXPECT_TRUE(stopNeedsRetry(-1, 0));
+    EXPECT_TRUE(stopNeedsRetry(-1, kMaxStopRetries - 1));
+    EXPECT_FALSE(stopNeedsRetry(-1, kMaxStopRetries));
+    EXPECT_FALSE(stopNeedsRetry(kApiNotImplemented, 0));
+}
+
+TEST(RangeError, NamesTheParameterOutsideItsRangeOrNan)
+{
+    EXPECT_EQ(rangeError("a", 0.5, 0.0, 1.0), std::nullopt);
+    EXPECT_EQ(rangeError("a", 1.0, 0.0, 1.0), std::nullopt);
+    const auto high = rangeError("posture.still_speed_mps", 3.0, 0.0, 0.2);
+    ASSERT_TRUE(high.has_value());
+    EXPECT_NE(high->find("posture.still_speed_mps"), std::string::npos);
+    EXPECT_TRUE(rangeError("a", -0.1, 0.0, 1.0).has_value());
+    EXPECT_TRUE(rangeError("a", std::numeric_limits<double>::quiet_NaN(), 0.0, 1.0).has_value());
+}
+
+TEST(Velocity, AZeroForwardMaximumStopsAllPlanarMotion)
+{
+    VelocityLimits l = simLimits();
+    l.vy_max_mps = 0.4;
+    l.vx_max_mps = 0.0;
+    const Velocity v = limitVelocity({0.3, 0.3, 0.0}, l);
+    EXPECT_EQ(v.vx_mps, 0.0);
+    EXPECT_EQ(v.vy_mps, 0.0);
 }
 
 }  // namespace

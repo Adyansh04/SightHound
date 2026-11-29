@@ -26,12 +26,10 @@ namespace sighthound_adapter
  */
 enum class SportApi : std::uint16_t
 {
-    kDamp = 1001,
     kBalanceStand = 1002,
     kStopMove = 1003,
     kStandUp = 1004,
     kStandDown = 1005,
-    kRecoveryStand = 1006,
     /// Euler(roll, pitch, yaw) of the normal controller; acts in its pose mode.
     kNormalEuler = 1007,
     kMove = 1008,
@@ -44,6 +42,10 @@ enum class SportApi : std::uint16_t
     /// Euler(roll, pitch, yaw) of the ai controller (SportModeState mode 20).
     kAiEuler = 1051,
 };
+
+/// How often StopMove is sent again after the robot refuses it, before the refusal is left to the
+/// operator.
+inline constexpr int kMaxStopRetries = 3;
 
 /// The answer of a sport service that has no such API (unitree_sdk2's internal_error.hpp:
 /// UT_ROBOT_ERR_SERVER_API_NOT_IMPL).
@@ -113,7 +115,8 @@ struct VelocityLimits
  *          unchanged.
  *
  * @param in       The requested velocity.
- * @param limits   The limits; a zero maximum disables that axis.
+ * @param limits   The limits; a zero vx_max_mps stops all planar motion (it caps the planar
+ *                 speed), a zero vyaw_max_rps stops turning.
  * @param lift_vx  Whether a forward command in the deadband is raised to vx_min_mps; otherwise
  *                 it is zero (see vxLiftArmed()).
  * @param start_vyaw Whether a turn in place from vyaw_start_rps up, below vyaw_zero_below_rps,
@@ -143,7 +146,7 @@ struct VelocityLimits
  *          measured yaw rate asks for a few hundredths of a rad/s first, which the gait standing
  *          still never follows, so the measured rate and the ramp would stay there; armed, that
  *          first step starts the turn. The end of a turn, which falls through the same small
- *          rates, is not raised: it stops below vyaw_zero_below_rps as before.
+ *          rates, is not raised: it stops below vyaw_zero_below_rps.
  */
 [[nodiscard]] bool vyawLiftArmed(bool armed, double vyaw_rps, const VelocityLimits & limits);
 
@@ -332,6 +335,57 @@ struct ImuCheck
     }
     return static_cast<std::uint16_t>(packet[2] | (packet[3] << 8));
 }
+
+/**
+ * @brief What decides whether a sport request may go out.
+ */
+struct RequestGate
+{
+    /// The adapter is shutting down.
+    bool stopping = false;
+    /// The robot runs the controller the adapter waits for.
+    bool mode_ok = true;
+    /// ~/stop or the remote's e-stop latched the stop.
+    bool stopped = false;
+};
+
+/**
+ * @brief Whether a request may go out under the gate.
+ * @details StopMove always. While shutting down, or while the controller is not the expected one,
+ *          nothing else. While stopped, nothing that moves the robot or stands it up (Move,
+ *          StandUp, StandDown, BalanceStand); the posture calls stay, since they return a held
+ *          posture to neutral and no new posture is accepted.
+ */
+[[nodiscard]] bool requestAllowed(SportApi api, const RequestGate & gate);
+
+/**
+ * @brief Whether a message of age @p age_s is too old for @p timeout_s; a NaN age is too old.
+ */
+[[nodiscard]] bool isStale(double age_s, double timeout_s);
+
+/**
+ * @brief Whether the ROS clock is active but has not started (use_sim_time without /clock), so
+ *        every ROS-time check is frozen.
+ */
+[[nodiscard]] constexpr bool rosClockStalled(bool ros_time_active, std::int64_t now_ns)
+{
+    return ros_time_active && now_ns == 0;
+}
+
+/**
+ * @brief Whether a refused StopMove is sent again: any status but 0 (success) and
+ *        kApiNotImplemented (resending cannot help), up to kMaxStopRetries times in a row.
+ */
+[[nodiscard]] constexpr bool stopNeedsRetry(std::int32_t status, int retries_done)
+{
+    return status != 0 && status != kApiNotImplemented && retries_done < kMaxStopRetries;
+}
+
+/**
+ * @brief The reason a parameter is outside [lo, hi] (or NaN), naming it; std::nullopt when it is in.
+ */
+[[nodiscard]] std::optional<std::string> rangeError(
+    std::string_view name, double value, double lo, double hi);
 
 }  // namespace sighthound_adapter
 

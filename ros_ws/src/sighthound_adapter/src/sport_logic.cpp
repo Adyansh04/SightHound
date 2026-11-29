@@ -282,8 +282,8 @@ bool modeAcceptsMove(std::uint8_t mode)
 
 bool modeAcceptsPosture(std::uint8_t mode)
 {
-    // 1 balance stand, 2 the normal controller's pose mode (entered by Pose or the remote's select,
-    // seen on the B2 28 Nov 2026), 20 the ai controller's Euler pose (Unitree's B2 AI Motion doc).
+    // 1 balance stand, 2 the normal controller's pose mode (entered by Pose or the remote's
+    // select), 20 the ai controller's Euler pose (Unitree's B2 AI Motion doc).
     return mode == 1 || mode == 2 || mode == 20;
 }
 
@@ -297,6 +297,38 @@ bool modeAllowsControllerSwitch(std::uint8_t mode)
 {
     // 5 lying, 7 damping (Unitree's SportModeState.mode): the robot is on the ground.
     return mode == 5 || mode == 7;
+}
+
+bool requestAllowed(SportApi api, const RequestGate & gate)
+{
+    if (api == SportApi::kStopMove)
+    {
+        return true;
+    }
+    if (gate.stopping || !gate.mode_ok)
+    {
+        return false;
+    }
+    if (!gate.stopped)
+    {
+        return true;
+    }
+    return api != SportApi::kMove && api != SportApi::kStandUp && api != SportApi::kStandDown
+           && api != SportApi::kBalanceStand;
+}
+
+bool isStale(double age_s, double timeout_s)
+{
+    return !(age_s <= timeout_s);
+}
+
+std::optional<std::string> rangeError(std::string_view name, double value, double lo, double hi)
+{
+    if (std::isnan(value) || value < lo || value > hi)
+    {
+        return std::format("{} is {}; it must lie in [{}, {}]", name, value, lo, hi);
+    }
+    return std::nullopt;
 }
 
 }  // namespace sighthound_adapter

@@ -21,7 +21,7 @@ sighthound_target_defaults(sport_logic)
 
 add_executable(adapter src/adapter_node.cpp)
 sighthound_target_defaults(adapter)
-target_link_libraries(adapter PUBLIC
+target_link_libraries(adapter PRIVATE
   sport_logic
   rclcpp::rclcpp
   rclcpp_action::rclcpp_action
@@ -35,17 +35,16 @@ target_link_libraries(adapter PUBLIC
   ${unitree_go_TARGETS}
 )
 
-install(DIRECTORY include/ DESTINATION include)
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
-install(TARGETS sport_logic EXPORT export_${PROJECT_NAME} DESTINATION lib)
 install(TARGETS adapter DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gmock REQUIRED)
   ament_add_gmock(test_sport_logic test/test_sport_logic.cpp)
   target_link_libraries(test_sport_logic sport_logic)
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(test_parameter_defaults test/test_parameter_defaults.py)
   sighthound_add_lint_tests()
 endif()
 
-ament_export_targets(export_${PROJECT_NAME})
 ament_package()
