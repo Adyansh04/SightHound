@@ -57,6 +57,34 @@ TEST(TooSmall, DropsFragmentsButNotLadders)
     EXPECT_FALSE(tooSmall({.length = 3.0, .width = 0.94, .height = 0.1}, 0.5));
 }
 
+TEST(SameLadder, MergesTheVenueRunsDoubleTracksAndKeepsNeighboursApart)
+{
+    const DuplicateRule rule;
+    // 28 Nov venue runs, one HACA combination ladder (1.5 x 0.6 m) tracked twice: L1 and L3,
+    // then in another run two tracks 0.16 m apart, headings a half turn apart.
+    EXPECT_TRUE(sameLadder(
+        {.x = -0.56, .y = -2.20, .length = 1.52, .width = 0.59, .yaw = 3.11},
+        {.x = -0.61, .y = -2.30, .length = 1.48, .width = 0.64, .yaw = 3.11},
+        rule));
+    EXPECT_TRUE(sameLadder(
+        {.x = -0.63, .y = -2.15, .length = 1.5, .width = 0.6, .yaw = 0.0},
+        {.x = -0.52, .y = -2.26, .length = 1.5, .width = 0.6, .yaw = 3.14},
+        rule));
+    // Side by side (a ladder's width apart), end to end, or turned a quarter: two ladders.
+    EXPECT_FALSE(sameLadder(
+        {.x = 0.0, .y = 0.0, .length = 1.5, .width = 0.6, .yaw = 0.0},
+        {.x = 0.0, .y = 0.7, .length = 1.5, .width = 0.6, .yaw = 0.0},
+        rule));
+    EXPECT_FALSE(sameLadder(
+        {.x = 0.0, .y = 0.0, .length = 1.5, .width = 0.6, .yaw = 0.0},
+        {.x = 1.6, .y = 0.0, .length = 1.5, .width = 0.6, .yaw = 0.0},
+        rule));
+    EXPECT_FALSE(sameLadder(
+        {.x = 0.0, .y = 0.0, .length = 1.5, .width = 0.6, .yaw = 0.0},
+        {.x = 0.05, .y = 0.0, .length = 1.5, .width = 0.6, .yaw = 1.57},
+        rule));
+}
+
 TEST(StandoffFor, PutsTheTopAtTheTopOfTheViewWithinTheLimits)
 {
     const StandoffRule rule;

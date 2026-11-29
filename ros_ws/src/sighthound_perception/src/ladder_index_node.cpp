@@ -28,6 +28,7 @@
 #include <nav_msgs/msg/occupancy_grid.hpp>
 #include <numbers>
 #include <optional>
+#include <ranges>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 #include <sensor_msgs/point_cloud2_iterator.hpp>
@@ -147,6 +148,9 @@ public:
         rule_.min_m = declare_parameter<double>("min_standoff_m", rule_.min_m);
         rule_.max_m = declare_parameter<double>("max_standoff_m", rule_.max_m);
         min_extent_m_ = declare_parameter<double>("min_extent_m", min_extent_m_);
+        duplicate_.centre_fraction =
+            declare_parameter<double>("duplicate_centre_fraction", duplicate_.centre_fraction);
+        duplicate_.yaw_rad = declare_parameter<double>("duplicate_yaw_rad", duplicate_.yaw_rad);
         stance_.upright_ratio = declare_parameter<double>("upright_ratio", stance_.upright_ratio);
         stance_.lying_ratio = declare_parameter<double>("lying_ratio", stance_.lying_ratio);
         stance_.lying_max_height_m =
@@ -357,7 +361,41 @@ private:
                 ladder.one_viewpoint = gaps->second.one_viewpoint;
             }
         }
+        dropDuplicates();
         ladders_pub_->publish(latest_);
+    }
+
+    /// Leaves out a track that is another's ladder again: the same library model on the same
+    /// spot, which canopy tracked twice (L1 and L3, 0.1 to 0.16 m apart, 28 Nov). The track with
+    /// the lower number stays: it may be inspected already.
+    void dropDuplicates()
+    {
+        auto & ladders = latest_.ladders;
+        const auto number = [](const Ladder & ladder) {
+            return std::pair(ladder.id.size(), ladder.id);
+        };
+        std::erase_if(ladders, [&](const Ladder & later) {
+            return std::ranges::any_of(ladders, [&](const Ladder & earlier) {
+                if (earlier.model.empty() || earlier.model != later.model
+                    || number(earlier) >= number(later))
+                {
+                    return false;
+                }
+                const bool same = sameLadder(footprintOf(earlier), footprintOf(later), duplicate_);
+                if (same)
+                {
+                    RCLCPP_INFO_THROTTLE(
+                        get_logger(),
+                        *get_clock(),
+                        10000,
+                        "%s is %s again (same %s on the same spot): left out",
+                        later.id.c_str(),
+                        earlier.id.c_str(),
+                        later.model.c_str());
+                }
+                return same;
+            });
+        });
     }
 
     /// Publishes the floor that ladders not known from their shape to stand cover, so the costmaps
@@ -403,9 +441,9 @@ private:
             points.insert(points.end(), grid.begin(), grid.end());
             covered.push_back(id);
         };
-        for (std::size_t i = 0; i < latest_.ladders.size(); ++i)
+        for (const Ladder & ladder : latest_.ladders)
         {
-            const Ladder & ladder = latest_.ladders[i];
+            const auto canopy = std::ranges::find(map_.ladders, ladder.id, &Ladder::id);
             if (ladder.stance == Ladder::STANCE_UPRIGHT
                 && ladder.stance_source == Ladder::STANCE_FROM_SHAPE)
             {
@@ -416,7 +454,8 @@ private:
             cover(
                 ladder.id,
                 ladder.pose_source == Ladder::POSE_LOCAL && !ladder.converged
-                    ? stretchAlong(footprintOf(ladder), footprintOf(map_.ladders[i]))
+                        && canopy != map_.ladders.end()
+                    ? stretchAlong(footprintOf(ladder), footprintOf(*canopy))
                     : footprintOf(ladder));
         }
         guard_.keepOnly(covered);
@@ -925,6 +964,7 @@ private:
     StandoffRule rule_;
     double min_extent_m_ = 0.5;  // Smaller objects are not ladders, m.
     StanceRule stance_;
+    DuplicateRule duplicate_;
     double keepout_spacing_m_ = 0.1;  // Grid spacing of the keepout points, m.
     double keepout_height_m_ = 0.5;   // Inside the costmaps' marking band, m.
     double keepout_margin_m_ = 0.1;   // Added round a lying ladder's box, m.

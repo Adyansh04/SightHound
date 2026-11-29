@@ -39,7 +39,9 @@ priors and scores the fits after each station (`tests/sim/localize_gate.py`).
 3. canopy lifts each mask with the keyframe's depth (0.25 to 4.5 m), drops points inside the
    B2's own body box, and associates it with the objects nearby; a second sighting confirms it.
 4. `ladder_index` republishes the confirmed ladders on `/ladders`, less objects too small to be a
-   ladder (fragments and false detections), each with its stance from the box's shape.
+   ladder (fragments and false detections), each with its stance from the box's shape. A track
+   that sits on another of the same matched model (centres within half the ladder's width, headings
+   equal modulo pi) is the same ladder tracked twice: the higher id is left out.
 5. Near a ladder, each `/ladders/observe` goal adds one view to its local fit (below);
    `ladder_index` puts the fit's pose, size and stance over canopy's.
 

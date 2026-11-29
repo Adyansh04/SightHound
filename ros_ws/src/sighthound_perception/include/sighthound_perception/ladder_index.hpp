@@ -12,6 +12,8 @@
 #include <ostream>
 #include <string>
 
+#include "sighthound_perception/ladder_fit.hpp"
+
 namespace sighthound_perception
 {
 
@@ -91,6 +93,26 @@ struct LadderBox
  * @return True when the box is shorter than @p min_extent_m along every axis.
  */
 [[nodiscard]] bool tooSmall(const LadderBox & box, double min_extent_m);
+
+/// When two tracks are one ladder.
+struct DuplicateRule
+{
+    double centre_fraction =
+        0.5;                ///< Centres closer than this share of the narrower footprint's width.
+    double yaw_rad = 0.35;  ///< Headings equal modulo pi within this, rad.
+};
+
+/**
+ * @brief Whether two tracks of the same library model are the same ladder: their fitted
+ *        footprints sit on one another (a ladder is symmetric, so a heading and its opposite are
+ *        one). Two ladders cannot stand closer than their width.
+ * @param[in] a      One track's footprint (length along its heading).
+ * @param[in] b      The other's.
+ * @param[in] rule   The limits.
+ * @return True when the centres are closer than the rule's share of the narrower width and the
+ *         headings agree modulo pi.
+ */
+[[nodiscard]] bool sameLadder(const Footprint & a, const Footprint & b, const DuplicateRule & rule);
 
 /**
  * @brief The distance from a ladder at which its top fits the look-up posture's view.

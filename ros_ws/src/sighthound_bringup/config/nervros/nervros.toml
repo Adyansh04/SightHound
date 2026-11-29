@@ -269,6 +269,9 @@ form = "review/form.toml"
 # caps it at 600 s.
 after_review = ["timeout", "600", "ros2", "run", "sighthound_labels", "read_labels", "{run}",
                 "--object", "{object}"]
+# Every finished InspectLadder starts its ladder's review, then the label reader above, by itself
+# (one at a time, queued): a verdict no longer waits on the agent calling review_object.
+auto = { skill = "InspectLadder", arg = "ladder" }
 objects = { topic = "/ladders", type = "sighthound_msgs/msg/LadderArray", list = "ladders", id = "id" }
 # Every ladder on /ladders, as the evidence recorder writes it: one the patrol never reached is a
 # NEEDS_REVIEW row, not inspected, instead of missing from the protocol.
