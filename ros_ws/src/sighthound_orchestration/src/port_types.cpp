@@ -1,6 +1,6 @@
 /**
  * @file port_types.cpp
- * @brief Parsers for the custom port types a tree writes as strings.
+ * @brief The parser for the custom port type a tree writes as a string.
  */
 
 #include "sighthound_orchestration/port_types.hpp"
@@ -42,21 +42,6 @@ sighthound_orchestration::Station convertFromString(StringView str)
     station.y = finite(parts[1], "a station");
     station.yaw = finite(parts[2], "a station");
     return station;
-}
-
-template <>
-sighthound_orchestration::Point3 convertFromString(StringView str)
-{
-    const std::vector<StringView> parts = splitString(str, ';');
-    if (parts.size() != 3)
-    {
-        throw RuntimeError("a point is 'x;y;z', got: ", std::string(str));
-    }
-    sighthound_orchestration::Point3 point;
-    point.x = finite(parts[0], "a point");
-    point.y = finite(parts[1], "a point");
-    point.z = finite(parts[2], "a point");
-    return point;
 }
 
 }  // namespace BT

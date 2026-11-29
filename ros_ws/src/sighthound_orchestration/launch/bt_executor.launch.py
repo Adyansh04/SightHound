@@ -15,6 +15,7 @@ from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description() -> LaunchDescription:
+    """Starts sighthound_bt_executor on the tree the arguments name."""
     share = FindPackageShare("sighthound_orchestration")
     trees = PathJoinSubstitution([share, "trees"])
 

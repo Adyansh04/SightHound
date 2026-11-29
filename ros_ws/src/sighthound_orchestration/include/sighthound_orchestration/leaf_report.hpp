@@ -40,12 +40,6 @@ public:
         return {};
     }
 
-    /// Whether its latest start sent a goal: not while a pause held it back.
-    [[nodiscard]] bool goalSent() const
-    {
-        return goal_sent_;
-    }
-
     /// Whether it last failed because its server was not up: no test of the skill.
     [[nodiscard]] bool serverMissing() const
     {
@@ -57,10 +51,6 @@ protected:
     {
         failure_text_ = std::move(text);
     }
-    void setGoalSent(bool sent)
-    {
-        goal_sent_ = sent;
-    }
     void setServerMissing(bool missing)
     {
         server_missing_ = missing;
@@ -68,7 +58,6 @@ protected:
 
 private:
     std::string failure_text_;
-    bool goal_sent_ = false;
     bool server_missing_ = false;
 };
 

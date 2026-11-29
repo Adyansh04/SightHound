@@ -13,6 +13,7 @@ from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description() -> LaunchDescription:
+    """Starts nervros_executor with its parameter file."""
     share = FindPackageShare("sighthound_orchestration")
 
     # No `name=`: the executable names its node, and a second node of its own beside it.

@@ -18,14 +18,6 @@ namespace sighthound_orchestration::ports
 using Port = std::pair<std::string, BT::PortInfo>;
 
 /**
- * @brief The `timeout_s` port sent in the goal, bounding the skill on its server.
- */
-inline Port goalTimeout()
-{
-    return BT::InputPort<double>("timeout_s", 0.0, "0 uses the server's own default.");
-}
-
-/**
  * @brief The `timeout_s` port, bounding a blocking service call the leaf makes itself.
  *
  * @param default_s Used when the tree leaves the port unset.
