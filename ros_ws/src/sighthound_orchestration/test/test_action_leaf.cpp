@@ -219,6 +219,79 @@ BT::NodeStatus waitForQueue(
     return status;
 }
 
+/// Starts a WaitForQueues leaf over the detector queues found on the graph while one detector
+/// holds 3, then brings up a second detector holding 5 and lets the first drain. Returns how the
+/// leaf ends and what it says.
+std::pair<BT::NodeStatus, std::string> waitForALateDetector()
+{
+    auto first = std::make_shared<rclcpp::Node>("test_first_detector");
+    auto second = std::make_shared<rclcpp::Node>("test_second_detector");
+    auto tree_node = std::make_shared<rclcpp::Node>("test_late_detector_client");
+    const auto latched = rclcpp::QoS(1).reliable().transient_local();
+    const auto first_queue =
+        first->create_publisher<std_msgs::msg::UInt32>("/detector_first/queue", latched);
+    std_msgs::msg::UInt32 msg;
+    msg.data = 3;
+    first_queue->publish(msg);
+    const auto seen = [&tree_node](const std::string & topic) {
+        for (int i = 0; i < 250 && !tree_node->get_topic_names_and_types().contains(topic); ++i)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    };
+    seen("/detector_first/queue");
+
+    rclcpp::executors::SingleThreadedExecutor executor;
+    executor.add_node(first);
+    executor.add_node(second);
+    executor.add_node(tree_node);
+    Spinner spinner(executor);
+
+    BT::NodeStatus status = BT::NodeStatus::RUNNING;
+    std::string failure;
+    {
+        BT::BehaviorTreeFactory factory;
+        sighthound_orchestration::RosContext context{tree_node};
+        sighthound_orchestration::registerSkillNodes(factory, context);
+        BT::Tree tree = factory.createTreeFromText(
+            R"(<root BTCPP_format="4"><BehaviorTree ID="M">
+                 <WaitForQueues timeout_s="1.5"/>
+               </BehaviorTree></root>)");
+        const auto tick = [&tree, &status] {
+            status = tree.tickOnce();
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        };
+        for (int i = 0; i < 5; ++i)
+        {
+            tick();
+        }
+        const auto second_queue =
+            second->create_publisher<std_msgs::msg::UInt32>("/detector_second/queue", latched);
+        msg.data = 5;
+        second_queue->publish(msg);
+        seen("/detector_second/queue");
+        for (int i = 0; i < 5; ++i)
+        {
+            tick();
+        }
+        msg.data = 0;
+        first_queue->publish(msg);
+        while (status == BT::NodeStatus::RUNNING)
+        {
+            tick();
+        }
+        const auto * report = dynamic_cast<const sighthound_orchestration::LeafReport *>(
+            tree.subtrees.front()->nodes.front().get());
+        failure = report != nullptr ? report->failureText() : "(not a report)";
+    }
+
+    spinner.stop();
+    executor.remove_node(tree_node);
+    executor.remove_node(second);
+    executor.remove_node(first);
+    return {status, failure};
+}
+
 /// Runs a NavigateToPose leaf to @p goal with no Nav2 to ask, while TF has the robot at (1, 2).
 BT::NodeStatus navigateWithoutNav2(const std::string & goal, const std::string & arrived_within_m)
 {
@@ -506,6 +579,15 @@ TEST(WaitForQueues, WaitsForTheDetectorsOnTheGraphWhenNoneAreListed)
     // Failing on a full queue shows it was found: with none found the leaf succeeds at once.
     EXPECT_EQ(waitForQueue(3, "1.0", ""), BT::NodeStatus::FAILURE);
     EXPECT_EQ(waitForQueue(0, "5.0", ""), BT::NodeStatus::SUCCESS);
+}
+
+TEST(WaitForQueues, CountsADetectorThatAppearsAfterTheFirstWasFound)
+{
+    // The first queue drains while the second still holds 5: succeeding then would mean the leaf
+    // never looked for the second.
+    const auto [status, failure] = waitForALateDetector();
+    EXPECT_EQ(status, BT::NodeStatus::FAILURE);
+    EXPECT_THAT(failure, ::testing::HasSubstr("/detector_second/queue"));
 }
 
 TEST(WaitForQueues, FailsForATopicThatNeverPublishes)

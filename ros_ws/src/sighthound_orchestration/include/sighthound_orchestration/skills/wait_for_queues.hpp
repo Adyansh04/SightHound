@@ -53,7 +53,10 @@ private:
         std::map<std::string, std::uint32_t> latest;
     };
 
-    /// Subscribes to every topic in topics_.
+    /// Adds every detector queue on the graph that topics_ does not hold yet.
+    void discover();
+
+    /// Subscribes to the topics in topics_ that have no subscription yet.
     void subscribe();
 
     /// Drops the subscriptions and the readings.
@@ -65,7 +68,7 @@ private:
     std::vector<std::string> topics_;
     std::vector<rclcpp::Subscription<std_msgs::msg::UInt32>::SharedPtr> subscriptions_;
     Clock::time_point deadline_;
-    /// Whether topics_ comes from the graph, and until when to look for one.
+    /// Whether topics_ comes from the graph, and until when to look for the first.
     bool discover_ = false;
     Clock::time_point discover_deadline_;
 };

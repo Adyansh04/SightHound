@@ -5,8 +5,10 @@
 
 #include "sighthound_orchestration/skills/wait_for_queues.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <format>
 #include <memory>
 #include <mutex>
@@ -90,16 +92,31 @@ BT::NodeStatus WaitForQueues::onStart()
     return onRunning();
 }
 
+void WaitForQueues::discover()
+{
+    for (const auto & [topic, types] : node_->get_topic_names_and_types())
+    {
+        if (topic.starts_with("/detector_") && topic.ends_with("/queue")
+            && std::ranges::find(topics_, topic) == topics_.end())
+        {
+            topics_.push_back(topic);
+        }
+    }
+}
+
 void WaitForQueues::subscribe()
 {
-    RCLCPP_INFO(node_->get_logger(), "[%s] waiting for %zu queues", name().c_str(), topics_.size());
     // The queues are latched, so a subscriber that joins late still gets the last count.
     const auto qos = rclcpp::QoS(1).reliable().transient_local();
-    for (const std::string & topic : topics_)
+    for (std::size_t i = subscriptions_.size(); i < topics_.size(); ++i)
     {
+        RCLCPP_INFO(
+            node_->get_logger(), "[%s] waiting for queue %s", name().c_str(), topics_[i].c_str());
         // Held by the callback, so one that fires after a halt does not touch a freed leaf.
         subscriptions_.push_back(node_->create_subscription<std_msgs::msg::UInt32>(
-            topic, qos, [readings = readings_, topic](const std_msgs::msg::UInt32 & msg) {
+            topics_[i],
+            qos,
+            [readings = readings_, topic = topics_[i]](const std_msgs::msg::UInt32 & msg) {
                 const std::lock_guard<std::mutex> lock(readings->mutex);
                 readings->latest[topic] = msg.data;
             }));
@@ -114,17 +131,11 @@ BT::NodeStatus WaitForQueues::onRunning()
         stop();
         return BT::NodeStatus::FAILURE;
     }
-    // No list: every detector's queue on the graph, so the cameras follow what was launched. A
-    // detector found late still counts; none at all is a failure, not an empty queue.
-    if (discover_ && topics_.empty())
+    // No list: every detector's queue on the graph, looked up again each tick so a detector that
+    // starts late still counts; none at all is a failure, not an empty queue.
+    if (discover_)
     {
-        for (const auto & [topic, types] : node_->get_topic_names_and_types())
-        {
-            if (topic.starts_with("/detector_") && topic.ends_with("/queue"))
-            {
-                topics_.push_back(topic);
-            }
-        }
+        discover();
         if (topics_.empty())
         {
             if (Clock::now() < discover_deadline_)
@@ -137,10 +148,7 @@ BT::NodeStatus WaitForQueues::onRunning()
             return BT::NodeStatus::FAILURE;
         }
     }
-    if (subscriptions_.empty())
-    {
-        subscribe();
-    }
+    subscribe();
 
     std::string waiting;
     {
