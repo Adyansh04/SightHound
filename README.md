@@ -11,10 +11,47 @@ tilts its body to look up and down, and hands every photo to a review that decid
 NEEDS_REVIEW by fixed rules. No unsafe ladder may ever be marked safe: anything uncertain ends
 NEEDS_REVIEW.
 
-Contents: [demo videos](#demo-videos) · [what we built](#what-we-built) ·
-[how it works](#how-it-works) · [results](#results) · [on the robot](#on-the-robot) ·
+Contents: [architecture at a glance](#architecture-at-a-glance) · [demo videos](#demo-videos) ·
+[what we built](#what-we-built) · [how it works](#how-it-works) · [on the robot](#on-the-robot) ·
 [key algorithms](#key-algorithms) · [running it](#running-it) · [layout](#repository-layout) ·
 [references](#references)
+
+## Architecture at a glance
+
+```mermaid
+flowchart TB
+    subgraph robot["On the robot: Unitree B2 + Orin"]
+        S["Sensors<br/>lidar, IMU, 5 cameras"] --> L["Localization<br/>FAST-LIO2 + slam_toolbox"]
+        L --> N["Navigation<br/>Nav2"]
+        N --> A["Robot adapter<br/>the only motion interface"]
+        S --> P["Perception<br/>canopy world model,<br/>ladder fit, stance, model"]
+        P --> I["Inspection<br/>stations, postures, evidence"]
+        I --> N
+    end
+    subgraph op["Operator side"]
+        G["SAM 3.1<br/>segmentation on a GPU"]
+        R["Review<br/>vision models + fixed rules"]
+        U["NervROS agent<br/>chat, missions, 3D view, report"]
+    end
+    P <--> G
+    I --> R --> U
+    U -- "one approved mission" --> I
+```
+
+- **One request, one approval.** The NervROS agent turns "inspect every ladder" into a mission of
+  the robot's behaviour-tree skills, and the robot runs it on its own.
+- **Find.** canopy explores frontiers, then camera coverage; SAM 3.1 segments the ladders and the
+  site's objects in every camera; each ladder gets a 3D fit, a stance (standing or fallen) and the
+  closest model from the team's reconstructions of the venue's ladders.
+- **Inspect.** The robot walks to free stations round each ladder, faces it, tilts to look up and
+  down, and keeps the sharpest frame of every camera with the label read.
+- **Judge.** Vision models answer the DGUV 208-016 ladder checklist on two disjoint photo sets, a
+  second model confirms, and fixed rules decide PASS, FAIL or NEEDS_REVIEW, each verdict with its
+  evidence and reasons.
+- **Safe by construction.** Only the adapter commands motion (speed caps, a watchdog, a latched
+  stop); anything uncertain is NEEDS_REVIEW, never PASS.
+- **One codebase.** The same stack runs in Isaac Sim and on the real B2; only the adapter's backend
+  differs.
 
 ## Demo videos
 
@@ -100,26 +137,6 @@ flowchart LR
 | Verdict | Rules: FAIL when two answers agree on a defect, PASS only when every mandatory item is seen and confirmed safe with high confidence, else NEEDS_REVIEW; the label informs, it never decides | `review/rules.toml` |
 | Agent and report | NervROS: request to mission, one approval, the protocol, the site report and live events, its 3D viewer | `nervros`, `sighthound_bringup` |
 
-## Results
-
-As of 29 Nov 2026. Simulation runs are recorded end to end (NervROS window, RViz, Isaac Sim).
-
-| Where | What ran | Result |
-|---|---|---|
-| `site_flat` (simulation) | Full exploration of a construction hall with 14 ladders | canopy mapped all 14 ladders |
-| `venue_room` (simulation, the team's scan of the venue room with its real ladders) | The full loop with five cameras: explore, inspect with postures, review, site report | Four ladders inspected (two standing, two on the floor) and reviewed, the site report written; the fallen ladders raise an alert as soon as they are mapped |
-| `entrance` (simulation, a large gallery with 14 ladders and site safety equipment) | A four-hour exploration with five cameras building the semantic map | 11 of the 14 ladders found, the ground floor mapped with its objects (fire extinguishers, exit signs, scaffolding, gas cylinders, ...), 2 false ladders |
-| Labelled review set | Every change to the verdict rules is checked against it | No unsafe ladder marked safe (false safe 0) |
-| The real B2 | Drivers, adapter, postures, teleoperation, a software stop, FAST-LIO and Nav2 goals in the team's room, SAM 3.1 on the robot's own camera | All working; see [on the robot](#on-the-robot) |
-
-Known limits:
-
-- A small ladder fallen onto its side is not recognised by SAM 3.1 from any prompt tried, so it is
-  neither mapped nor inspected.
-- On the robot's Orin, SAM 3.1's TensorRT 10.3 engines give wrong scores (the bf16 decoder hangs),
-  so SAM 3.1 runs on the operator's laptop GPU instead; the full stack with five cameras and a
-  recording overloads the Orin (see below).
-
 ## On the robot
 
 The B2 carries an NVIDIA Orin ("byte"); our stack runs there in its own Docker container,
@@ -160,8 +177,6 @@ What runs on the real B2 today:
   (no jumps over 7.5 m of driving), and Nav2 walks to goals set in RViz at 0.2 m/s.
 - **Perception**: SAM 3.1 finds the ladder in the robot's own front camera (score 0.97), served
   from the laptop GPU in about 0.5 s per frame including the transfer.
-- **Recordings**: bags of the robot's runs, and photos of the venue's ladders from every side and
-  posture for the review.
 
 ## Key algorithms
 
