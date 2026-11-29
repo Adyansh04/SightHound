@@ -12,9 +12,15 @@ sys.path.insert(0, '/sighthound/sim')
 
 from isaacsim import SimulationApp  # noqa: E402
 
-app = SimulationApp({'headless': True, 'extra_args': [
-    '--/exts/isaacsim.core.simulation_manager/default_engine=physx',
-    '--/exts/isaacsim.physics.newton/auto_switch_on_startup=false']})
+app = SimulationApp(
+    {
+        'headless': True,
+        'extra_args': [
+            '--/exts/isaacsim.core.simulation_manager/default_engine=physx',
+            '--/exts/isaacsim.physics.newton/auto_switch_on_startup=false',
+        ],
+    }
+)
 
 from pathlib import Path  # noqa: E402
 
@@ -47,12 +53,28 @@ UsdGeom.XformCommonAPI(prim).SetTranslate(Gf.Vec3d(0, 0, float(r['start_height']
 app.update()
 for joint in stage.Traverse():
     if joint.GetName() in ('FR_hip_joint', 'FR_thigh_joint', 'FR_calf_joint'):
-        print('JOINT', joint.GetPath(), joint.GetTypeName(), {
-            a.GetName(): a.Get() for a in joint.GetAttributes()
-            if any(k in a.GetName() for k in ('drive', 'Limit', 'limit', 'armature', 'friction',
-                                              'axis', 'maxJointVelocity'))})
-root = next(str(p.GetPath()) for p in stage.Traverse()
-            if p.HasAPI(UsdPhysics.ArticulationRootAPI))
+        print(
+            'JOINT',
+            joint.GetPath(),
+            joint.GetTypeName(),
+            {
+                a.GetName(): a.Get()
+                for a in joint.GetAttributes()
+                if any(
+                    k in a.GetName()
+                    for k in (
+                        'drive',
+                        'Limit',
+                        'limit',
+                        'armature',
+                        'friction',
+                        'axis',
+                        'maxJointVelocity',
+                    )
+                )
+            },
+        )
+root = next(str(p.GetPath()) for p in stage.Traverse() if p.HasAPI(UsdPhysics.ArticulationRootAPI))
 print('ROOT', root)
 
 pcfg, scfg = cfg['policy'], cfg['sport_mode']
@@ -63,6 +85,7 @@ MODE = sys.argv[1] if len(sys.argv) > 1 else 'stand'
 if MODE in ('policy', 'switch', 'track', 'strafe'):
     # switch: the stiff stand on implicit drives for 1 s, then zero gains and the policy.
     from policy import WalkPolicy, quat_rotate_inverse  # noqa: F401
+
     walk = WalkPolicy(pcfg)
     kp, kd = np.full(12, float(pcfg['kp'])), np.full(12, float(pcfg['kd']))
 elif MODE == 'stiff':
@@ -75,28 +98,68 @@ else:
 limits = np.asarray(r['torque_limits'], dtype=float)
 state = {'view': None, 'steps': 0, 'target': default_q.copy()}
 print('MODE', MODE)
-TRACK = [(0.5, 0, 0), (0.5, 0, -0.1), (0.5, 0, -0.2), (0.5, 0, -0.3), (0.6, 0, -0.15),
-         (0.6, 0, -0.25), (0.8, 0, -0.15), (0.8, 0, -0.25), (0.4, 0, -0.2), (-0.5, 0, 0.1)]
+TRACK = [
+    (0.5, 0, 0),
+    (0.5, 0, -0.1),
+    (0.5, 0, -0.2),
+    (0.5, 0, -0.3),
+    (0.6, 0, -0.15),
+    (0.6, 0, -0.25),
+    (0.8, 0, -0.15),
+    (0.8, 0, -0.25),
+    (0.4, 0, -0.2),
+    (-0.5, 0, 0.1),
+]
 #: strafe: sideways commands, alone and mixed with walking and turning.
 if MODE == 'strafe':
-    TRACK = [(0, v, 0) for v in (0.3, -0.3, 0.45, -0.45, 0.5, -0.5, 0.55, -0.55, 0.6, -0.6, 0.7,
-                                 -0.7, 0.8, -0.8, 1.0, -1.0)] + [(0.4, 0.5, 0), (0.4, -0.5, 0),
-                                                                 (0, 0.5, 0.4)]
+    TRACK = [
+        (0, v, 0)
+        for v in (
+            0.3,
+            -0.3,
+            0.45,
+            -0.45,
+            0.5,
+            -0.5,
+            0.55,
+            -0.55,
+            0.6,
+            -0.6,
+            0.7,
+            -0.7,
+            0.8,
+            -0.8,
+            1.0,
+            -1.0,
+        )
+    ] + [(0.4, 0.5, 0), (0.4, -0.5, 0), (0, 0.5, 0.4)]
 
 
 def on_step(_dt, _context) -> None:
     if state['view'] is None:
         sim_view = tensors.create_simulation_view(
-            'numpy', stage_id=omni.usd.get_context().get_stage_id(), backend='physx')
+            'numpy', stage_id=omni.usd.get_context().get_stage_id(), backend='physx'
+        )
         sim_view.set_subspace_roots('/')
         view = sim_view.create_articulation_view(root)
         names = list(view.shared_metatype.dof_names)
-        state.update(view=view, sim_view=sim_view,
-                     index=np.array([names.index(n) for n in legs.JOINT_NAMES]), n=len(names))
+        state.update(
+            view=view,
+            sim_view=sim_view,
+            index=np.array([names.index(n) for n in legs.JOINT_NAMES]),
+            n=len(names),
+        )
         print('DOFS', names)
-        for getter in ('get_dof_stiffnesses', 'get_dof_dampings', 'get_dof_max_forces',
-                       'get_dof_armatures', 'get_dof_friction_coefficients', 'get_dof_limits',
-                       'get_masses', 'get_dof_max_velocities'):
+        for getter in (
+            'get_dof_stiffnesses',
+            'get_dof_dampings',
+            'get_dof_max_forces',
+            'get_dof_armatures',
+            'get_dof_friction_coefficients',
+            'get_dof_limits',
+            'get_masses',
+            'get_dof_max_velocities',
+        ):
             try:
                 value = np.asarray(getattr(view, getter)())
                 print('PROP', getter, value.shape, np.round(value[0], 3).tolist())
@@ -104,8 +167,9 @@ def on_step(_dt, _context) -> None:
                 print('PROP', getter, 'failed:', error)
         if len(sys.argv) > 2 and sys.argv[2] == 'free':
             # Lift PhysX's joint speed cap (the URDF's 23 and 14 rad/s).
-            view.set_dof_max_velocities(np.full((1, len(names)), 100.0, dtype=np.float32),
-                                        np.array([0], dtype=np.int32))
+            view.set_dof_max_velocities(
+                np.full((1, len(names)), 100.0, dtype=np.float32), np.array([0], dtype=np.int32)
+            )
             print('FREE max velocities', view.get_dof_max_velocities()[0].tolist())
         q0 = np.zeros((1, len(names)), dtype=np.float32)
         q0[0, state['index']] = default_q
@@ -128,11 +192,15 @@ def on_step(_dt, _context) -> None:
         target = np.zeros((1, state['n']), dtype=np.float32)
         target[0, index] = default_q
         view.set_dof_position_targets(target, np.array([0], dtype=np.int32))
-        view.set_dof_actuation_forces(np.zeros((1, state['n']), dtype=np.float32),
-                                      np.array([0], dtype=np.int32))
+        view.set_dof_actuation_forces(
+            np.zeros((1, state['n']), dtype=np.float32), np.array([0], dtype=np.int32)
+        )
         state['steps'] += 1
         return
-    if MODE in ('policy', 'switch', 'track', 'strafe') and state['steps'] % int(pcfg['decimation']) == 0:
+    if (
+        MODE in ('policy', 'switch', 'track', 'strafe')
+        and state['steps'] % int(pcfg['decimation']) == 0
+    ):
         pose = view.get_root_transforms()[0]
         quat = np.array([pose[6], pose[3], pose[4], pose[5]], dtype=float)
         ang = view.get_root_velocities()[0][3:].astype(float)
@@ -142,16 +210,19 @@ def on_step(_dt, _context) -> None:
             segment = min(state['steps'] // 600, len(TRACK) - 1)
             command = np.array(TRACK[segment], dtype=np.float32)
         else:
-            command = np.array([0.5 if state['steps'] >= (300 if MODE == 'switch' else 600)
-                                else 0.0, 0.0, 0.0], dtype=np.float32)
+            command = np.array(
+                [0.5 if state['steps'] >= (300 if MODE == 'switch' else 600) else 0.0, 0.0, 0.0],
+                dtype=np.float32,
+            )
         state['target'] = walk.targets(gyro_body=gyro, quat_wxyz=quat, command=command, q=q, dq=dq)
     tau = np.clip(kp * (state['target'] - q) - kd * dq, -limits, limits)
     forces = np.zeros((1, state['n']), dtype=np.float32)
     if MODE == 'stiff':
         t_s = state['steps'] / 200.0
         pitch_goal = -0.3 if 2.0 <= t_s < 5.0 else (0.3 if t_s >= 5.0 else 0.0)
-        state['pitch'] = state.get('pitch', 0.0) + np.clip(pitch_goal - state.get('pitch', 0.0),
-                                                           -0.5 / 200, 0.5 / 200)
+        state['pitch'] = state.get('pitch', 0.0) + np.clip(
+            pitch_goal - state.get('pitch', 0.0), -0.5 / 200, 0.5 / 200
+        )
         target = np.zeros((1, state['n']), dtype=np.float32)
         target[0, index] = legs.posture_q(feet_ref, 0.0, state['pitch'], 0.0, 0.0)
         view.set_dof_position_targets(target, np.array([0], dtype=np.int32))
@@ -161,8 +232,9 @@ def on_step(_dt, _context) -> None:
     state['dq_max'] = np.maximum(state.get('dq_max', np.zeros(12)), np.abs(dq))
     if MODE in ('track', 'strafe') and state['steps'] % 600 in (200, 599):
         pose = view.get_root_transforms()[0]
-        yaw = np.arctan2(2 * (pose[6] * pose[5] + pose[3] * pose[4]),
-                         1 - 2 * (pose[4] ** 2 + pose[5] ** 2))
+        yaw = np.arctan2(
+            2 * (pose[6] * pose[5] + pose[3] * pose[4]), 1 - 2 * (pose[4] ** 2 + pose[5] ** 2)
+        )
         if state['steps'] % 600 == 200:
             state['mark'] = (pose[:2].copy(), yaw, state['steps'])
         else:
@@ -172,16 +244,20 @@ def on_step(_dt, _context) -> None:
             c = np.cos(yaw0)
             d = pose[:2] - xy0
             fwd, left = c * d[0] + np.sin(yaw0) * d[1], -np.sin(yaw0) * d[0] + c * d[1]
-            print(f'TRACK cmd {TRACK[state["steps"] // 600]} vx {fwd / dt:+.3f} vy {left / dt:+.3f} '
-                  f'm/s yaw rate {dyaw / dt:.3f} rad/s dq_max {np.round(state["dq_max"], 1).tolist()}')
+            print(
+                f'TRACK cmd {TRACK[state["steps"] // 600]} vx {fwd / dt:+.3f} vy {left / dt:+.3f} '
+                f'm/s yaw rate {dyaw / dt:.3f} rad/s dq_max {np.round(state["dq_max"], 1).tolist()}'
+            )
             state['dq_max'] = np.zeros(12)
     if state['steps'] % 40 == 0 and MODE not in ('track', 'strafe'):
         pose = view.get_root_transforms()[0]
         w, x, y, z = pose[6], pose[3], pose[4], pose[5]
         pitch = np.arcsin(np.clip(2 * (w * y - z * x), -1, 1))
         roll = np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))
-        print(f'T {state["steps"] / 200:5.2f}s xy {np.round(pose[:2], 2).tolist()} z {pose[2]:.3f} roll {roll:+.3f} pitch {pitch:+.3f} '
-              f'q {np.round(q, 2).tolist()} tau {np.round(tau, 0).tolist()}')
+        print(
+            f'T {state["steps"] / 200:5.2f}s xy {np.round(pose[:2], 2).tolist()} z {pose[2]:.3f} roll {roll:+.3f} pitch {pitch:+.3f} '
+            f'q {np.round(q, 2).tolist()} tau {np.round(tau, 0).tolist()}'
+        )
         if state['steps'] in (0, 40):
             # Feet in the trunk frame: the simulator's calf bodies against legs.feet_in_base.
             links = list(view.shared_metatype.link_names)
@@ -190,26 +266,48 @@ def on_step(_dt, _context) -> None:
 
             def rot(quat_xyzw):
                 qx, qy, qz, qw = quat_xyzw
-                return np.array([
-                    [1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy - qw * qz), 2 * (qx * qz + qw * qy)],
-                    [2 * (qx * qy + qw * qz), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz - qw * qx)],
-                    [2 * (qx * qz - qw * qy), 2 * (qy * qz + qw * qx), 1 - 2 * (qx * qx + qy * qy)]])
+                return np.array(
+                    [
+                        [
+                            1 - 2 * (qy * qy + qz * qz),
+                            2 * (qx * qy - qw * qz),
+                            2 * (qx * qz + qw * qy),
+                        ],
+                        [
+                            2 * (qx * qy + qw * qz),
+                            1 - 2 * (qx * qx + qz * qz),
+                            2 * (qy * qz - qw * qx),
+                        ],
+                        [
+                            2 * (qx * qz - qw * qy),
+                            2 * (qy * qz + qw * qx),
+                            1 - 2 * (qx * qx + qy * qy),
+                        ],
+                    ]
+                )
 
             rb = rot(base[3:])
             for k, leg in enumerate(('FR', 'FL', 'RR', 'RL')):
                 calf = tf[links.index(f'{leg}_calf')]
                 foot_world = calf[:3] + rot(calf[3:]) @ np.array([0.0, 0.0, -0.35])
                 sim_foot = rb.T @ (foot_world - base[:3])
-                print(f'FOOT {leg} sim {np.round(sim_foot, 3).tolist()} '
-                      f'fk {np.round(legs.feet_in_base(q)[k], 3).tolist()}')
+                print(
+                    f'FOOT {leg} sim {np.round(sim_foot, 3).tolist()} '
+                    f'fk {np.round(legs.feet_in_base(q)[k], 3).tolist()}'
+                )
     state['steps'] += 1
 
 
 SimulationManager.setup_simulation(dt=1.0 / 200.0, device='cpu')
 SimulationManager.register_callback(on_step, event=SimulationEvent.PHYSICS_POST_STEP)
 app_utils.play()
-steps = {'policy': 1400, 'stiff': 1400, 'switch': 1400, 'track': 600 * len(TRACK),
-         'strafe': 600 * len(TRACK)}.get(MODE, 800)
+steps = {
+    'policy': 1400,
+    'stiff': 1400,
+    'switch': 1400,
+    'track': 600 * len(TRACK),
+    'strafe': 600 * len(TRACK),
+}.get(MODE, 800)
 while state['steps'] < steps and app.is_running():
     app.update()
 print('PROBE DONE')

@@ -1,4 +1,4 @@
-"""Phase 2 gate: autonomous point-to-point navigation of the simulated B2 through the stack
+"""Navigation gate: autonomous point-to-point navigation of the simulated B2 through the stack
 (sighthound_bringup: adapter, odometry, map -> odom, Nav2). Goals are drawn from the map's free
 space, at least CLEARANCE_M from anything and reachable from the start; each is sent to Nav2's
 NavigateToPose and scored against the simulator's truth. Run in the stack container while the
@@ -27,11 +27,11 @@ from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
 from nav2_msgs.action import NavigateToPose, Spin
 from nav_msgs.msg import OccupancyGrid, Odometry
-from sensor_msgs.msg import LaserScan
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rosgraph_msgs.msg import Clock
+from sensor_msgs.msg import LaserScan
 from slam_toolbox.srv import SaveMap
 from tf2_ros import Buffer, TransformListener
 from unitree_api.msg import Request
@@ -45,8 +45,11 @@ CLEARANCE_M = float(os.environ.get('GATE_CLEARANCE_M', '1.0'))
 BEHAVIOR_TREE = os.environ.get('GATE_BT', '')
 #: Goals to walk to instead of drawn ones (GATE_GOAL_POSES: "x,y,yaw;x,y,yaw", map frame, m and
 #: rad), for a test of a given move such as a goal behind the robot.
-GOAL_POSES = [tuple(float(v) for v in p.split(','))
-              for p in os.environ.get('GATE_GOAL_POSES', '').split(';') if p]
+GOAL_POSES = [
+    tuple(float(v) for v in p.split(','))
+    for p in os.environ.get('GATE_GOAL_POSES', '').split(';')
+    if p
+]
 #: Goals are drawn once the map has this much free space, m^2.
 MIN_FREE_M2 = 20.0
 #: A goal counts as reached within this of the truth, m (Nav2's goal tolerance is 0.3 m).
@@ -70,7 +73,6 @@ MAX_START_ERROR_M = 0.2
 MAX_START_YAW_RAD = math.radians(5.0)
 
 
-
 def tree_path(tree: str) -> str:
     """Return a tree's file: package://<package>/<path> resolved in the package's share, as
     sighthound_orchestration's NavigateToPose does (bt_navigator takes only paths)."""
@@ -79,24 +81,37 @@ def tree_path(tree: str) -> str:
     package, _, rest = tree.removeprefix('package://').partition('/')
     return str(Path(get_package_share_directory(package)) / rest)
 
+
 class Gate(Node):
     """Reads the map, the truth and TF; sends goals."""
 
     def __init__(self) -> None:
-        super().__init__('nav_gate', parameter_overrides=[
-            rclpy.parameter.Parameter('use_sim_time', rclpy.Parameter.Type.BOOL, True)])
+        super().__init__(
+            'nav_gate',
+            parameter_overrides=[
+                rclpy.parameter.Parameter('use_sim_time', rclpy.Parameter.Type.BOOL, True)
+            ],
+        )
         self.map: OccupancyGrid | None = None
         self.truth: Odometry | None = None
         self.sim_s: float | None = None
-        latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
-                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        latched = QoSProfile(
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
         self.create_subscription(OccupancyGrid, '/map', lambda m: setattr(self, 'map', m), latched)
-        self.create_subscription(Odometry, '/sim/ground_truth/odom',
-                                 lambda m: setattr(self, 'truth', m), 10)
+        self.create_subscription(
+            Odometry, '/sim/ground_truth/odom', lambda m: setattr(self, 'truth', m), 10
+        )
         self.create_subscription(Clock, '/clock', self.on_clock, 10)
         self.scan: LaserScan | None = None
-        self.create_subscription(LaserScan, '/scan', lambda m: setattr(self, 'scan', m),
-                                 rclpy.qos.qos_profile_sensor_data)
+        self.create_subscription(
+            LaserScan,
+            '/scan',
+            lambda m: setattr(self, 'scan', m),
+            rclpy.qos.qos_profile_sensor_data,
+        )
         self.tf = Buffer()
         self.tf_listener = TransformListener(self.tf, self)
         self.nav = ActionClient(self, NavigateToPose, 'navigate_to_pose')
@@ -138,6 +153,7 @@ class Gate(Node):
         def truth_in() -> np.ndarray:
             d = self.truth_xy() - truth0
             return np.array(start[:2]) + np.array([c * d[0] - s * d[1], s * d[0] + c * d[1]])
+
         return truth_in
 
     def error_in(self, frame: str, truth_in) -> float:
@@ -163,13 +179,24 @@ class Trace:
         #: (simulation time s, source, vx m/s, vy m/s, wz rad/s, roll rad, pitch rad)
         self.rows: list[tuple] = []
         for topic, source in (('/cmd_vel_raw', 'nav2'), ('/cmd_vel', 'monitor')):
-            g.create_subscription(Twist, topic, lambda m, s=source: self.add(
-                s, m.linear.x, m.linear.y, m.angular.z), 10)
+            g.create_subscription(
+                Twist,
+                topic,
+                lambda m, s=source: self.add(s, m.linear.x, m.linear.y, m.angular.z),
+                10,
+            )
         g.create_subscription(Request, '/api/sport/request', self.on_request, 10)
         g.create_subscription(Odometry, '/sim/ground_truth/odom', self.on_truth, 10)
 
-    def add(self, source: str, vx: float, vy: float, wz: float, roll: float = math.nan,
-            pitch: float = math.nan) -> None:
+    def add(
+        self,
+        source: str,
+        vx: float,
+        vy: float,
+        wz: float,
+        roll: float = math.nan,
+        pitch: float = math.nan,
+    ) -> None:
         if self.g.sim_s is not None:
             self.rows.append((round(self.g.sim_s, 3), source, vx, vy, wz, roll, pitch))
 
@@ -186,8 +213,10 @@ class Trace:
 
     def write(self, path: Path) -> None:
         lines = ['t_s,source,vx,vy,wz,roll,pitch']
-        lines += [','.join(f'{v:.4f}' if isinstance(v, float) else str(v) for v in row)
-                  for row in self.rows]
+        lines += [
+            ','.join(f'{v:.4f}' if isinstance(v, float) else str(v) for v in row)
+            for row in self.rows
+        ]
         path.write_text('\n'.join(lines) + '\n')
 
 
@@ -251,7 +280,9 @@ def free_goals(grid: OccupancyGrid, start_xy: np.ndarray, count: int, rng) -> li
     sy = int((start_xy[1] - oy) / info.resolution)
     seen = np.zeros_like(free)
     r = int(1.5 / info.resolution)
-    ys, xs = np.mgrid[max(sy - r, 0):min(sy + r + 1, info.height), max(sx - r, 0):min(sx + r + 1, info.width)]
+    ys, xs = np.mgrid[
+        max(sy - r, 0) : min(sy + r + 1, info.height), max(sx - r, 0) : min(sx + r + 1, info.width)
+    ]
     near = ((ys - sy) ** 2 + (xs - sx) ** 2 <= r * r) & free[ys, xs]
     queue = deque(zip(ys[near].tolist(), xs[near].tolist()))
     seen[ys[near], xs[near]] = True
@@ -259,12 +290,19 @@ def free_goals(grid: OccupancyGrid, start_xy: np.ndarray, count: int, rng) -> li
         while queue:
             y, x = queue.popleft()
             for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
-                if 0 <= ny < info.height and 0 <= nx < info.width and free[ny, nx] and not seen[ny, nx]:
+                if (
+                    0 <= ny < info.height
+                    and 0 <= nx < info.width
+                    and free[ny, nx]
+                    and not seen[ny, nx]
+                ):
                     seen[ny, nx] = True
                     queue.append((ny, nx))
     cells = np.argwhere(safe & seen)
-    print(f'Map {info.width} x {info.height} at {info.resolution} m: {int(free.sum())} free, '
-          f'{int(safe.sum())} with clearance, {int(seen.sum())} reachable, {len(cells)} both')
+    print(
+        f'Map {info.width} x {info.height} at {info.resolution} m: {int(free.sum())} free, '
+        f'{int(safe.sum())} with clearance, {int(seen.sum())} reachable, {len(cells)} both'
+    )
     if len(cells) == 0:
         return []
     goals: list[np.ndarray] = []
@@ -287,15 +325,21 @@ def main() -> None:
     g = Gate()
     trace = Trace(g)
     report: dict = {'goals': []}
+
     def mapped() -> bool:
         if g.map is None:
             return False
         free = np.count_nonzero((np.asarray(g.map.data) >= 0) & (np.asarray(g.map.data) < 25))
         return free * g.map.info.resolution**2 >= MIN_FREE_M2
 
-    up = g.spin_until(lambda: g.map is not None and g.truth is not None
-                      and g.pose_in('map') is not None and g.nav.wait_for_server(timeout_sec=0.1)
-                      and g.spin.wait_for_server(timeout_sec=0.1), 600.0)
+    up = g.spin_until(
+        lambda: g.map is not None
+        and g.truth is not None
+        and g.pose_in('map') is not None
+        and g.nav.wait_for_server(timeout_sec=0.1)
+        and g.spin.wait_for_server(timeout_sec=0.1),
+        600.0,
+    )
     if not up:
         raise SystemExit('No map, truth, map -> base_footprint or Nav2 within 10 min')
     wrong_start = os.environ.get('GATE_INITIAL_POSE')
@@ -304,9 +348,12 @@ def main() -> None:
         initial = PoseWithCovarianceStamped()
         initial.header.frame_id = 'map'
         initial.pose.pose.position.x, initial.pose.pose.position.y = x, y
-        initial.pose.pose.orientation.z, initial.pose.pose.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)
-        initial.pose.covariance[0] = initial.pose.covariance[7] = 0.25   # 0.5 m
-        initial.pose.covariance[35] = 0.07                              # 0.26 rad
+        initial.pose.pose.orientation.z, initial.pose.pose.orientation.w = (
+            math.sin(yaw / 2),
+            math.cos(yaw / 2),
+        )
+        initial.pose.covariance[0] = initial.pose.covariance[7] = 0.25  # 0.5 m
+        initial.pose.covariance[35] = 0.07  # 0.26 rad
         g.create_publisher(PoseWithCovarianceStamped, '/initialpose', 10).publish(initial)
         g.spin_until(lambda: False, 2.0)
         report['initial_pose'] = [x, y, yaw]
@@ -324,15 +371,19 @@ def main() -> None:
         ranges = np.asarray(g.scan.ranges if g.scan else [], dtype=float)
         finite = ranges[np.isfinite(ranges)]
         occ = np.asarray(g.map.data)
-        print(f'Scan: {len(ranges)} beams, {len(finite)} finite, ranges '
-              f'{np.percentile(finite, [0, 50, 100]).round(2).tolist() if len(finite) else []} m, '
-              f'frame {g.scan.header.frame_id if g.scan else None}; map {g.map.info.width} x '
-              f'{g.map.info.height}: free {int((occ == 0).sum())}, occupied {int((occ >= 65).sum())}')
+        print(
+            f'Scan: {len(ranges)} beams, {len(finite)} finite, ranges '
+            f'{np.percentile(finite, [0, 50, 100]).round(2).tolist() if len(finite) else []} m, '
+            f'frame {g.scan.header.frame_id if g.scan else None}; map {g.map.info.width} x '
+            f'{g.map.info.height}: free {int((occ == 0).sum())}, occupied {int((occ >= 65).sum())}'
+        )
         latest = g.tf.lookup_transform('odom', 'base_footprint', rclpy.time.Time()).header.stamp
         stamp = g.scan.header.stamp if g.scan else None
-        print(f'Clock {g.sim_s:.3f} s; latest odom -> base_footprint '
-              f'{latest.sec + latest.nanosec * 1e-9:.3f} s; scan '
-              f'{(stamp.sec + stamp.nanosec * 1e-9) if stamp else float("nan"):.3f} s')
+        print(
+            f'Clock {g.sim_s:.3f} s; latest odom -> base_footprint '
+            f'{latest.sec + latest.nanosec * 1e-9:.3f} s; scan '
+            f'{(stamp.sec + stamp.nanosec * 1e-9) if stamp else float("nan"):.3f} s'
+        )
         # GATE_HOLD_S keeps the stack up after this failure, to inspect it.
         g.spin_until(lambda: False, float(os.environ.get('GATE_HOLD_S', '0')))
         raise SystemExit(f'The map holds under {MIN_FREE_M2} m^2 of free space after a full turn')
@@ -344,9 +395,12 @@ def main() -> None:
     if GOAL_POSES:
         goals = [np.array(p[:2]) for p in GOAL_POSES]
     info = g.map.info
-    np.savez_compressed(out / 'map_at_start.npz', data=np.asarray(g.map.data, dtype=np.int8).reshape(
-        info.height, info.width), resolution=info.resolution,
-        origin=[info.origin.position.x, info.origin.position.y])
+    np.savez_compressed(
+        out / 'map_at_start.npz',
+        data=np.asarray(g.map.data, dtype=np.int8).reshape(info.height, info.width),
+        resolution=info.resolution,
+        origin=[info.origin.position.x, info.origin.position.y],
+    )
     report['start_map'] = list(start)
     report['goal_count'] = len(goals)
     # The map pose and the truth, sampled while driving: fitted against each other at the end.
@@ -361,7 +415,10 @@ def main() -> None:
         goal_yaw = float(rng.uniform(-math.pi, math.pi))
         if GOAL_POSES:
             goal_yaw = GOAL_POSES[k][2]
-        msg.pose.pose.orientation.z, msg.pose.pose.orientation.w = math.sin(goal_yaw / 2), math.cos(goal_yaw / 2)
+        msg.pose.pose.orientation.z, msg.pose.pose.orientation.w = (
+            math.sin(goal_yaw / 2),
+            math.cos(goal_yaw / 2),
+        )
         msg.behavior_tree = tree_path(BEHAVIOR_TREE)
         t0 = next_sample = g.sim_s
         send = g.nav.send_goal_async(msg)
@@ -388,7 +445,9 @@ def main() -> None:
             handle.cancel_goal_async()
             entry['result'] = 'timeout'
         else:
-            entry['result'] = {4: 'succeeded', 5: 'canceled', 6: 'aborted'}.get(done.result().status, 'other')
+            entry['result'] = {4: 'succeeded', 5: 'canceled', 6: 'aborted'}.get(
+                done.result().status, 'other'
+            )
         # The goal's window in trace.csv (both on the simulation clock), s.
         entry['started_s'] = round(t0, 2)
         entry['time_s'] = round(g.sim_s - t0, 1)
@@ -397,7 +456,9 @@ def main() -> None:
         settle_from = g.sim_s
         g.spin_until(lambda: g.sim_s - settle_from >= 1.5, 10.0)
         heading = g.pose_in('map')[2] - goal_yaw
-        entry['yaw_error_deg'] = round(abs(math.degrees(math.atan2(math.sin(heading), math.cos(heading)))), 1)
+        entry['yaw_error_deg'] = round(
+            abs(math.degrees(math.atan2(math.sin(heading), math.cos(heading)))), 1
+        )
         # The arrival: where the map puts the robot, the truth, and the odometry's drift so far.
         track_map.append(np.array(g.pose_in('map')[:2]))
         track_truth.append(g.truth_xy())
@@ -413,29 +474,54 @@ def main() -> None:
     residual = np.linalg.norm(np.array(track_map) - truth_map, axis=1)
     for entry in report['goals']:
         if 'sample' in entry:
-            entry['truth_to_goal_m'] = round(float(np.linalg.norm(
-                truth_map[entry['sample']] - np.array(entry['goal_map']))), 3)
+            entry['truth_to_goal_m'] = round(
+                float(np.linalg.norm(truth_map[entry['sample']] - np.array(entry['goal_map']))), 3
+            )
             entry['map_pose_error_m'] = round(float(residual[entry['sample']]), 3)
             print(json.dumps(entry))
     report['map_rotation_rad'] = round(math.atan2(rotation[1, 0], rotation[0, 0]), 4)
     report['map_error_rmse_m'] = round(float(np.sqrt(np.mean(residual**2))), 3)
     report['map_error_max_m'] = round(float(residual.max()), 3)
-    reached = sum(1 for e in report['goals'] if e.get('truth_to_goal_m', 1e9) <= REACHED_M and not e.get('fell'))
+    reached = sum(
+        1
+        for e in report['goals']
+        if e.get('truth_to_goal_m', 1e9) <= REACHED_M and not e.get('fell')
+    )
     report['reached'] = reached
     # The odometry's drift per distance walked: reported, not gated (the map corrects it).
-    report['odom_drift_pct'] = round(100.0 * g.error_in('odom', truth_in_odom) / max(travelled_m, 1.0), 2)
+    report['odom_drift_pct'] = round(
+        100.0 * g.error_in('odom', truth_in_odom) / max(travelled_m, 1.0), 2
+    )
     report['pass'] = {
         'goals_reached': bool(goals) and reached / len(goals) >= MIN_SUCCESS,
-        'start_found': not wrong_start or (report['start_error_m'] <= MAX_START_ERROR_M
-                                      and math.radians(report['start_yaw_error_deg']) <= MAX_START_YAW_RAD),
+        'start_found': not wrong_start
+        or (
+            report['start_error_m'] <= MAX_START_ERROR_M
+            and math.radians(report['start_yaw_error_deg']) <= MAX_START_YAW_RAD
+        ),
         'no_falls': not any(e.get('fell') for e in report['goals']),
         'map_pose_error': report['map_error_max_m'] <= MAX_MAP_ERROR_M,
     }
     yaw_errors = [e['yaw_error_deg'] for e in report['goals'] if 'yaw_error_deg' in e]
     report['yaw_error_max_deg'] = max(yaw_errors, default=None)
-    print(json.dumps({k: report.get(k) for k in (
-        'odom_rest_drift_m', 'odom_drift_pct', 'map_rotation_rad', 'map_error_rmse_m',
-        'map_error_max_m', 'reached', 'yaw_error_max_deg', 'start_error_m', 'start_yaw_error_deg')}))
+    print(
+        json.dumps(
+            {
+                k: report.get(k)
+                for k in (
+                    'odom_rest_drift_m',
+                    'odom_drift_pct',
+                    'map_rotation_rad',
+                    'map_error_rmse_m',
+                    'map_error_max_m',
+                    'reached',
+                    'yaw_error_max_deg',
+                    'start_error_m',
+                    'start_yaw_error_deg',
+                )
+            }
+        )
+    )
     # A mapping run leaves its map for a localization run (mode:=localization map:=.../map.yaml).
     save = g.create_client(SaveMap, '/slam_toolbox/save_map')
     if save.wait_for_service(timeout_sec=2.0):

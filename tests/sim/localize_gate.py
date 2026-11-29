@@ -37,8 +37,10 @@ from sighthound_msgs.action import ObserveLadder
 from sighthound_msgs.msg import Ladder, LadderArray
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ladder_scan import Scan, yaw_of  # noqa: E402
-from semantic_gate import category  # noqa: E402
+from gatekit.geometry import yaw_of  # noqa: E402
+from gatekit.ladders import category  # noqa: E402
+from gatekit.report import finish  # noqa: E402
+from ladder_scan import Scan  # noqa: E402
 
 #: Stations per ladder, at most.
 STATIONS = 4
@@ -67,29 +69,43 @@ BAR_SIDE_M = 0.30
 KEEPOUT_NEAR_M = 0.15
 #: over at least this share of it.
 KEEPOUT_COVER = 0.9
-STANCES = {Ladder.STANCE_UNKNOWN: 'unknown', Ladder.STANCE_UPRIGHT: 'upright',
-           Ladder.STANCE_LYING: 'lying'}
+STANCES = {
+    Ladder.STANCE_UNKNOWN: 'unknown',
+    Ladder.STANCE_UPRIGHT: 'upright',
+    Ladder.STANCE_LYING: 'lying',
+}
 
 
 class Localize(Scan):
-    """Scan's robot, truth and postures, with the priors, ObserveLadder, /ladders and the keepout.
-    """
+    """Scan's robot, truth and postures, with the priors, ObserveLadder, /ladders and the keepout."""
 
     def __init__(self) -> None:
         super().__init__()
-        latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
-                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        latched = QoSProfile(
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
         self.objects = self.create_publisher(WorldObjectArray, '/canopy/objects', latched)
         self.observe = ActionClient(self, ObserveLadder, '/ladders/observe')
         #: /ladders by canopy object id.
         self.index: dict[str, Ladder] = {}
-        self.create_subscription(LadderArray, '/ladders', lambda m: setattr(
-            self, 'index', {lad.object_id: lad for lad in m.ladders}), latched)
+        self.create_subscription(
+            LadderArray,
+            '/ladders',
+            lambda m: setattr(self, 'index', {lad.object_id: lad for lad in m.ladders}),
+            latched,
+        )
         #: The newest keepout points, map frame, (n, 3).
         self.keepout = np.zeros((0, 3))
-        self.create_subscription(PointCloud2, '/ladders/keepout', lambda m: setattr(
-            self, 'keepout', point_cloud2.read_points_numpy(m, field_names=('x', 'y', 'z'))),
-            QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE))
+        self.create_subscription(
+            PointCloud2,
+            '/ladders/keepout',
+            lambda m: setattr(
+                self, 'keepout', point_cloud2.read_points_numpy(m, field_names=('x', 'y', 'z'))
+            ),
+            QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE),
+        )
 
     def to_map(self, xy: np.ndarray) -> np.ndarray:
         """Return world points (n, 2) in the live map."""
@@ -123,11 +139,15 @@ def rectangle(fp: dict, pad_m: float = 0.0, spacing_m: float | None = None) -> n
     c, s = math.cos(math.radians(fp['yaw_deg'])), math.sin(math.radians(fp['yaw_deg']))
     half_l, half_w = fp['length_m'] / 2.0 + pad_m, fp['width_m'] / 2.0 + pad_m
     if spacing_m is None:
-        a, b = np.array([-half_l, half_l, half_l, -half_l]), np.array([-half_w, -half_w, half_w,
-                                                                       half_w])
+        a, b = (
+            np.array([-half_l, half_l, half_l, -half_l]),
+            np.array([-half_w, -half_w, half_w, half_w]),
+        )
     else:
-        a, b = np.meshgrid(np.arange(-half_l, half_l + 1e-6, spacing_m),
-                           np.arange(-half_w, half_w + 1e-6, spacing_m))
+        a, b = np.meshgrid(
+            np.arange(-half_l, half_l + 1e-6, spacing_m),
+            np.arange(-half_w, half_w + 1e-6, spacing_m),
+        )
         a, b = a.ravel(), b.ravel()
     return np.asarray(fp['xy']) + np.stack([a * c - b * s, a * s + b * c], axis=1)
 
@@ -142,13 +162,22 @@ def priors(g: Localize, truth: list[dict], rng: np.random.Generator) -> WorldObj
         low, high = corners.min(axis=0), corners.max(axis=0)
         centre = (low + high) / 2.0 + rng.normal(0.0, PRIOR_SIGMA_M, 2)
         z_low, z_high = lad['box_m'][0][2], lad['box_m'][1][2]
-        o = WorldObject(id=f'O{n}', label='ladder', name=lad['id'], confidence=0.9,
-                        observations=5, state=WorldObject.STATE_ACTIVE)
+        o = WorldObject(
+            id=f'O{n}',
+            label='ladder',
+            name=lad['id'],
+            confidence=0.9,
+            observations=5,
+            state=WorldObject.STATE_ACTIVE,
+        )
         o.pose.position.x, o.pose.position.y = float(centre[0]), float(centre[1])
         o.pose.position.z = (z_low + z_high) / 2.0
         o.pose.orientation.w = 1.0
-        o.size.x, o.size.y, o.size.z = (float(high[0] - low[0]), float(high[1] - low[1]),
-                                        z_high - z_low)
+        o.size.x, o.size.y, o.size.z = (
+            float(high[0] - low[0]),
+            float(high[1] - low[1]),
+            z_high - z_low,
+        )
         out.objects.append(o)
     return out
 
@@ -166,8 +195,10 @@ def stations(lad: dict) -> list[tuple[np.ndarray, float]]:
         bearing = math.radians(first + offset)
         relative = bearing - math.radians(fp['yaw_deg'])
         # The footprint's edge along the bearing, from its centre.
-        edge = min(fp['length_m'] / 2.0 / max(abs(math.cos(relative)), 1e-6),
-                   fp['width_m'] / 2.0 / max(abs(math.sin(relative)), 1e-6))
+        edge = min(
+            fp['length_m'] / 2.0 / max(abs(math.cos(relative)), 1e-6),
+            fp['width_m'] / 2.0 / max(abs(math.sin(relative)), 1e-6),
+        )
         reach = edge + gap + CAMERA_AHEAD_M
         xy = np.asarray(fp['xy']) + reach * np.array([math.cos(bearing), math.sin(bearing)])
         out.append((xy, bearing + math.pi))
@@ -190,29 +221,35 @@ def score_fit(g: Localize, lad: dict, ladder: Ladder) -> dict:
     elongated = fp['length_m'] > 1.3 * fp['width_m']
     return {
         'pose_source': 'local' if ladder.pose_source == Ladder.POSE_LOCAL else 'map',
-        'views': int(ladder.local_views), 'converged': bool(ladder.converged),
-        'flags': int(ladder.local_flags), 'stance': STANCES.get(ladder.stance, 'unknown'),
+        'views': int(ladder.local_views),
+        'converged': bool(ladder.converged),
+        'flags': int(ladder.local_flags),
+        'stance': STANCES.get(ladder.stance, 'unknown'),
         'centre_m': round(float(np.linalg.norm(xy - np.asarray(fp['xy']))), 3),
         'yaw_deg': round(line_error_deg(yaw_deg, fp['yaw_deg']), 1) if elongated else None,
         'length_m': round(ladder.size.x - fp['length_m'], 3),
         'width_m': round(ladder.size.y - fp['width_m'], 3),
         'height_m': round(ladder.size.z - height, 3),
-        'height_lower_bound': bool(ladder.height_is_lower_bound)}
+        'height_lower_bound': bool(ladder.height_is_lower_bound),
+    }
 
 
 def failures(lad: dict, fit: dict) -> list[str]:
     """Return why a fit fails the gate (empty when it passes)."""
     why = []
-    lying = category(lad['placement']) == 'lying'
+    lying = category(lad) == 'lying'
     if fit['stance'] != 'unknown' and (fit['stance'] == 'lying') != lying:
         why.append(f"stance {fit['stance']}")
     if fit['pose_source'] != 'local':
         return why
     if fit['views'] >= 2 and fit['centre_m'] > MAX_CENTRE_M:
         why.append(f"centre {fit['centre_m']} m off")
-    outside = (fit['centre_m'] > BAR_CENTRE_M
-               or (fit['yaw_deg'] is not None and fit['yaw_deg'] > BAR_YAW_DEG)
-               or abs(fit['length_m']) > BAR_SIDE_M or abs(fit['width_m']) > BAR_SIDE_M)
+    outside = (
+        fit['centre_m'] > BAR_CENTRE_M
+        or (fit['yaw_deg'] is not None and fit['yaw_deg'] > BAR_YAW_DEG)
+        or abs(fit['length_m']) > BAR_SIDE_M
+        or abs(fit['width_m']) > BAR_SIDE_M
+    )
     if fit['converged'] and outside:
         why.append('converged outside the bars')
     return why
@@ -245,12 +282,22 @@ def localize(g: Localize, lad: dict, ladder_id: str) -> list[dict]:
         if level is None or not level.success:
             result = level
         if result is None or not result.success:
-            steps.append({'station_xy': [round(float(v), 2) for v in xy], 'failed': True,
-                          'message': result.message if result else 'no result'})
+            steps.append(
+                {
+                    'station_xy': [round(float(v), 2) for v in xy],
+                    'failed': True,
+                    'message': result.message if result else 'no result',
+                }
+            )
             continue
         fit = score_fit(g, lad, result.ladder)
-        fit.update({'station_xy': [round(float(v), 2) for v in xy], 'message': result.message,
-                    'failures': failures(lad, fit)})
+        fit.update(
+            {
+                'station_xy': [round(float(v), 2) for v in xy],
+                'message': result.message,
+                'failures': failures(lad, fit),
+            }
+        )
         steps.append(fit)
         print(f"{lad['id']} ({ladder_id}) station {len(steps)}: {result.message}", flush=True)
     g.set_posture({'preset': 'neutral'})
@@ -261,16 +308,22 @@ def summarise(ladders: list[dict]) -> dict:
     """Return each station count's median and 90th percentile errors over the ladders."""
     out = {}
     for k in range(1, STATIONS + 1):
-        fits = [s for lad in ladders for s in lad['steps'][k - 1:k]
-                if not s.get('failed') and s['pose_source'] == 'local']
+        fits = [
+            s
+            for lad in ladders
+            for s in lad['steps'][k - 1 : k]
+            if not s.get('failed') and s['pose_source'] == 'local'
+        ]
         if not fits:
             continue
         row = {'fits': len(fits)}
         for key in ('centre_m', 'yaw_deg', 'length_m', 'width_m', 'height_m'):
             values = np.abs([f[key] for f in fits if f[key] is not None])
             if len(values):
-                row[key] = [round(float(np.median(values)), 3),
-                            round(float(np.percentile(values, 90)), 3)]
+                row[key] = [
+                    round(float(np.median(values)), 3),
+                    round(float(np.percentile(values, 90)), 3),
+                ]
         row['converged'] = sum(f['converged'] for f in fits)
         out[str(k)] = row
     return out
@@ -280,11 +333,13 @@ def main() -> None:
     out = Path(sys.argv[1])
     rclpy.init()
     g = Localize()
-    if not g.spin_until(lambda: g.ladders is not None and g.truth is not None
-                        and g.sim_s is not None, 300.0):
+    if not g.spin_until(
+        lambda: g.ladders is not None and g.truth is not None and g.sim_s is not None, 300.0
+    ):
         sys.exit('No /sim/ladders, ground truth or clock')
-    if not g.spin_until(lambda: g.tf.can_transform('map', 'base_footprint', rclpy.time.Time()),
-                        300.0):
+    if not g.spin_until(
+        lambda: g.tf.can_transform('map', 'base_footprint', rclpy.time.Time()), 300.0
+    ):
         sys.exit('No map -> base_footprint')
     g.align_map()
     truth = g.ladders
@@ -294,11 +349,18 @@ def main() -> None:
     ladders = []
     for n, lad in enumerate(truth, start=1):
         ladder_id = g.index[f'O{n}'].id
-        entry = {'id': lad['id'], 'ladder': ladder_id, 'type': lad['type'],
-                 'placement': lad['placement'], 'category': category(lad['placement']),
-                 'truth': {'footprint': lad['footprint'],
-                           'height_m': round(lad['box_m'][1][2] - lad['box_m'][0][2], 3)},
-                 'steps': localize(g, lad, ladder_id)}
+        entry = {
+            'id': lad['id'],
+            'ladder': ladder_id,
+            'type': lad['type'],
+            'placement': lad['placement'],
+            'category': category(lad),
+            'truth': {
+                'footprint': lad['footprint'],
+                'height_m': round(lad['box_m'][1][2] - lad['box_m'][0][2], 3),
+            },
+            'steps': localize(g, lad, ladder_id),
+        }
         if entry['category'] == 'lying':
             g.wait_sim(3.0)  # a keepout period and more, with the fit merged
             g.align_map()
@@ -306,8 +368,11 @@ def main() -> None:
         ladders.append(entry)
     failed = {}
     for entry in ladders:
-        why = [f'station {k}: {w}' for k, step in enumerate(entry['steps'], start=1)
-               for w in step.get('failures', [])]
+        why = [
+            f'station {k}: {w}'
+            for k, step in enumerate(entry['steps'], start=1)
+            for w in step.get('failures', [])
+        ]
         if entry['category'] == 'lying':
             if entry['keepout_cover'] < KEEPOUT_COVER:
                 why.append(f"keepout covers {entry['keepout_cover']:.0%} of it")
@@ -315,17 +380,21 @@ def main() -> None:
             why.append('no view taken')
         if why:
             failed[entry['id']] = why
-    report = {'summary': summarise(ladders), 'ladders': ladders, 'failed': failed,
-              'passed': not failed}
+    report = {
+        'summary': summarise(ladders),
+        'ladders': ladders,
+        'failed': failed,
+        'passed': not failed and bool(ladders),
+    }
     (out / 'localize_gate.json').write_text(json.dumps(report, indent=2))
     for k, row in report['summary'].items():
         print(f'{k} station(s): {row}', flush=True)
     for name, why in failed.items():
         print(f'FAIL {name}: {"; ".join(why)}', flush=True)
-    print('PASS' if not failed else 'FAIL', flush=True)
+    code = finish('localize_gate', len(ladders), failed)
     g.destroy_node()
     rclpy.shutdown()
-    sys.exit(0 if not failed else 1)
+    sys.exit(code)
 
 
 if __name__ == '__main__':

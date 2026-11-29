@@ -36,15 +36,15 @@ def read_map(path: Path) -> tuple[np.ndarray, float, np.ndarray]:
     # A binary PGM: 'P5', width, height, maxval, then the pixels, rows from the top.
     fields, offset = [], 0
     while len(fields) < 4:
-        while raw[offset:offset + 1].isspace():
+        while raw[offset : offset + 1].isspace():
             offset += 1
         end = offset
-        while not raw[end:end + 1].isspace():
+        while not raw[end : end + 1].isspace():
             end += 1
         fields.append(raw[offset:end])
         offset = end
     width, height = int(fields[1]), int(fields[2])
-    pixels = np.frombuffer(raw[offset + 1:offset + 1 + width * height], np.uint8)
+    pixels = np.frombuffer(raw[offset + 1 : offset + 1 + width * height], np.uint8)
     pixels = pixels.reshape(height, width)[::-1]  # rows from the bottom, as the map's y
     occupied = pixels < 255 * (1.0 - float(meta['occupied_thresh']))
     ys, xs = np.nonzero(occupied)
@@ -64,8 +64,16 @@ def outlines(world: str, step_m: float) -> list[np.ndarray]:
             continue
         xs = np.arange(lo[0], hi[0] + step_m / 2, step_m)
         ys = np.arange(lo[1], hi[1] + step_m / 2, step_m)
-        out.append(np.vstack([np.c_[xs, np.full_like(xs, lo[1])], np.c_[xs, np.full_like(xs, hi[1])],
-                              np.c_[np.full_like(ys, lo[0]), ys], np.c_[np.full_like(ys, hi[0]), ys]]))
+        out.append(
+            np.vstack(
+                [
+                    np.c_[xs, np.full_like(xs, lo[1])],
+                    np.c_[xs, np.full_like(xs, hi[1])],
+                    np.c_[np.full_like(ys, lo[0]), ys],
+                    np.c_[np.full_like(ys, hi[0]), ys],
+                ]
+            )
+        )
     return out
 
 
@@ -73,8 +81,8 @@ def nearest(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """Return, per point of a, the distance to the nearest point of b, m."""
     out = np.empty(len(a))
     for start in range(0, len(a), 512):
-        d2 = ((a[start:start + 512, None, :] - b[None, :, :]) ** 2).sum(axis=-1)
-        out[start:start + 512] = np.sqrt(d2.min(axis=1))
+        d2 = ((a[start : start + 512, None, :] - b[None, :, :]) ** 2).sum(axis=-1)
+        out[start : start + 512] = np.sqrt(d2.min(axis=1))
     return out
 
 
@@ -82,8 +90,8 @@ def closest(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """Return, per point of a, the nearest point of b."""
     out = np.empty_like(a)
     for start in range(0, len(a), 512):
-        d2 = ((a[start:start + 512, None, :] - b[None, :, :]) ** 2).sum(axis=-1)
-        out[start:start + 512] = b[d2.argmin(axis=1)]
+        d2 = ((a[start : start + 512, None, :] - b[None, :, :]) ** 2).sum(axis=-1)
+        out[start : start + 512] = b[d2.argmin(axis=1)]
     return out
 
 
@@ -110,12 +118,15 @@ def main() -> None:
     to_edge = nearest(moved, edge)
     near = to_edge[to_edge < NEAR_M]
     mapped = nearest(edge, moved) < MAPPED_M
-    report = {'fit_rotation_deg': round(float(np.degrees(rotation)), 2),
-              'fit_shift_m': [round(float(v), 3) for v in shift],
-              'occupied_cells': len(cells), 'near_boxes': len(near),
-              'median_m': round(float(np.median(near)), 3),
-              'p95_m': round(float(np.percentile(near, 95)), 3),
-              'outline_mapped': round(float(mapped.mean()), 3)}
+    report = {
+        'fit_rotation_deg': round(float(np.degrees(rotation)), 2),
+        'fit_shift_m': [round(float(v), 3) for v in shift],
+        'occupied_cells': len(cells),
+        'near_boxes': len(near),
+        'median_m': round(float(np.median(near)), 3),
+        'p95_m': round(float(np.percentile(near, 95)), 3),
+        'outline_mapped': round(float(mapped.mean()), 3),
+    }
     print(json.dumps(report))
     sys.exit(0 if report['median_m'] <= MAX_MEDIAN_M else 1)
 

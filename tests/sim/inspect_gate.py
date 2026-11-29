@@ -13,7 +13,7 @@ station lists, a CaptureEvidence and a refit. Writes inspect_gate.json; exits 1 
 fails: a ladder with fewer stations than its stance needs and no reason, a capture without a frame
 from every camera or a sidecar without the camera's pose, a code read as the wrong ladder (QR text
 naming another id, or one tag id on two ladders), or a tag label never read. QR labels as built
-are not expected to read (Phase 0: 1.2 mm modules need 0.4 m); their decode rate is reported.
+are not expected to read (1.2 mm modules need 0.4 m); their decode rate is reported.
 Sim-only tooling, so Python.
 """
 
@@ -26,16 +26,17 @@ from pathlib import Path
 
 import numpy as np
 import rclpy
-from rclpy.action import ActionClient
 from nav2_msgs.srv import ClearEntireCostmap
+from rclpy.action import ActionClient
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sighthound_msgs.action import CaptureEvidence
 from sighthound_msgs.msg import InspectionEvent, Ladder
 from sighthound_msgs.srv import LadderViewpoints
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gatekit.ladders import category  # noqa: E402
+from gatekit.report import finish  # noqa: E402
 from localize_gate import Localize, priors, stations  # noqa: E402
-from semantic_gate import category  # noqa: E402
 
 #: Cameras whose frames every capture saves (config/evidence_recorder.yaml).
 CAMERAS = 2
@@ -52,13 +53,18 @@ class Inspect(Localize):
     def __init__(self) -> None:
         super().__init__()
         self.viewpoints = self.create_client(LadderViewpoints, '/ladders/viewpoints')
-        self.clear = self.create_client(ClearEntireCostmap,
-                                        '/global_costmap/clear_entirely_global_costmap')
+        self.clear = self.create_client(
+            ClearEntireCostmap, '/global_costmap/clear_entirely_global_costmap'
+        )
         self.capture = ActionClient(self, CaptureEvidence, '/inspection/capture')
         #: Every InspectionEvent seen.
         self.events: list[InspectionEvent] = []
-        self.create_subscription(InspectionEvent, '/inspection/events', self.events.append,
-                                 QoSProfile(depth=50, reliability=ReliabilityPolicy.RELIABLE))
+        self.create_subscription(
+            InspectionEvent,
+            '/inspection/events',
+            self.events.append,
+            QoSProfile(depth=50, reliability=ReliabilityPolicy.RELIABLE),
+        )
 
     def ask_viewpoints(self, ladder_id: str) -> LadderViewpoints.Response | None:
         """Return the ladder index's stations for a ladder, or None when it does not answer.
@@ -75,13 +81,17 @@ class Inspect(Localize):
         self.spin_until(future.done, 30.0)
         return future.result() if future.done() else None
 
-    def capture_view(self, ladder_id: str, station: int,
-                     posture: str) -> CaptureEvidence.Result | None:
+    def capture_view(
+        self, ladder_id: str, station: int, posture: str
+    ) -> CaptureEvidence.Result | None:
         """Save the evidence of one view; return the action's result, or None without one."""
         if not self.capture.wait_for_server(timeout_sec=30.0):
             return None
-        sent = self.capture.send_goal_async(CaptureEvidence.Goal(
-            ladder_id=ladder_id, station=station, posture=posture, purpose='ring'))
+        sent = self.capture.send_goal_async(
+            CaptureEvidence.Goal(
+                ladder_id=ladder_id, station=station, posture=posture, purpose='ring'
+            )
+        )
         self.spin_until(sent.done, 30.0)
         if not sent.done() or not sent.result().accepted:
             return None
@@ -127,9 +137,14 @@ def inspect(g: Inspect, lad: dict, ladder_id: str) -> dict:
         yaw = 2.0 * math.atan2(pose.orientation.z, pose.orientation.w) - rotation
         g.set_posture({'preset': 'neutral'})
         placed = g.place(xy, yaw)
-        entry['stations'].append({'xy': [round(float(v), 2) for v in xy], 'placed': placed,
-                                  'postures': list(station.postures),
-                                  'top_in_view': bool(station.top_in_view)})
+        entry['stations'].append(
+            {
+                'xy': [round(float(v), 2) for v in xy],
+                'placed': placed,
+                'postures': list(station.postures),
+                'top_in_view': bool(station.top_in_view),
+            }
+        )
         if not placed:
             continue
         g.wait_still()
@@ -137,18 +152,29 @@ def inspect(g: Inspect, lad: dict, ladder_id: str) -> dict:
             g.set_posture({'preset': posture})
             result = g.capture_view(ladder_id, k, posture)
             g.observe_ladder(ladder_id, reset=False)
-            entry['captures'].append({
-                'station': k, 'posture': posture,
-                'ok': bool(result and result.success),
-                'evidence_ids': list(result.evidence_ids) if result else [],
-                'message': result.message if result else 'no result'})
+            entry['captures'].append(
+                {
+                    'station': k,
+                    'posture': posture,
+                    'ok': bool(result and result.success),
+                    'evidence_ids': list(result.evidence_ids) if result else [],
+                    'message': result.message if result else 'no result',
+                }
+            )
             if result and result.code_found:
                 code = result.code
-                entry['codes'].append({
-                    'type': code.type, 'id': code.id, 'payload': code.payload,
-                    'px_per_cell': round(code.px_per_cell, 2), 'skew_deg': round(code.skew_deg, 1),
-                    'position': [code.position.x, code.position.y, code.position.z]
-                    if code.has_position else None})
+                entry['codes'].append(
+                    {
+                        'type': code.type,
+                        'id': code.id,
+                        'payload': code.payload,
+                        'px_per_cell': round(code.px_per_cell, 2),
+                        'skew_deg': round(code.skew_deg, 1),
+                        'position': [code.position.x, code.position.y, code.position.z]
+                        if code.has_position
+                        else None,
+                    }
+                )
     g.set_posture({'preset': 'neutral'})
     return entry
 
@@ -160,7 +186,7 @@ def judge(g: Inspect, truth: list[dict], ladders: list[dict]) -> dict:
     tag_owner: dict[tuple[str, int], str] = {}
     for lad, entry in zip(truth, ladders, strict=True):
         why = []
-        needed = NEEDED.get(category(lad['placement']), NEEDED_DEFAULT)
+        needed = NEEDED.get(category(lad), NEEDED_DEFAULT)
         if len(entry['stations']) < min(needed, MIN_STATIONS) and not entry.get('viewpoints'):
             why.append(f"{len(entry['stations'])} stations and no reason")
         for capture in entry['captures']:
@@ -168,21 +194,29 @@ def judge(g: Inspect, truth: list[dict], ladders: list[dict]) -> dict:
             if not capture['ok'] or len(ids) < CAMERAS:
                 why.append(f"station {capture['station']} {capture['posture']}: {len(ids)} frames")
             elif not all(i in by_event and sidecar_ok(by_event[i], i) for i in ids):
-                why.append(f"station {capture['station']} {capture['posture']}: a sidecar "
-                           'without a pose')
+                why.append(
+                    f"station {capture['station']} {capture['posture']}: a sidecar "
+                    'without a pose'
+                )
         for code in entry['codes']:
             if code['type'] == 'qr' and code['payload']:
-                named = json.loads(code['payload']).get('id') if code['payload'].startswith(
-                    '{') else None
+                named = (
+                    json.loads(code['payload']).get('id')
+                    if code['payload'].startswith('{')
+                    else None
+                )
                 if named != lad['id']:
-                    why.append(f"QR read as {named}")
+                    why.append(f'QR read as {named}')
             elif code['type'] in ('apriltag', 'aruco'):
                 owner = tag_owner.setdefault((code['type'], code['id']), lad['id'])
                 if owner != lad['id']:
                     why.append(f"{code['type']} {code['id']} also on {owner}")
         marker = lad.get('marker', 'none')
-        if marker in ('apriltag', 'aruco') and lad.get('label') != 'missing' and not any(
-                c['type'] == marker for c in entry['codes']):
+        if (
+            marker in ('apriltag', 'aruco')
+            and lad.get('label') != 'missing'
+            and not any(c['type'] == marker for c in entry['codes'])
+        ):
             why.append(f'{marker} label never read')
         if why:
             failed[lad['id']] = why
@@ -193,11 +227,13 @@ def main() -> None:
     out = Path(sys.argv[1])
     rclpy.init()
     g = Inspect()
-    if not g.spin_until(lambda: g.ladders is not None and g.truth is not None
-                        and g.sim_s is not None, 300.0):
+    if not g.spin_until(
+        lambda: g.ladders is not None and g.truth is not None and g.sim_s is not None, 300.0
+    ):
         sys.exit('No /sim/ladders, ground truth or clock')
-    if not g.spin_until(lambda: g.tf.can_transform('map', 'base_footprint', rclpy.time.Time()),
-                        300.0):
+    if not g.spin_until(
+        lambda: g.tf.can_transform('map', 'base_footprint', rclpy.time.Time()), 300.0
+    ):
         sys.exit('No map -> base_footprint')
     g.align_map()
     # Ladder ids after the output folder (LADDERS in run.sh) limit the gate to those ladders.
@@ -210,28 +246,43 @@ def main() -> None:
     for n, lad in enumerate(truth, start=1):
         ladder_id = g.index[f'O{n}'].id
         entry = inspect(g, lad, ladder_id)
-        entry.update({'id': lad['id'], 'ladder': ladder_id, 'type': lad['type'],
-                      'truth_footprint': lad['footprint'],
-                      'placement': lad['placement'], 'marker': lad.get('marker', 'none'),
-                      'label': lad.get('label', 'valid'),
-                      'stance': {Ladder.STANCE_UPRIGHT: 'upright', Ladder.STANCE_LYING: 'lying'}
-                      .get(g.index[f'O{n}'].stance, 'unknown')})
+        entry.update(
+            {
+                'id': lad['id'],
+                'ladder': ladder_id,
+                'type': lad['type'],
+                'truth_footprint': lad['footprint'],
+                'placement': lad['placement'],
+                'marker': lad.get('marker', 'none'),
+                'label': lad.get('label', 'valid'),
+                'stance': {Ladder.STANCE_UPRIGHT: 'upright', Ladder.STANCE_LYING: 'lying'}.get(
+                    g.index[f'O{n}'].stance, 'unknown'
+                ),
+            }
+        )
         ladders.append(entry)
-        print(f"{lad['id']} ({ladder_id}): {entry.get('viewpoints')}; "
-              f"{len(entry['captures'])} captures, codes "
-              f"{[(c['type'], c['id'], c['payload']) for c in entry['codes']]}", flush=True)
+        print(
+            f"{lad['id']} ({ladder_id}): {entry.get('viewpoints')}; "
+            f"{len(entry['captures'])} captures, codes "
+            f"{[(c['type'], c['id'], c['payload']) for c in entry['codes']]}",
+            flush=True,
+        )
     failed = judge(g, truth, ladders)
     qr = [lad for lad in ladders if lad['marker'] == 'qr' and lad['label'] != 'missing']
-    report = {'ladders': ladders, 'failed': failed, 'passed': not failed,
-              'qr_read': f"{sum(any(c['payload'] for c in lad['codes']) for lad in qr)}/{len(qr)}"}
+    report = {
+        'ladders': ladders,
+        'failed': failed,
+        'passed': not failed and bool(ladders),
+        'qr_read': f"{sum(any(c['payload'] for c in lad['codes']) for lad in qr)}/{len(qr)}",
+    }
     (out / 'inspect_gate.json').write_text(json.dumps(report, indent=2))
     for name, why in failed.items():
         print(f'FAIL {name}: {"; ".join(why)}', flush=True)
     print(f"QR labels read: {report['qr_read']}", flush=True)
-    print('PASS' if not failed else 'FAIL', flush=True)
+    code = finish('inspect_gate', len(ladders), failed)
     g.destroy_node()
     rclpy.shutdown()
-    sys.exit(0 if not failed else 1)
+    sys.exit(code)
 
 
 if __name__ == '__main__':

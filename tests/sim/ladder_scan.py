@@ -41,19 +41,24 @@ from std_msgs.msg import String
 from tf2_ros import Buffer, TransformListener
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gatekit.geometry import yaw_of  # noqa: E402
 from nav_gate import turn_once  # noqa: E402
 
 URDF = Path('ros_ws/src/sighthound_description/urdf/b2.urdf')
 WORLDS = Path('sim/config/worlds')
 #: The cameras: topic namespace and optical frame. The colour camera does the scan; the
 #: RealSense on top is shown for reference.
-CAMERAS = {'colour': ('/camera/front_optical/color', 'f_oc_link'),
-           'realsense': ('/camera_depth/head/color', 'head_color_optical_frame')}
+CAMERAS = {
+    'colour': ('/camera/front_optical/color', 'f_oc_link'),
+    'realsense': ('/camera_depth/head/color', 'head_color_optical_frame'),
+}
 #: The three postures, as SetPosture goals: the adapter's limits (pitch 0.3 rad, height -0.10
 #: to +0.05 m), nose down to see the feet and nose up to see the top.
-POSTURES = [('low', {'pitch_rad': 0.3, 'height_offset_m': -0.10}),
-            ('level', {'preset': 'neutral'}),
-            ('high', {'pitch_rad': -0.3, 'height_offset_m': 0.05})]
+POSTURES = [
+    ('low', {'pitch_rad': 0.3, 'height_offset_m': -0.10}),
+    ('level', {'preset': 'neutral'}),
+    ('high', {'pitch_rad': -0.3, 'height_offset_m': 0.05}),
+]
 #: Standing back from the ladder, m: at least this close (labels stay readable), and far enough
 #: that the top falls inside the high posture's view with this much to spare, rad.
 MIN_STANDOFF_M = 2.0
@@ -79,11 +84,22 @@ def origin_matrix(joint: ET.Element) -> np.ndarray:
     origin = joint.find('origin')
     x, y, z = (float(v) for v in origin.get('xyz', '0 0 0').split())
     r, p, w = (float(v) for v in origin.get('rpy', '0 0 0').split())
-    cr, sr, cp, sp, cw, sw = math.cos(r), math.sin(r), math.cos(p), math.sin(p), math.cos(w), math.sin(w)
+    cr, sr, cp, sp, cw, sw = (
+        math.cos(r),
+        math.sin(r),
+        math.cos(p),
+        math.sin(p),
+        math.cos(w),
+        math.sin(w),
+    )
     T = np.eye(4)
-    T[:3, :3] = np.array([[cw * cp, cw * sp * sr - sw * cr, cw * sp * cr + sw * sr],
-                          [sw * cp, sw * sp * sr + cw * cr, sw * sp * cr - cw * sr],
-                          [-sp, cp * sr, cp * cr]])
+    T[:3, :3] = np.array(
+        [
+            [cw * cp, cw * sp * sr - sw * cr, cw * sp * cr + sw * sr],
+            [sw * cp, sw * sp * sr + cw * cr, sw * sp * cr - cw * sr],
+            [-sp, cp * sr, cp * cr],
+        ]
+    )
     T[:3, 3] = (x, y, z)
     return T
 
@@ -101,9 +117,13 @@ def camera_in_base(link: str) -> np.ndarray:
 def world_boxes(world: str) -> list[tuple[np.ndarray, np.ndarray]]:
     """Return the world's boxes (all axis-aligned) as their lower and upper corners, m."""
     cfg = yaml.safe_load((WORLDS / f'{world}.yaml').read_text())
-    return [(np.asarray(b['centre'], float) - np.asarray(b['size'], float) / 2,
-             np.asarray(b['centre'], float) + np.asarray(b['size'], float) / 2)
-            for b in cfg.get('boxes') or []]
+    return [
+        (
+            np.asarray(b['centre'], float) - np.asarray(b['size'], float) / 2,
+            np.asarray(b['centre'], float) + np.asarray(b['size'], float) / 2,
+        )
+        for b in cfg.get('boxes') or []
+    ]
 
 
 def occluded(eye: np.ndarray, point: np.ndarray, boxes: list) -> bool:
@@ -124,9 +144,13 @@ def pose_matrix(odom: Odometry) -> np.ndarray:
     p, q = odom.pose.pose.position, odom.pose.pose.orientation
     x, y, z, w = q.x, q.y, q.z, q.w
     T = np.eye(4)
-    T[:3, :3] = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-                          [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-                          [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+    T[:3, :3] = np.array(
+        [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+        ]
+    )
     T[:3, 3] = (p.x, p.y, p.z)
     return T
 
@@ -144,8 +168,11 @@ def project(points: np.ndarray, T_world_cam: np.ndarray, info: CameraInfo) -> np
 def rgb(msg: Image) -> np.ndarray:
     """Return an image message's pixels as H x W x 3 RGB."""
     channels = 4 if msg.encoding.endswith('a8') else 3
-    pixels = np.frombuffer(msg.data, dtype=np.uint8).reshape(msg.height, msg.step)[
-        :, :msg.width * channels].reshape(msg.height, msg.width, channels)[..., :3]
+    pixels = (
+        np.frombuffer(msg.data, dtype=np.uint8)
+        .reshape(msg.height, msg.step)[:, : msg.width * channels]
+        .reshape(msg.height, msg.width, channels)[..., :3]
+    )
     return pixels[..., ::-1] if msg.encoding.startswith('bgr') else pixels.copy()
 
 
@@ -174,28 +201,50 @@ class Scan(Node):
     """The ladders' truth, the trunk's truth, the cameras, the teleport and the posture action."""
 
     def __init__(self) -> None:
-        super().__init__('ladder_scan', parameter_overrides=[
-            rclpy.parameter.Parameter('use_sim_time', rclpy.Parameter.Type.BOOL, True)])
+        super().__init__(
+            'ladder_scan',
+            parameter_overrides=[
+                rclpy.parameter.Parameter('use_sim_time', rclpy.Parameter.Type.BOOL, True)
+            ],
+        )
         self.ladders: list[dict] | None = None
         self.truth: Odometry | None = None
         self.sim_s: float | None = None
         self.images: dict[str, Image] = {}
         self.infos: dict[str, CameraInfo] = {}
-        latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
-                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
-        self.create_subscription(String, '/sim/ladders', lambda m: setattr(
-            self, 'ladders', json.loads(m.data)['ladders']), latched)
-        self.create_subscription(Odometry, '/sim/ground_truth/odom',
-                                 lambda m: setattr(self, 'truth', m), 10)
-        self.create_subscription(Clock, '/clock', lambda m: setattr(
-            self, 'sim_s', m.clock.sec + m.clock.nanosec * 1e-9), 10)
+        latched = QoSProfile(
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
+        self.create_subscription(
+            String,
+            '/sim/ladders',
+            lambda m: setattr(self, 'ladders', json.loads(m.data)['ladders']),
+            latched,
+        )
+        self.create_subscription(
+            Odometry, '/sim/ground_truth/odom', lambda m: setattr(self, 'truth', m), 10
+        )
+        self.create_subscription(
+            Clock,
+            '/clock',
+            lambda m: setattr(self, 'sim_s', m.clock.sec + m.clock.nanosec * 1e-9),
+            10,
+        )
         for name, (ns, _) in CAMERAS.items():
-            self.create_subscription(Image, f'{ns}/image_raw',
-                                     lambda m, n=name: self.images.__setitem__(n, m),
-                                     qos_profile_sensor_data)
-            self.create_subscription(CameraInfo, f'{ns}/camera_info',
-                                     lambda m, n=name: self.infos.__setitem__(n, m),
-                                     qos_profile_sensor_data)
+            self.create_subscription(
+                Image,
+                f'{ns}/image_raw',
+                lambda m, n=name: self.images.__setitem__(n, m),
+                qos_profile_sensor_data,
+            )
+            self.create_subscription(
+                CameraInfo,
+                f'{ns}/camera_info',
+                lambda m, n=name: self.infos.__setitem__(n, m),
+                qos_profile_sensor_data,
+            )
         self.teleport = self.create_publisher(Pose2D, '/sim/teleport', 10)
         self.posture = ActionClient(self, SetPosture, '/adapter/set_posture')
         self.nav = ActionClient(self, NavigateToPose, 'navigate_to_pose')
@@ -238,9 +287,11 @@ class Scan(Node):
         t = self.tf.lookup_transform('map', 'base_footprint', rclpy.time.Time())
         rotation = yaw_of(t.transform.rotation) - yaw_of(self.truth.pose.pose.orientation)
         p = self.truth.pose.pose.position
-        self.map_from_world = (rotation, np.array([t.transform.translation.x,
-                                                   t.transform.translation.y]),
-                               np.array([p.x, p.y]))
+        self.map_from_world = (
+            rotation,
+            np.array([t.transform.translation.x, t.transform.translation.y]),
+            np.array([p.x, p.y]),
+        )
 
     def walk(self, xy: np.ndarray, yaw: float) -> bool:
         """Walk to a world pose with Nav2; return whether it got there."""
@@ -302,20 +353,14 @@ def turn_by(g: Scan, angle_rad: float) -> None:
         g.spin_until(lambda: finished.done(), 120.0)
 
 
-def yaw_of(q) -> float:
-    return math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
-
-
 def standoff(top_m: float, cam_height_m: float, half_vfov_rad: float) -> float:
     """Return the distance from the ladder at which its top fits the high posture's view, m."""
     reach = half_vfov_rad + abs(POSTURES[2][1]['pitch_rad']) - TOP_MARGIN_RAD
     # The camera sits about 0.39 m ahead of the trunk's centre (URDF f_oc_link).
-    return min(max((top_m - cam_height_m) / math.tan(reach) + 0.39, MIN_STANDOFF_M),
-               MAX_STANDOFF_M)
+    return min(max((top_m - cam_height_m) / math.tan(reach) + 0.39, MIN_STANDOFF_M), MAX_STANDOFF_M)
 
 
-def scan_ladder(g: Scan, ladder: dict, out: Path, cams: dict[str, np.ndarray],
-                boxes: list) -> dict:
+def scan_ladder(g: Scan, ladder: dict, out: Path, cams: dict[str, np.ndarray], boxes: list) -> dict:
     lo, hi = np.array(ladder['box_m'][0]), np.array(ladder['box_m'][1])
     centre = (lo[:2] + hi[:2]) / 2.0
     # The ladder's height, sampled up its middle; the feet and the top are the ends.
@@ -325,8 +370,11 @@ def scan_ladder(g: Scan, ladder: dict, out: Path, cams: dict[str, np.ndarray],
     entry: dict = {'id': ladder['id'], 'type': ladder['type'], 'height_m': round(hi[2] - lo[2], 2)}
     nearest = standoff(hi[2], 0.59, half_vfov)
     # Straight in front first, then further back and further round, until a spot is free.
-    spots = [(nearest + back, turn) for back in (0.0, 0.5, 1.0)
-             for turn in (0.0, 25.0, -25.0, 50.0, -50.0, 75.0, -75.0)]
+    spots = [
+        (nearest + back, turn)
+        for back in (0.0, 0.5, 1.0)
+        for turn in (0.0, 25.0, -25.0, 50.0, -50.0, 75.0, -75.0)
+    ]
     # A walk that fails costs a minute: walking, only the nearer spots are tried.
     for distance, turn in spots if REACH != 'navigate' else spots[:5]:
         bearing = math.radians(ladder['face_deg'] + turn)
@@ -346,8 +394,9 @@ def scan_ladder(g: Scan, ladder: dict, out: Path, cams: dict[str, np.ndarray],
         believed = world0 + np.array([c * d[0] - s_ * d[1], s_ * d[0] + c * d[1]])
         p, q = g.truth.pose.pose.position, g.truth.pose.pose.orientation
         heading = yaw_of(t.rotation) - rotation - yaw_of(q)
-        entry['map_heading_error_deg'] = round(math.degrees(math.atan2(math.sin(heading),
-                                                                       math.cos(heading))), 1)
+        entry['map_heading_error_deg'] = round(
+            math.degrees(math.atan2(math.sin(heading), math.cos(heading))), 1
+        )
         entry['map_position_error_m'] = round(float(np.hypot(*(believed - [p.x, p.y]))), 2)
         # Nav2 stops within 0.3 rad of the goal's heading: turn to face the ladder exactly.
         error = math.atan2(centre[1] - p.y, centre[0] - p.x) - yaw_of(q)
@@ -358,10 +407,16 @@ def scan_ladder(g: Scan, ladder: dict, out: Path, cams: dict[str, np.ndarray],
         entry['faced_by_deg'] = round(math.degrees(error), 1)
     # Where it was sent and where it stands (world frame): a walk ends within Nav2's tolerances.
     here = g.truth.pose.pose
-    entry['goal_xy_yaw'] = [round(float(xy[0]), 2), round(float(xy[1]), 2),
-                            round(math.degrees(bearing + math.pi) % 360.0, 1)]
-    entry['stood_xy_yaw'] = [round(here.position.x, 2), round(here.position.y, 2),
-                             round(math.degrees(yaw_of(here.orientation)) % 360.0, 1)]
+    entry['goal_xy_yaw'] = [
+        round(float(xy[0]), 2),
+        round(float(xy[1]), 2),
+        round(math.degrees(bearing + math.pi) % 360.0, 1),
+    ]
+    entry['stood_xy_yaw'] = [
+        round(here.position.x, 2),
+        round(here.position.y, 2),
+        round(math.degrees(yaw_of(here.orientation)) % 360.0, 1),
+    ]
     seen = np.zeros(len(line), dtype=bool)
     rows = {name: [] for name in CAMERAS}
     entry['postures'] = []
@@ -373,17 +428,24 @@ def scan_ladder(g: Scan, ladder: dict, out: Path, cams: dict[str, np.ndarray],
         for cam, T_base_cam in cams.items():
             image, cam_info = g.images[cam], g.infos[cam]
             uv = project(line, T @ T_base_cam, cam_info)
-            inside = (np.isfinite(uv).all(axis=1) & (uv[:, 0] >= 0) & (uv[:, 0] < cam_info.width)
-                      & (uv[:, 1] >= 0) & (uv[:, 1] < cam_info.height))
+            inside = (
+                np.isfinite(uv).all(axis=1)
+                & (uv[:, 0] >= 0)
+                & (uv[:, 0] < cam_info.width)
+                & (uv[:, 1] >= 0)
+                & (uv[:, 1] < cam_info.height)
+            )
             eye = (T @ T_base_cam)[:3, 3]
             inside &= np.array([not occluded(eye, p, boxes) for p in line])
             pixels = rgb(image)
             mark(pixels, uv[-1], (255, 40, 40))  # the top
-            mark(pixels, uv[0], (40, 230, 40))   # the feet
+            mark(pixels, uv[0], (40, 230, 40))  # the feet
             rows[cam].append(fit(pixels, 640, 360))
             if cam == 'colour':
                 seen |= inside
-                shot['seen_from_m'] = round(float(line[inside, 2].min()), 2) if inside.any() else None
+                shot['seen_from_m'] = (
+                    round(float(line[inside, 2].min()), 2) if inside.any() else None
+                )
                 shot['seen_to_m'] = round(float(line[inside, 2].max()), 2) if inside.any() else None
         entry['postures'].append(shot)
     g.set_posture({'preset': 'neutral'})
@@ -392,7 +454,8 @@ def scan_ladder(g: Scan, ladder: dict, out: Path, cams: dict[str, np.ndarray],
     entry['result'] = 'top to bottom' if entry['coverage'] >= MIN_COVERAGE else 'partly'
     sheet = np.vstack([np.hstack(rows['colour']), np.hstack(rows['realsense'])])
     (out / f'{ladder["id"]}.ppm').write_bytes(
-        f'P6 {sheet.shape[1]} {sheet.shape[0]} 255\n'.encode() + sheet.tobytes())
+        f'P6 {sheet.shape[1]} {sheet.shape[0]} 255\n'.encode() + sheet.tobytes()
+    )
     return entry
 
 
@@ -402,23 +465,35 @@ def main() -> None:
     wanted = set(sys.argv[2:])
     rclpy.init()
     g = Scan()
-    up = g.spin_until(lambda: g.ladders is not None and g.truth is not None and g.sim_s is not None
-                      and len(g.images) == len(CAMERAS) and len(g.infos) == len(CAMERAS)
-                      and g.posture.wait_for_server(timeout_sec=0.1), 600.0)
+    up = g.spin_until(
+        lambda: g.ladders is not None
+        and g.truth is not None
+        and g.sim_s is not None
+        and len(g.images) == len(CAMERAS)
+        and len(g.infos) == len(CAMERAS)
+        and g.posture.wait_for_server(timeout_sec=0.1),
+        600.0,
+    )
     if not up:
         raise SystemExit('No ladders, truth, cameras or adapter within 10 min')
     if REACH == 'navigate':
-        up = g.spin_until(lambda: g.nav.wait_for_server(timeout_sec=0.1)
-                          and g.spin.wait_for_server(timeout_sec=0.1)
-                          and g.tf.can_transform('map', 'base_footprint', rclpy.time.Time()), 600.0)
+        up = g.spin_until(
+            lambda: g.nav.wait_for_server(timeout_sec=0.1)
+            and g.spin.wait_for_server(timeout_sec=0.1)
+            and g.tf.can_transform('map', 'base_footprint', rclpy.time.Time()),
+            600.0,
+        )
         if not up:
             raise SystemExit('No Nav2 or map -> base_footprint within 10 min')
         turn_once(g)
         g.align_map()
     cams = {name: camera_in_base(link) for name, (_, link) in CAMERAS.items()}
     boxes = world_boxes(os.environ.get('WORLD', 'site_flat'))
-    standing = [lad for lad in g.ladders if lad['face_deg'] is not None
-                and (not wanted or lad['id'] in wanted)]
+    standing = [
+        lad
+        for lad in g.ladders
+        if lad['face_deg'] is not None and (not wanted or lad['id'] in wanted)
+    ]
     report = {'ladders': [], 'reach': REACH}
     if REACH == 'navigate':
         # Nearest ladder next, from wherever the robot stands.

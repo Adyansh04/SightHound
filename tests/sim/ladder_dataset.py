@@ -56,8 +56,8 @@ from sensor_msgs.msg import CameraInfo, Image, PointCloud2
 from sensor_msgs_py import point_cloud2
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gatekit.geometry import yaw_of  # noqa: E402
 from inspect_gate import Inspect  # noqa: E402
-from ladder_scan import yaw_of  # noqa: E402
 from localize_gate import priors, rectangle  # noqa: E402
 
 #: The two front cameras: the RealSense (own depth) and the level camera (lidar depth).
@@ -78,29 +78,60 @@ DEPTH_STRIDE = 2
 #: Seconds of simulation to let a posture settle before the frames are taken.
 SETTLE_S = 0.6
 #: The viewpoint rule's numbers, as the ladder index runs it.
-RULE_FILE = (Path(__file__).resolve().parents[2]
-             / 'ros_ws/src/sighthound_perception/config/ladder_index.yaml')
+RULE_FILE = (
+    Path(__file__).resolve().parents[2]
+    / 'ros_ws/src/sighthound_perception/config/ladder_index.yaml'
+)
 #: Where the evidence recorder files its runs (its runs_dir).
-RECORDER_FILE = (Path(__file__).resolve().parents[2]
-                 / 'ros_ws/src/sighthound_inspection/config/evidence_recorder.yaml')
+RECORDER_FILE = (
+    Path(__file__).resolve().parents[2]
+    / 'ros_ws/src/sighthound_inspection/config/evidence_recorder.yaml'
+)
 #: A lookup's value for a point off the map.
 OFF_MAP = 127
 AROUND = ['look_down', 'neutral', 'look_up']
 #: The stations a stance needs, in the order viewpoints.cpp's chooseStations takes them: name,
 #: bearing from the front (deg), top in view, postures.
-UPRIGHT = [('front', 0, False, AROUND), ('left', 90, False, AROUND), ('top', 0, True, ['look_up']),
-           ('back', 180, False, AROUND), ('right', -90, False, AROUND)]
-LYING = [('left', 90, False, ['neutral', 'look_down']),
-         ('right', -90, False, ['neutral', 'look_down'])]
+UPRIGHT = [
+    ('front', 0, False, AROUND),
+    ('left', 90, False, AROUND),
+    ('top', 0, True, ['look_up']),
+    ('back', 180, False, AROUND),
+    ('right', -90, False, AROUND),
+]
+LYING = [
+    ('left', 90, False, ['neutral', 'look_down']),
+    ('right', -90, False, ['neutral', 'look_down']),
+]
 #: The overview bag's topics: the site and the robot without images.
-OVERVIEW_TOPICS = ['/clock', '/tf', '/tf_static', '/map', '/odom', '/sim/ground_truth/odom',
-                   '/sim/ladders', '/canopy/objects', '/ladders', '/ladders/keepout',
-                   '/inspection/events']
+OVERVIEW_TOPICS = [
+    '/clock',
+    '/tf',
+    '/tf_static',
+    '/map',
+    '/odom',
+    '/sim/ground_truth/odom',
+    '/sim/ladders',
+    '/canopy/objects',
+    '/ladders',
+    '/ladders/keepout',
+    '/inspection/events',
+]
 #: A ladder bag's topics: the overview's, the two front cameras and the lidar.
-CAMERA_TOPICS = OVERVIEW_TOPICS + [LIDAR_TOPIC] + [
-    f'{ns}/{topic}' for ns in CAMERAS.values()
-    for topic in ('color/image_raw', 'color/camera_info', 'aligned_depth_to_color/image_raw',
-                  'aligned_depth_to_color/camera_info')]
+CAMERA_TOPICS = (
+    OVERVIEW_TOPICS
+    + [LIDAR_TOPIC]
+    + [
+        f'{ns}/{topic}'
+        for ns in CAMERAS.values()
+        for topic in (
+            'color/image_raw',
+            'color/camera_info',
+            'aligned_depth_to_color/image_raw',
+            'aligned_depth_to_color/camera_info',
+        )
+    ]
+)
 #: Wall seconds a new bag recorder gets to find its topics before the views it should hold.
 BAG_START_S = 5.0
 
@@ -108,10 +139,13 @@ BAG_START_S = 5.0
 def matrix(translation, quaternion_xyzw) -> np.ndarray:
     """Return a 4 x 4 transform from a translation and a quaternion (x, y, z, w)."""
     x, y, z, w = quaternion_xyzw
-    rot = np.array([
-        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+    rot = np.array(
+        [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+        ]
+    )
     out = np.eye(4)
     out[:3, :3] = rot
     out[:3, 3] = translation
@@ -131,18 +165,21 @@ def world_from_map(map_from_world: tuple) -> np.ndarray:
 def quaternion(rot: np.ndarray) -> list[float]:
     """Return a rotation matrix as a quaternion (x, y, z, w)."""
     w = math.sqrt(max(0.0, 1.0 + rot[0, 0] + rot[1, 1] + rot[2, 2])) / 2.0
-    x = math.copysign(math.sqrt(max(0.0, 1.0 + rot[0, 0] - rot[1, 1] - rot[2, 2])) / 2.0,
-                      rot[2, 1] - rot[1, 2])
-    y = math.copysign(math.sqrt(max(0.0, 1.0 - rot[0, 0] + rot[1, 1] - rot[2, 2])) / 2.0,
-                      rot[0, 2] - rot[2, 0])
-    z = math.copysign(math.sqrt(max(0.0, 1.0 - rot[0, 0] - rot[1, 1] + rot[2, 2])) / 2.0,
-                      rot[1, 0] - rot[0, 1])
+    x = math.copysign(
+        math.sqrt(max(0.0, 1.0 + rot[0, 0] - rot[1, 1] - rot[2, 2])) / 2.0, rot[2, 1] - rot[1, 2]
+    )
+    y = math.copysign(
+        math.sqrt(max(0.0, 1.0 - rot[0, 0] + rot[1, 1] - rot[2, 2])) / 2.0, rot[0, 2] - rot[2, 0]
+    )
+    z = math.copysign(
+        math.sqrt(max(0.0, 1.0 - rot[0, 0] - rot[1, 1] + rot[2, 2])) / 2.0, rot[1, 0] - rot[0, 1]
+    )
     return [x, y, z, w]
 
 
 def project(points_world: np.ndarray, world_from_camera: np.ndarray, k: np.ndarray) -> tuple:
     """Return pixel coordinates (u, v) and depth of world points in an optical camera."""
-    cam = (np.linalg.inv(world_from_camera) @ np.c_[points_world, np.ones(len(points_world))].T)
+    cam = np.linalg.inv(world_from_camera) @ np.c_[points_world, np.ones(len(points_world))].T
     z = cam[2]
     with np.errstate(divide='ignore', invalid='ignore'):
         u = k[0, 0] * cam[0] / z + k[0, 2]
@@ -180,8 +217,9 @@ def iou(a: tuple, b: tuple) -> float:
     return inter / union if union > 0 else 0.0
 
 
-def backproject(depth_mm: np.ndarray, k: np.ndarray, world_from_camera: np.ndarray,
-                stride: int = 1) -> tuple:
+def backproject(
+    depth_mm: np.ndarray, k: np.ndarray, world_from_camera: np.ndarray, stride: int = 1
+) -> tuple:
     """Return the world points of a depth image (16-bit millimetres) and their pixel indices."""
     depth = depth_mm[::stride, ::stride].astype(np.float32) / 1000.0
     vs, us = np.nonzero(depth > 0)
@@ -200,8 +238,14 @@ def write_ply(path: Path, points: np.ndarray, colours: np.ndarray | None = None)
     data['x'], data['y'], data['z'] = points[:, 0], points[:, 1], points[:, 2]
     if colours is not None:
         data['red'], data['green'], data['blue'] = colours[:, 0], colours[:, 1], colours[:, 2]
-    header = ['ply', 'format binary_little_endian 1.0', f'element vertex {len(points)}',
-              'property float x', 'property float y', 'property float z']
+    header = [
+        'ply',
+        'format binary_little_endian 1.0',
+        f'element vertex {len(points)}',
+        'property float x',
+        'property float y',
+        'property float z',
+    ]
     if colours is not None:
         header += ['property uchar red', 'property uchar green', 'property uchar blue']
     path.write_bytes(('\n'.join([*header, 'end_header']) + '\n').encode() + data.tobytes())
@@ -233,8 +277,10 @@ def front_rad(lad: dict) -> float:
 def edge_m(fp: dict, bearing_rad: float) -> float:
     """Return how far a footprint's edge lies from its centre along a world bearing, m."""
     relative = bearing_rad - math.radians(fp['yaw_deg'])
-    return min(fp['length_m'] / 2.0 / max(abs(math.cos(relative)), 1e-9),
-               fp['width_m'] / 2.0 / max(abs(math.sin(relative)), 1e-9))
+    return min(
+        fp['length_m'] / 2.0 / max(abs(math.cos(relative)), 1e-9),
+        fp['width_m'] / 2.0 / max(abs(math.sin(relative)), 1e-9),
+    )
 
 
 def candidates(lad: dict, rule: dict) -> list[dict]:
@@ -251,13 +297,23 @@ def candidates(lad: dict, rule: dict) -> list[dict]:
             edge = edge_m(fp, heading)
             reach = edge + rule['near_gap_m'] + rule['camera_ahead_m']
             if top_in_view:
-                reach = float(np.clip(
-                    edge + max(rule['near_gap_m'], top_gap) + rule['camera_ahead_m'],
-                    rule['min_standoff_m'], rule['max_standoff_m']))
-            out.append({'xy': np.asarray(fp['xy'], float)
-                        + reach * np.array([math.cos(heading), math.sin(heading)]),
-                        'yaw': math.remainder(heading + math.pi, 2.0 * math.pi),
-                        'bearing': bearing, 'top_in_view': top_in_view, 'edge_m': edge})
+                reach = float(
+                    np.clip(
+                        edge + max(rule['near_gap_m'], top_gap) + rule['camera_ahead_m'],
+                        rule['min_standoff_m'],
+                        rule['max_standoff_m'],
+                    )
+                )
+            out.append(
+                {
+                    'xy': np.asarray(fp['xy'], float)
+                    + reach * np.array([math.cos(heading), math.sin(heading)]),
+                    'yaw': math.remainder(heading + math.pi, 2.0 * math.pi),
+                    'bearing': bearing,
+                    'top_in_view': top_in_view,
+                    'edge_m': edge,
+                }
+            )
     return out
 
 
@@ -265,8 +321,10 @@ def footprint_free(lookup, station: dict, rule: dict, step_m: float) -> bool:
     """Return whether the robot's footprint at a station holds no cell above station_max_cost
     (viewpoints.cpp's freeFootprint): lookup maps world points (n, 2) to cell values."""
     length, width = rule['robot_length_m'], rule['robot_width_m']
-    a, b = np.meshgrid(np.linspace(-length / 2, length / 2, math.ceil(length / step_m) + 1),
-                       np.linspace(-width / 2, width / 2, math.ceil(width / step_m) + 1))
+    a, b = np.meshgrid(
+        np.linspace(-length / 2, length / 2, math.ceil(length / step_m) + 1),
+        np.linspace(-width / 2, width / 2, math.ceil(width / step_m) + 1),
+    )
     c, s = math.cos(station['yaw']), math.sin(station['yaw'])
     a, b = a.ravel(), b.ravel()
     cost = lookup(station['xy'] + np.c_[a * c - b * s, a * s + b * c])
@@ -281,8 +339,9 @@ def view_clear(lookup, lad: dict, station: dict, rule: dict, step_m: float) -> b
     no cell above view_max_cost (viewpoints.cpp's viewClear; unknown cells pass)."""
     heading = front_rad(lad) + station['bearing']
     reach = station['edge_m'] + rule['view_margin_m']
-    end = np.asarray(lad['footprint']['xy'], float) + reach * np.array([math.cos(heading),
-                                                                         math.sin(heading)])
+    end = np.asarray(lad['footprint']['xy'], float) + reach * np.array(
+        [math.cos(heading), math.sin(heading)]
+    )
     t = np.linspace(0.0, 1.0, math.ceil(np.linalg.norm(end - station['xy']) / step_m) + 1)
     cost = lookup(station['xy'] + t[:, None] * (end - station['xy']))
     return not ((cost == OFF_MAP) | (cost > rule['view_max_cost'])).any()
@@ -316,8 +375,10 @@ def gt_stations(lad: dict, lookup, rule: dict, step_m: float) -> tuple[list[dict
             no_view += 1
         else:
             free.append(station)
-    return (choose(free, lad.get('face_deg') is None),
-            f'{no_room} candidates where the robot cannot stand, {no_view} without a clear view')
+    return (
+        choose(free, lad.get('face_deg') is None),
+        f'{no_room} candidates where the robot cannot stand, {no_view} without a clear view',
+    )
 
 
 class MapLookup:
@@ -352,10 +413,24 @@ class MapLookup:
 def start_bag(path: Path, topics: list[str]) -> subprocess.Popen:
     """Start recording topics into an MCAP bag (zstd), stamped in simulation time."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    bag = subprocess.Popen(['ros2', 'bag', 'record', '--use-sim-time', '-s', 'mcap',
-                            '--storage-preset-profile', 'zstd_fast', '-o', str(path), *topics],
-                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                           stderr=(path.parent / f'{path.name}.log').open('w'))
+    bag = subprocess.Popen(
+        [
+            'ros2',
+            'bag',
+            'record',
+            '--use-sim-time',
+            '-s',
+            'mcap',
+            '--storage-preset-profile',
+            'zstd_fast',
+            '-o',
+            str(path),
+            *topics,
+        ],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=(path.parent / f'{path.name}.log').open('w'),
+    )
     time.sleep(BAG_START_S)
     return bag
 
@@ -378,34 +453,54 @@ class Recorder(Inspect):
         self.bridge = CvBridge()
         #: The saved map (map_server, latched).
         self.map_msg: OccupancyGrid | None = None
-        self.create_subscription(OccupancyGrid, '/map', lambda m: setattr(self, 'map_msg', m),
-                                 QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
-                                            durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self.create_subscription(
+            OccupancyGrid,
+            '/map',
+            lambda m: setattr(self, 'map_msg', m),
+            QoSProfile(
+                depth=1,
+                reliability=ReliabilityPolicy.RELIABLE,
+                durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            ),
+        )
         #: The newest message per stream, by (camera, kind) and 'lidar'.
         self.latest: dict = {}
         for camera, ns in CAMERAS.items():
-            for kind, topic, msg_type in (('rgb', 'color/image_raw', Image),
-                                          ('depth', 'aligned_depth_to_color/image_raw', Image),
-                                          ('info', 'color/camera_info', CameraInfo)):
+            for kind, topic, msg_type in (
+                ('rgb', 'color/image_raw', Image),
+                ('depth', 'aligned_depth_to_color/image_raw', Image),
+                ('info', 'color/camera_info', CameraInfo),
+            ):
                 self.create_subscription(
-                    msg_type, f'{ns}/{topic}',
+                    msg_type,
+                    f'{ns}/{topic}',
                     lambda msg, key=(camera, kind): self.latest.__setitem__(key, msg),
-                    qos_profile_sensor_data)
-        self.create_subscription(PointCloud2, LIDAR_TOPIC,
-                                 lambda msg: self.latest.__setitem__('lidar', msg),
-                                 qos_profile_sensor_data)
+                    qos_profile_sensor_data,
+                )
+        self.create_subscription(
+            PointCloud2,
+            LIDAR_TOPIC,
+            lambda msg: self.latest.__setitem__('lidar', msg),
+            qos_profile_sensor_data,
+        )
 
     def fresh(self, after_s: float) -> bool:
         """Return whether every stream has a message stamped after a simulation time."""
         keys = [(c, k) for c in CAMERAS for k in ('rgb', 'depth', 'info')] + ['lidar']
-        return all(key in self.latest and self.latest[key].header.stamp.sec
-                   + self.latest[key].header.stamp.nanosec * 1e-9 >= after_s for key in keys)
+        return all(
+            key in self.latest
+            and self.latest[key].header.stamp.sec + self.latest[key].header.stamp.nanosec * 1e-9
+            >= after_s
+            for key in keys
+        )
 
     def pose(self, frame: str) -> np.ndarray:
         """Return the world pose of a frame now (the robot stands still)."""
         t = self.tf.lookup_transform('map', frame, rclpy.time.Time()).transform
-        map_from_frame = matrix([t.translation.x, t.translation.y, t.translation.z],
-                                [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w])
+        map_from_frame = matrix(
+            [t.translation.x, t.translation.y, t.translation.z],
+            [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
+        )
         return world_from_map(self.map_from_world) @ map_from_frame
 
     def record_view(self, folder: Path, meta: dict) -> dict | None:
@@ -422,21 +517,35 @@ class Recorder(Inspect):
             info = self.latest[(camera, 'info')]
             k = np.array(info.k).reshape(3, 3)
             world_from_camera = self.pose(rgb_msg.header.frame_id)
-            cv2.imwrite(str(folder / f'{camera}_rgb.jpg'),
-                        self.bridge.imgmsg_to_cv2(rgb_msg, 'bgr8'), [cv2.IMWRITE_JPEG_QUALITY, 95])
-            cv2.imwrite(str(folder / DEPTH_FILE[camera]),
-                        self.bridge.imgmsg_to_cv2(depth_msg, 'passthrough').astype(np.uint16))
+            cv2.imwrite(
+                str(folder / f'{camera}_rgb.jpg'),
+                self.bridge.imgmsg_to_cv2(rgb_msg, 'bgr8'),
+                [cv2.IMWRITE_JPEG_QUALITY, 95],
+            )
+            cv2.imwrite(
+                str(folder / DEPTH_FILE[camera]),
+                self.bridge.imgmsg_to_cv2(depth_msg, 'passthrough').astype(np.uint16),
+            )
             view[camera] = {
-                'frame_id': rgb_msg.header.frame_id, 'width': info.width, 'height': info.height,
-                'fx': k[0, 0], 'fy': k[1, 1], 'cx': k[0, 2], 'cy': k[1, 2],
-                'distortion_model': info.distortion_model, 'd': list(info.d),
+                'frame_id': rgb_msg.header.frame_id,
+                'width': info.width,
+                'height': info.height,
+                'fx': k[0, 0],
+                'fy': k[1, 1],
+                'cx': k[0, 2],
+                'cy': k[1, 2],
+                'distortion_model': info.distortion_model,
+                'd': list(info.d),
                 'world_from_camera': world_from_camera.tolist(),
                 'position': world_from_camera[:3, 3].tolist(),
                 'orientation_xyzw': quaternion(world_from_camera[:3, :3]),
-                'depth_source': 'RealSense stereo' if camera == 'realsense'
+                'depth_source': 'RealSense stereo'
+                if camera == 'realsense'
                 else 'lidar projected into the camera',
-                'mask': False, 'sam_score': 0.0,
-                'stamp': rgb_msg.header.stamp.sec + rgb_msg.header.stamp.nanosec * 1e-9}
+                'mask': False,
+                'sam_score': 0.0,
+                'stamp': rgb_msg.header.stamp.sec + rgb_msg.header.stamp.nanosec * 1e-9,
+            }
         cloud = self.latest['lidar']
         xyz = point_cloud2.read_points_numpy(cloud, field_names=('x', 'y', 'z'), skip_nans=True)
         world_from_lidar = self.pose(cloud.header.frame_id)
@@ -460,8 +569,11 @@ class Masker(Node):
         box = true_box_px(corners, cam)
         if box is None or not self.sam.wait_for_service(timeout_sec=10.0):
             return None, 0.0
-        sent = self.sam.call_async(SegmentObjects.Request(
-            image=self.bridge.cv2_to_imgmsg(rgb, 'rgb8'), prompts=PROMPTS, min_score=MIN_SCORE))
+        sent = self.sam.call_async(
+            SegmentObjects.Request(
+                image=self.bridge.cv2_to_imgmsg(rgb, 'rgb8'), prompts=PROMPTS, min_score=MIN_SCORE
+            )
+        )
         rclpy.spin_until_future_complete(self, sent, timeout_sec=30.0)
         answer = sent.result() if sent.done() else None
         if answer is None or not answer.success:
@@ -469,8 +581,9 @@ class Masker(Node):
         best, best_iou = None, MIN_IOU
         for seg in answer.segments:
             r = seg.roi
-            overlap = iou(box, (r.x_offset, r.y_offset, r.x_offset + r.width,
-                                r.y_offset + r.height))
+            overlap = iou(
+                box, (r.x_offset, r.y_offset, r.x_offset + r.width, r.y_offset + r.height)
+            )
             if overlap > best_iou:
                 best, best_iou = seg, overlap
         if best is None:
@@ -478,7 +591,9 @@ class Masker(Node):
         mask = np.zeros(rgb.shape[:2], np.uint8)
         crop = self.bridge.imgmsg_to_cv2(best.mask, 'mono8')
         r = best.roi
-        mask[r.y_offset:r.y_offset + crop.shape[0], r.x_offset:r.x_offset + crop.shape[1]] = crop
+        mask[r.y_offset : r.y_offset + crop.shape[0], r.x_offset : r.x_offset + crop.shape[1]] = (
+            crop
+        )
         return mask, float(best.score)
 
 
@@ -519,10 +634,17 @@ def fused_cloud(folder: Path, views: list[dict], lad: dict) -> int:
 def build(root: Path, views: dict[str, list[dict]], truth: list[dict]) -> None:
     """Write the three datasets from the recorded views (kept under B), and their index."""
     datasets = {
-        'A_realsense_rgbd': {'realsense_rgb.jpg': 'rgb.jpg', 'realsense_depth.png': 'depth.png',
-                             'realsense_mask.png': 'mask.png'},
-        'C_rgb_lidar': {'level_rgb.jpg': 'rgb.jpg', 'level_lidar_depth.png': 'lidar_depth.png',
-                        'level_mask.png': 'mask.png', 'lidar_world.ply': 'lidar_world.ply'},
+        'A_realsense_rgbd': {
+            'realsense_rgb.jpg': 'rgb.jpg',
+            'realsense_depth.png': 'depth.png',
+            'realsense_mask.png': 'mask.png',
+        },
+        'C_rgb_lidar': {
+            'level_rgb.jpg': 'rgb.jpg',
+            'level_lidar_depth.png': 'lidar_depth.png',
+            'level_mask.png': 'mask.png',
+            'lidar_world.ply': 'lidar_world.ply',
+        },
     }
     full = root / 'B_rgbd_plus_rgb_lidar'
     rows = []
@@ -536,46 +658,102 @@ def build(root: Path, views: dict[str, list[dict]], truth: list[dict]) -> None:
                 for a, b in files.items():
                     if (src / a).exists():
                         shutil.copy2(src / a, dst / b)
-                cam = dict(view[camera], station=view['station'], role=view['role'],
-                           posture=view['posture'])
+                cam = dict(
+                    view[camera],
+                    station=view['station'],
+                    role=view['role'],
+                    posture=view['posture'],
+                )
                 (dst / 'camera.json').write_text(json.dumps(cam, indent=1))
-                frames.append(transform_frame(f"{view['view']}/rgb.jpg", cam,
-                                              f"{view['view']}/{files[DEPTH_FILE[camera]]}",
-                                              f"{view['view']}/mask.png" if cam['mask'] else None))
+                frames.append(
+                    transform_frame(
+                        f"{view['view']}/rgb.jpg",
+                        cam,
+                        f"{view['view']}/{files[DEPTH_FILE[camera]]}",
+                        f"{view['view']}/mask.png" if cam['mask'] else None,
+                    )
+                )
             write_transforms(root / name / ladder / 'transforms.json', frames)
         frames = []
         for view in ladder_views:
             for camera in CAMERAS:
-                cam = dict(view[camera], station=view['station'], role=view['role'],
-                           posture=view['posture'])
+                cam = dict(
+                    view[camera],
+                    station=view['station'],
+                    role=view['role'],
+                    posture=view['posture'],
+                )
                 (full / ladder / view['view'] / f'{camera}_camera.json').write_text(
-                    json.dumps(cam, indent=1))
-                frames.append(transform_frame(
-                    f"{view['view']}/{camera}_rgb.jpg", cam, f"{view['view']}/{DEPTH_FILE[camera]}",
-                    f"{view['view']}/{camera}_mask.png" if cam['mask'] else None))
-                rows.append([ladder, view['view'], view['station'], view['role'], view['posture'],
-                             camera, cam['depth_source'], cam['mask'], round(cam['sam_score'], 3),
-                             *[round(p, 4) for p in cam['position']],
-                             *[round(q, 5) for q in cam['orientation_xyzw']]])
+                    json.dumps(cam, indent=1)
+                )
+                frames.append(
+                    transform_frame(
+                        f"{view['view']}/{camera}_rgb.jpg",
+                        cam,
+                        f"{view['view']}/{DEPTH_FILE[camera]}",
+                        f"{view['view']}/{camera}_mask.png" if cam['mask'] else None,
+                    )
+                )
+                rows.append(
+                    [
+                        ladder,
+                        view['view'],
+                        view['station'],
+                        view['role'],
+                        view['posture'],
+                        camera,
+                        cam['depth_source'],
+                        cam['mask'],
+                        round(cam['sam_score'], 3),
+                        *[round(p, 4) for p in cam['position']],
+                        *[round(q, 5) for q in cam['orientation_xyzw']],
+                    ]
+                )
         write_transforms(full / ladder / 'transforms.json', frames)
     with (root / 'views.csv').open('w', newline='') as f:
         writer = csv.writer(f)
-        writer.writerow(['ladder', 'view', 'station', 'role', 'posture', 'camera', 'depth',
-                         'mask', 'sam_score', 'x', 'y', 'z', 'qx', 'qy', 'qz', 'qw'])
+        writer.writerow(
+            [
+                'ladder',
+                'view',
+                'station',
+                'role',
+                'posture',
+                'camera',
+                'depth',
+                'mask',
+                'sam_score',
+                'x',
+                'y',
+                'z',
+                'qx',
+                'qy',
+                'qz',
+                'qw',
+            ]
+        )
         writer.writerows(rows)
     (root / 'ladders.json').write_text(json.dumps(truth, indent=2))
     tools = root / 'tools'
     tools.mkdir(exist_ok=True)
-    shutil.copy2(Path(__file__).with_name('ladder_dataset_backproject.py'),
-                 tools / 'backproject.py')
+    shutil.copy2(
+        Path(__file__).with_name('ladder_dataset_backproject.py'), tools / 'backproject.py'
+    )
 
 
 def transform_frame(image: str, cam: dict, depth: str, mask: str | None) -> dict:
     """Return one frame of a nerfstudio transforms.json."""
-    frame = {'file_path': image, 'depth_file_path': depth,
-             'fl_x': cam['fx'], 'fl_y': cam['fy'], 'cx': cam['cx'], 'cy': cam['cy'],
-             'w': cam['width'], 'h': cam['height'],
-             'transform_matrix': gl_pose(np.array(cam['world_from_camera']))}
+    frame = {
+        'file_path': image,
+        'depth_file_path': depth,
+        'fl_x': cam['fx'],
+        'fl_y': cam['fy'],
+        'cx': cam['cx'],
+        'cy': cam['cy'],
+        'w': cam['width'],
+        'h': cam['height'],
+        'transform_matrix': gl_pose(np.array(cam['world_from_camera'])),
+    }
     if mask:
         frame['mask_path'] = mask
     return frame
@@ -583,14 +761,20 @@ def transform_frame(image: str, cam: dict, depth: str, mask: str | None) -> dict
 
 def write_transforms(path: Path, frames: list[dict]) -> None:
     """Write a nerfstudio transforms.json (per-frame intrinsics, depth in millimetres)."""
-    path.write_text(json.dumps({'camera_model': 'OPENCV', 'depth_unit_scale_factor': 0.001,
-                                'frames': frames}, indent=1))
+    path.write_text(
+        json.dumps(
+            {'camera_model': 'OPENCV', 'depth_unit_scale_factor': 0.001, 'frames': frames}, indent=1
+        )
+    )
 
 
 def load_views(full: Path) -> dict[str, list[dict]]:
     """Return the recorded views per ladder, from their view.json files."""
-    return {d.name: [json.loads(p.read_text()) for p in sorted(d.glob('*/view.json'))]
-            for d in sorted(full.iterdir()) if d.is_dir()}
+    return {
+        d.name: [json.loads(p.read_text()) for p in sorted(d.glob('*/view.json'))]
+        for d in sorted(full.iterdir())
+        if d.is_dir()
+    }
 
 
 def finish(root: Path) -> None:
@@ -600,7 +784,7 @@ def finish(root: Path) -> None:
     views = load_views(root / 'B_rgbd_plus_rgb_lidar')
     build(root, views, truth)
     (root / 'README.md').write_text(readme(views, truth, notes))
-    print(f"{sum(len(v) for v in views.values())} views, {len(notes)} notes", flush=True)
+    print(f'{sum(len(v) for v in views.values())} views, {len(notes)} notes', flush=True)
 
 
 def capture_all(root: Path, only: list[str]) -> None:
@@ -608,11 +792,15 @@ def capture_all(root: Path, only: list[str]) -> None:
     each posture's view."""
     full = root / 'B_rgbd_plus_rgb_lidar'
     g = Recorder()
-    if not g.spin_until(lambda: g.ladders is not None and g.truth is not None
-                        and g.sim_s is not None, 300.0):
+    if not g.spin_until(
+        lambda: g.ladders is not None and g.truth is not None and g.sim_s is not None, 300.0
+    ):
         sys.exit('No /sim/ladders, ground truth or clock')
-    if not g.spin_until(lambda: g.map_msg is not None
-                        and g.tf.can_transform('map', 'base_footprint', rclpy.time.Time()), 300.0):
+    if not g.spin_until(
+        lambda: g.map_msg is not None
+        and g.tf.can_transform('map', 'base_footprint', rclpy.time.Time()),
+        300.0,
+    ):
         sys.exit('No /map or no map -> base_footprint')
     g.align_map()
     lookup = MapLookup(g.map_msg, g.to_map)
@@ -635,8 +823,11 @@ def capture_all(root: Path, only: list[str]) -> None:
         needed = len(LYING if lad.get('face_deg') is None else UPRIGHT)
         if len(stations) < needed:
             notes.append(f"{lad['id']}: {len(stations)} of {needed} stations free ({dropped})")
-        bag = (start_bag(root / 'bags' / lad['id'], CAMERA_TOPICS)
-               if lad['id'] in bag_ladders else None)
+        bag = (
+            start_bag(root / 'bags' / lad['id'], CAMERA_TOPICS)
+            if lad['id'] in bag_ladders
+            else None
+        )
         ladder_views = []
         for k, station in enumerate(stations):
             role = station['role']
@@ -649,8 +840,9 @@ def capture_all(root: Path, only: list[str]) -> None:
                 g.set_posture({'preset': posture})
                 name = f's{k}_{role}_{posture}'
                 folder = full / lad['id'] / name
-                view = g.record_view(folder, {'view': name, 'station': k, 'role': role,
-                                              'posture': posture})
+                view = g.record_view(
+                    folder, {'view': name, 'station': k, 'role': role, 'posture': posture}
+                )
                 if view is None:
                     notes.append(f"{lad['id']} {name}: no frames")
                     continue
@@ -658,27 +850,41 @@ def capture_all(root: Path, only: list[str]) -> None:
                 view['evidence_ids'] = list(evidence.evidence_ids) if evidence else []
                 if evidence and evidence.code_found:
                     code = evidence.code
-                    view['code'] = {'type': code.type, 'id': code.id, 'payload': code.payload,
-                                    'readable': code.readable, 'evidence_id': code.evidence_id}
+                    view['code'] = {
+                        'type': code.type,
+                        'id': code.id,
+                        'payload': code.payload,
+                        'readable': code.readable,
+                        'evidence_id': code.evidence_id,
+                    }
                 if not view['evidence_ids']:
-                    notes.append(f"{lad['id']} {name}: no evidence "
-                                 f"({evidence.message if evidence else 'no answer'})")
+                    notes.append(
+                        f"{lad['id']} {name}: no evidence "
+                        f"({evidence.message if evidence else 'no answer'})"
+                    )
                 (folder / 'view.json').write_text(json.dumps(view, indent=1))
                 ladder_views.append(view)
             g.set_posture({'preset': 'neutral'})
         if bag is not None:
             stop_bag(bag)
         fused = fused_cloud(full / lad['id'], ladder_views, lad) if ladder_views else 0
-        print(f"{lad['id']} ({index_ids[lad['id']]}): {len(stations)} of {needed} stations, "
-              f"{len(ladder_views)} views, fused cloud {fused} points; {dropped}", flush=True)
+        print(
+            f"{lad['id']} ({index_ids[lad['id']]}): {len(stations)} of {needed} stations, "
+            f"{len(ladder_views)} views, fused cloud {fused} points; {dropped}",
+            flush=True,
+        )
     stop_bag(overview)
     # The evidence recorder's own run (named by its start time): copied, so the dataset holds it.
-    runs = Path(yaml.safe_load(RECORDER_FILE.read_text())['evidence_recorder']['ros__parameters']
-                ['runs_dir'])
+    runs = Path(
+        yaml.safe_load(RECORDER_FILE.read_text())['evidence_recorder']['ros__parameters'][
+            'runs_dir'
+        ]
+    )
     recorded = [d for d in runs.glob('*/evidence') if d.is_dir()]
     if recorded:
-        shutil.copytree(max(recorded, key=lambda d: d.stat().st_mtime), root / 'evidence',
-                        dirs_exist_ok=True)
+        shutil.copytree(
+            max(recorded, key=lambda d: d.stat().st_mtime), root / 'evidence', dirs_exist_ok=True
+        )
     else:
         notes.append(f'no evidence recorder run under {runs}')
     (root / 'notes.json').write_text(json.dumps(notes, indent=1))
@@ -699,7 +905,9 @@ def mask_all(root: Path) -> None:
             folder = full / ladder / view['view']
             for camera in CAMERAS:
                 bgr = cv2.imread(str(folder / f'{camera}_rgb.jpg'))
-                mask, score = m.segment(np.ascontiguousarray(bgr[:, :, ::-1]), corners, view[camera])
+                mask, score = m.segment(
+                    np.ascontiguousarray(bgr[:, :, ::-1]), corners, view[camera]
+                )
                 if mask is not None:
                     cv2.imwrite(str(folder / f'{camera}_mask.png'), mask)
                     found += 1
@@ -729,7 +937,8 @@ def readme(views: dict[str, list[dict]], truth: list[dict], notes: list[str]) ->
         f"| {lad['id']} | {lad['type']} | {lad['placement']} | "
         f"{len(views.get(lad['id'], []))} | "
         f"{', '.join(sorted({v['role'] for v in views.get(lad['id'], [])})) or '-'} |"
-        for lad in truth)
+        for lad in truth
+    )
     gaps = '\n'.join(f'- {n}' for n in notes) or '- none'
     return f"""# Ladder views for 3D reconstruction (simulated B2)
 

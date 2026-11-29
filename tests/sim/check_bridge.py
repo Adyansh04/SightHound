@@ -24,8 +24,14 @@ pub = node.create_publisher(LowState, '/lowstate', 1)
 msg = LowState()
 msg.motor_state[0].q = 0.5
 pub.publish(msg)
-print('BRIDGE OK', os.environ.get('RMW_IMPLEMENTATION'), os.environ.get('ROS_DISTRO'),
-      type(SportModeState()).__name__, type(Request()).__name__, len(msg.motor_state))
+print(
+    'BRIDGE OK',
+    os.environ.get('RMW_IMPLEMENTATION'),
+    os.environ.get('ROS_DISTRO'),
+    type(SportModeState()).__name__,
+    type(Request()).__name__,
+    len(msg.motor_state),
+)
 node.destroy_node()
 rclpy.shutdown()
 app.close()
