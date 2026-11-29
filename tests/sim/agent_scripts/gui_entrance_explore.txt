@@ -2,9 +2,15 @@
 :follow on
 :missions 10
 :approve on
-:limit 230
+:limit 60
 Explore the whole ground floor and map every ladder and object you see.
 :shot explored
+:limit 60
+Carry on exploring the ground floor where the map is still open; if it is all covered, say so and stop.
+:shot explored-2
+:limit 60
+Carry on exploring the ground floor where the map is still open; if it is all covered, say so and stop.
+:shot explored-3
 :limit 10
 Which ladders have you found, and which are standing and which lying?
 :shot ladders-found

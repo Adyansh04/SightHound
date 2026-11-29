@@ -193,7 +193,7 @@ name = "find_objects"
 kind = "service"
 ros_name = "/canopy/find_objects"
 type = "canopy_msgs/srv/FindObjects"
-description = """Finds objects in the world model, best first: by id, label, name or words in `query`. Besides the ladders the map holds furniture and fittings (desk, chair, door, column, radiator, window) and site equipment that looks like a ladder (tripod, light stand, hand truck), and the safety equipment a site check looks for (fire extinguisher, first aid kit, exit sign, fire alarm call point, fire hose cabinet, gas cylinder, scaffolding); the ladder ids the operator uses (L1, L2, ...) are on the `ladders` tool."""
+description = """Finds objects in the world model, best first: by id, label, name or words in `query`. Besides the ladders the map holds furniture and fittings (desk, chair, door, column, radiator, window) and site equipment that looks like a ladder (tripod, light stand, hand truck), the safety equipment a site check looks for (fire extinguisher, first aid kit, exit sign, fire alarm call point, fire hose cabinet, gas cylinder, scaffolding, evacuation plan, hard hat, safety barrier), and a lobby's exhibits and fittings (boat, potted plant, locker, cardboard box, elevator, cable reel, stairs); the ladder ids the operator uses (L1, L2, ...) are on the `ladders` tool."""
 risk = "observe"
 hide_fields = ["query_embedding"]
 defaults = { max_results = 5 }
