@@ -16,8 +16,9 @@ data/*
 ros_ws/src/sighthound_description/meshes/*.dae
 *.mcap
 *.db3
-# Secrets
+# Secrets and editor settings
 *.key
 *.env
-!.env.sim
-!.env.robot
+*.pem
+.env.local
+.vscode/

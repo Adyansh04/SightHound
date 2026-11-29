@@ -26,13 +26,14 @@ readonly TENSORRT=data/jetson/tensorrt
 readonly STAMP="${ROOT}/data/robot/.loaded"
 readonly ROS="source /opt/ros/jazzy/setup.bash && source /opt/unitree_ws/install/setup.bash \
 && source /opt/semantic_ws/install/setup.bash && source /opt/rslidar_ws/install/setup.bash"
-# The organisers' drivers and motion FSM hold the camera, the lidar's ports and the sport API.
+# The vendor's drivers and motion FSM hold the camera, the lidar's ports and the sport API.
 readonly THEIRS='rslidar_sdk_node|realsense2_camera_node|xsens_mti_node|FSM_b2\.py|mononavi'
 DOCKER=(docker)
 
 usage() {
-    sed -n '2,14p' "${BASH_SOURCE[0]}" >&2
-    exit 2
+    # The header comment, up to the first line of code.
+    sed -n '2,/^set /{/^#/p}' "${BASH_SOURCE[0]}" >&2
+    exit "${1:-2}"
 }
 
 load_image() {
@@ -68,11 +69,12 @@ start() {
         return
     fi
     if pgrep -af "${THEIRS}" >&2; then
-        echo "the organisers' drivers or FSM run (above): stop them before starting ours" >&2
+        echo "the vendor's drivers or FSM run (above): stop them before starting ours" >&2
         exit 1
     fi
     "${DOCKER[@]}" rm -f "${NAME}" > /dev/null 2>&1 || true  # a stopped one from before
-    local -r env_file="${ROOT}/${ROBOT_ENV:-.env.orin}"
+    local env_file=${ROBOT_ENV:-.env.orin}
+    [[ ${env_file} == /* ]] || env_file="${ROOT}/${env_file}"
     # shellcheck disable=SC1090  # the env file is the repo's own
     set -a && source "${env_file}" && set +a
     local gpu=()
@@ -82,11 +84,15 @@ start() {
         # The driver opens /dev/dri's render nodes: without their group CUDA answers "operation
         # not supported".
         gpu=(--runtime nvidia -e NVIDIA_VISIBLE_DEVICES=all -e NVIDIA_DRIVER_CAPABILITIES=all
-            --group-add "$(getent group render | cut -d: -f3)"
             -v "$(readlink -f /usr/local/cuda):/usr/local/cuda:ro" -e CUDAToolkit_ROOT=/usr/local/cuda
             -e CMAKE_LIBRARY_PATH="/sighthound/${TENSORRT}/lib"
             -e CPLUS_INCLUDE_PATH="/sighthound/${TENSORRT}/include"
             -e LD_LIBRARY_PATH="/usr/local/cuda/lib64:/sighthound/${TENSORRT}/lib:/usr/lib/aarch64-linux-gnu/nvidia")
+        local render_gid
+        render_gid=$(getent group render | cut -d: -f3 || true)
+        if [[ -n ${render_gid} ]]; then
+            gpu+=(--group-add "${render_gid}")
+        fi
     fi
     # Privileged with /dev and udev: realsense2_camera opens the D455 over USB and finds it again
     # after it resets.
@@ -101,7 +107,9 @@ start() {
 
 build() {
     # The Orin shares 64 GB between CPU and GPU: four packages at a time, six jobs each.
-    "${DOCKER[@]}" exec -w /sighthound/ros_ws "${NAME}" bash -c "${ROS} && MAKEFLAGS=-j6 \
+    # pipefail: a failed build stops here, not at the last stage of the pipe (grep).
+    "${DOCKER[@]}" exec -w /sighthound/ros_ws "${NAME}" bash -c "set -o pipefail; ${ROS} \
+        && MAKEFLAGS=-j6 \
         colcon build --parallel-workers 4 --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo \
         -DBUILD_TESTING=OFF --event-handlers console_direct- 2>&1 \
         | grep -E ' error|error:|Summary|Failed|Finished'"
@@ -119,13 +127,14 @@ main() {
         launch)
             "${DOCKER[@]}" exec -it -w /sighthound "${NAME}" bash -c \
                 "${ROS} && source ros_ws/install/setup.bash \
-                && exec ros2 launch sighthound_bringup robot.launch.py $*"
+                && exec ros2 launch sighthound_bringup robot.launch.py \"\$@\"" _ "$@"
             ;;
         shell)
             "${DOCKER[@]}" exec -it -w /sighthound "${NAME}" bash -c \
                 "${ROS} && source ros_ws/install/setup.bash; exec bash"
             ;;
         stop) "${DOCKER[@]}" rm -f "${NAME}" ;;
+        -h | --help) usage 0 ;;
         *) usage ;;
     esac
 }

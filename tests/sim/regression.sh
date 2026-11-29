@@ -10,17 +10,23 @@
 #
 # --print shows the commands instead of running them. The patrol gate needs SAM 3.1's
 # segment_objects service (sam3_inference) running. MAP: the saved site_flat map the benchmarks and
-# the patrol localise on; REVIEW_SET: the labelled dataset run the review replays.
+# the patrol localise on (a run's world/map.yaml, from tests/sim/run.sh site_flat <s> nav_gate with
+# NAV_ARGS mode:=mapping); REVIEW_SET: the labelled dataset run the review replays (a run's
+# ladder_dataset folder with its review call logs). Both are required by the steps that use them.
+# Exits 1 when any step fails.
 set -euo pipefail
 
-readonly ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-readonly MAP=${MAP:-data/sim/runs/site_flat_20261117_030153/world/map.yaml}
-readonly REVIEW_SET=${REVIEW_SET:-data/sim/runs/site_flat_20261118_130401/ladder_dataset}
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+readonly ROOT
+export COMPOSE_FILE="${ROOT}/compose.yaml:${ROOT}/compose.gpu.yaml"
+MAP=${MAP:-}
+REVIEW_SET=${REVIEW_SET:-}
 readonly PROFILE=ros_ws/src/sighthound_bringup/config/nervros/nervros.toml
 readonly CHECKLIST=ros_ws/src/sighthound_bringup/config/nervros/review/checklist.toml
 readonly SHORT_MOVES='3.0,0.0,0.0;2.4,0.0,0.0;2.4,-0.8,0.0;3.2,-0.8,0.0;1.0,-0.8,3.14'
 SUMMARY="${ROOT}/data/sim/regression-$(date +%Y%m%d_%H%M%S).txt"
 print=false
+failures=0
 steps=()
 
 usage() {
@@ -41,9 +47,24 @@ step() {
     # Nothing to stop is fine: the review step starts no simulator.
     docker compose --profile sim down > /dev/null 2>&1 || true
     echo "${name} exit=${status}" | tee -a "${SUMMARY}"
+    ((status == 0)) || failures=$((failures + 1))
+}
+
+# A step's input path: required unless the commands are only printed.
+require() {
+    local -n path=$1
+    if [[ -z ${path} ]]; then
+        if [[ ${print} == true ]]; then
+            path="<$1>"
+        else
+            echo "$1 is not set: see the header of tests/sim/regression.sh" >&2
+            exit 2
+        fi
+    fi
 }
 
 nav() {
+    require MAP
     local args="mode:=static map:=/sighthound/${MAP}"
     local common=(env "NAV_ARGS=${args}" GATE_REST_S=0 GATE_CLEARANCE_M=1.0 SHOWCASE=false)
     step nav_goals 2100 "${common[@]}" tests/sim/run.sh site_flat 900 nav_gate
@@ -55,6 +76,7 @@ nav() {
 }
 
 patrol() {
+    require MAP
     step patrol_edges 7200 env NAV_ARGS=mode:=mapping SHOWCASE=false \
         tests/sim/run.sh site_edges 6000 patrol_gate
     step patrol_flat 7200 env "NAV_ARGS=mode:=localization map:=/sighthound/${MAP}" \
@@ -66,6 +88,7 @@ posture() {
 }
 
 review() {
+    require REVIEW_SET
     # The replay answers every call from the set's logs into <set>/replays/<time>/.
     local cli="cd ros_ws/src/nervros && CARGO_HOME=/sighthound/data/cache/nervros/cargo \
 CARGO_TARGET_DIR=/sighthound/data/cache/nervros/target cargo run --locked --quiet \
@@ -77,6 +100,7 @@ review /sighthound/${REVIEW_SET} --replay"
     replay=$(ls -1d "${ROOT}/${REVIEW_SET}"/replays/*/ 2> /dev/null | sort | tail -1)
     if [[ -z ${replay} ]]; then
         echo "review_score exit=1 (no replay written)" | tee -a "${SUMMARY}"
+        failures=$((failures + 1))
         return 0
     fi
     # The scorer reads the truth beside the verdicts; a replay folder holds only the review.
@@ -101,6 +125,7 @@ main() {
         "${s}"
     done
     [[ ${print} == true ]] || echo "summary: ${SUMMARY}"
+    ((failures == 0))
 }
 
 main "$@"

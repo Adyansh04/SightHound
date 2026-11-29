@@ -1,6 +1,6 @@
 """calibrate.py recovers a known camera from rendered views of the board.
 
-    python3 -m pytest tests/robot/calibration/test_calibration.py
+python3 -m pytest tests/robot/calibration/test_calibration.py
 """
 
 from __future__ import annotations
@@ -29,13 +29,14 @@ def texture() -> np.ndarray:
     cols, rows = INNER[0] + 1, INNER[1] + 1
     square_px = int(SQUARE_M * PX_PER_M)
     margin_px = int(MARGIN_M * PX_PER_M)
-    board = np.full((rows * square_px + 2 * margin_px, cols * square_px + 2 * margin_px), 255,
-                    np.uint8)
+    board = np.full(
+        (rows * square_px + 2 * margin_px, cols * square_px + 2 * margin_px), 255, np.uint8
+    )
     for r in range(rows):
         for c in range(cols):
             if (r + c) % 2 == 0:
                 y, x = margin_px + r * square_px, margin_px + c * square_px
-                board[y:y + square_px, x:x + square_px] = 0
+                board[y : y + square_px, x : x + square_px] = 0
     return board
 
 
@@ -70,8 +71,13 @@ def test_a_known_camera_is_recovered_from_rendered_views():
     for _ in range(40):
         # The board 0.35 to 0.8 m away, anywhere in the view, tilted up to 35 degrees.
         distance = rng.uniform(0.35, 0.8)
-        aim = np.array([rng.uniform(-0.9, 0.9) * SIZE[0] / 2 / K[0, 0],
-                        rng.uniform(-0.8, 0.8) * SIZE[1] / 2 / K[1, 1], 1.0])
+        aim = np.array(
+            [
+                rng.uniform(-0.9, 0.9) * SIZE[0] / 2 / K[0, 0],
+                rng.uniform(-0.8, 0.8) * SIZE[1] / 2 / K[1, 1],
+                1.0,
+            ]
+        )
         position = aim / np.linalg.norm(aim) * distance
         rvec = rng.uniform(-0.6, 0.6, 3) * np.array([1.0, 1.0, 0.5])
         rotation, _ = cv2.Rodrigues(rvec)

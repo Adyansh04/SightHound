@@ -33,9 +33,13 @@ from capture_frames import to_bgr  # noqa: E402
 def quat2mat(wxyz: list[float]) -> np.ndarray:
     """Return the rotation matrix of a unit quaternion given as (w, x, y, z)."""
     w, x, y, z = wxyz
-    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+    return np.array(
+        [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+        ]
+    )
 
 
 class Overlay(Node):
@@ -71,16 +75,21 @@ class Overlay(Node):
         if self.image is None or self.info is None or self.saved >= self.count:
             return
         try:
-            t = self.tf.lookup_transform(self.image.header.frame_id, cloud.header.frame_id,
-                                         Time.from_msg(cloud.header.stamp), Duration(seconds=0.2))
+            t = self.tf.lookup_transform(
+                self.image.header.frame_id,
+                cloud.header.frame_id,
+                Time.from_msg(cloud.header.stamp),
+                Duration(seconds=0.2),
+            )
         except Exception as error:  # noqa: BLE001  any TF failure: wait for the next cloud
             self.get_logger().warn(f'No TF to the camera: {error}')
             return
         xyz = point_cloud2.read_points_numpy(cloud, field_names=('x', 'y', 'z'), skip_nans=True)
         q = t.transform.rotation
         rotation = quat2mat([q.w, q.x, q.y, q.z])
-        shift = np.array([t.transform.translation.x, t.transform.translation.y,
-                          t.transform.translation.z])
+        shift = np.array(
+            [t.transform.translation.x, t.transform.translation.y, t.transform.translation.z]
+        )
         points = xyz.astype(np.float64) @ rotation.T + shift
         points = points[points[:, 2] > 0.2]  # in front of the camera
         k = np.array(self.info.k).reshape(3, 3)
@@ -99,14 +108,17 @@ class Overlay(Node):
         # A grey image under the points, so their range colours stand out.
         canvas = cv2.cvtColor(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
         ranges = np.linalg.norm(points[inside], axis=1)
-        colours = cv2.applyColorMap(np.clip(ranges / 8.0 * 255, 0, 255).astype(np.uint8)
-                                    .reshape(-1, 1), cv2.COLORMAP_JET).reshape(-1, 3)
+        colours = cv2.applyColorMap(
+            np.clip(ranges / 8.0 * 255, 0, 255).astype(np.uint8).reshape(-1, 1), cv2.COLORMAP_JET
+        ).reshape(-1, 3)
         for (u, v), colour in zip(pixels[inside].astype(int), colours, strict=True):
             cv2.circle(canvas, (int(u), int(v)), 2, tuple(int(c) for c in colour), -1)
         self.saved += 1
         cv2.imwrite(str(self.out / f'overlay_{self.saved:02d}.png'), canvas)
-        print(f'overlay {self.saved}/{self.count}: {inside.sum()} of {len(points)} points in view',
-              flush=True)
+        print(
+            f'overlay {self.saved}/{self.count}: {inside.sum()} of {len(points)} points in view',
+            flush=True,
+        )
 
 
 def main() -> None:

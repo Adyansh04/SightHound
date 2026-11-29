@@ -2,11 +2,14 @@
 action), stand up, lie down, stop and resume, and the controller switch (its Trigger services).
 Each click shows the adapter's answer; the page also shows the adapter's state and latest log line.
 
-    python3 tests/robot/posture/robot_panel.py [--port 8091] [--presets look_up,neutral,look_down]
+    python3 tests/robot/posture/robot_panel.py [--host 127.0.0.1] [--port 8091] \
+        [--presets look_up,neutral,look_down]
 
-Open http://<robot>:8091 on the laptop (the Orin on the cable: http://192.168.123.222:8091). Runs
-in the stack container beside the adapter, which alone talks to the robot. Python: an operator
-page on the standard library's HTTP server and rclpy.
+The panel listens on the loopback address only, with no password: it can stand the robot up and
+lie it down. To reach it from the laptop, bind it to the Orin's address on the cable
+(--host 192.168.123.222, then http://192.168.123.222:8091), and only on that network. Runs in the
+stack container beside the adapter, which alone talks to the robot. Python: an operator page on
+the standard library's HTTP server and rclpy.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.signals import SignalHandlerOptions
+from request_guard import request_allowed
 from sighthound_msgs.action import SetPosture
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
@@ -35,13 +39,20 @@ GOAL_TIMEOUT_S = 15.0
 REASON_WAIT_S = 1.0
 #: The adapter's Trigger services on the page, in rows: (service, label, confirmation or '').
 CALLS = [
-    [('stand_up', 'stand up', ''),
-     ('stand_down', 'lie down', 'Lie the robot down?'),
-     ('stop', 'stop', ''),
-     ('resume', 'resume', '')],
-    [('select_normal', 'normal controller',
-      'Switch to the normal controller? The robot must lie down.'),
-     ('select_ai', 'ai controller', 'Switch to the ai controller? The robot must lie down.')],
+    [
+        ('stand_up', 'stand up', ''),
+        ('stand_down', 'lie down', 'Lie the robot down?'),
+        ('stop', 'stop', ''),
+        ('resume', 'resume', ''),
+    ],
+    [
+        (
+            'select_normal',
+            'normal controller',
+            'Switch to the normal controller? The robot must lie down.',
+        ),
+        ('select_ai', 'ai controller', 'Switch to the ai controller? The robot must lie down.'),
+    ],
 ]
 
 PAGE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -115,15 +126,21 @@ class Panel(Node):
     def __init__(self) -> None:
         super().__init__('robot_panel')
         self.posture = ActionClient(self, SetPosture, '/adapter/set_posture')
-        self.triggers = {name: self.create_client(Trigger, f'/adapter/{name}')
-                         for row in CALLS for name, _, _ in row}
+        self.triggers = {
+            name: self.create_client(Trigger, f'/adapter/{name}')
+            for row in CALLS
+            for name, _, _ in row
+        }
         self.lock = threading.Lock()
         self.state = '?'
         self.log = ''
         self.warning = (0.0, '')
         self.create_subscription(
-            String, '/adapter/state', self.on_state,
-            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+            String,
+            '/adapter/state',
+            self.on_state,
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL),
+        )
         self.create_subscription(Log, '/rosout', self.on_log, 50)
 
     def on_state(self, msg: String) -> None:
@@ -151,8 +168,10 @@ class Panel(Node):
             if reply is None:
                 return f'no result after {GOAL_TIMEOUT_S:.0f} s'
             r = reply.result
-            text = (f'{"settled" if r.settled else "NOT settled"}: '
-                    f'roll {r.roll_rad:+.2f} rad, pitch {r.pitch_rad:+.2f} rad')
+            text = (
+                f'{"settled" if r.settled else "NOT settled"}: '
+                f'roll {r.roll_rad:+.2f} rad, pitch {r.pitch_rad:+.2f} rad'
+            )
             return f'{text} ({r.message})' if r.message else text
 
     def call(self, name: str) -> str:
@@ -175,23 +194,29 @@ class Panel(Node):
         return 'the adapter logged no reason'
 
 
-def handler(panel: Panel, presets: list[str]) -> type[BaseHTTPRequestHandler]:
+def handler(panel: Panel, presets: list[str], host: str, port: int) -> type[BaseHTTPRequestHandler]:
     page = PAGE.format(
         postures='\n'.join(button(f'/posture/{p}', p.replace('_', ' ')) for p in presets),
         robot='\n'.join(button(f'/call/{n}', label, q) for n, label, q in CALLS[0]),
-        controller='\n'.join(button(f'/call/{n}', label, q) for n, label, q in CALLS[1]))
+        controller='\n'.join(button(f'/call/{n}', label, q) for n, label, q in CALLS[1]),
+    )
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802 (http.server's name)
+            if not request_allowed(self.headers, host, port):
+                self.send_error(403)
+                return
             if self.path == '/':
                 self.reply(page, 'text/html; charset=utf-8')
             elif self.path == '/status':
-                self.reply(json.dumps({'state': panel.state, 'log': panel.log}),
-                           'application/json')
+                self.reply(json.dumps({'state': panel.state, 'log': panel.log}), 'application/json')
             else:
                 self.send_error(404)
 
         def do_POST(self) -> None:  # noqa: N802
+            if not request_allowed(self.headers, host, port):
+                self.send_error(403)
+                return
             kind, _, name = self.path.strip('/').partition('/')
             if kind == 'posture' and name in presets:
                 answer = panel.send_posture(name)
@@ -219,9 +244,15 @@ def handler(panel: Panel, presets: list[str]) -> type[BaseHTTPRequestHandler]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        '--host', default='127.0.0.1', help='address to listen on; the panel has no password'
+    )
     parser.add_argument('--port', type=int, default=8091)
-    parser.add_argument('--presets', default='look_up,neutral,look_down',
-                        help="adapter.yaml's preset names, comma-separated")
+    parser.add_argument(
+        '--presets',
+        default='look_up,neutral,look_down',
+        help="adapter.yaml's preset names, comma-separated",
+    )
     args = parser.parse_args()
     # Ctrl-C reaches serve_forever as KeyboardInterrupt; rclpy's own handler would only stop ROS.
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
@@ -229,8 +260,10 @@ def main() -> None:
     # Daemon: a spin thread that missed the shutdown must not keep the process alive.
     spinner = threading.Thread(target=spin, args=(panel,), daemon=True)
     spinner.start()
-    server = ThreadingHTTPServer(('', args.port), handler(panel, args.presets.split(',')))
-    print(f'robot panel on port {args.port}', flush=True)
+    server = ThreadingHTTPServer(
+        (args.host, args.port), handler(panel, args.presets.split(','), args.host, args.port)
+    )
+    print(f'robot panel on {args.host}:{args.port}', flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -5,7 +5,7 @@ test or a recording session. Both talk only to the adapter, which alone talks to
 
 | File | What it does |
 |---|---|
-| `robot_panel.py` | A page of buttons: the posture presets (look up, neutral, look down), stand up, lie down, stop, resume, and the switch between Unitree's `normal` controller (which takes posture calls) and `ai` (the organisers' default, no posture calls). It shows each answer and the adapter's state and latest log line |
+| `robot_panel.py` | A page of buttons: the posture presets (look up, neutral, look down), stand up, lie down, stop, resume, and the switch between Unitree's `normal` controller (which takes posture calls) and `ai` (the vendor's default, no posture calls). It shows each answer and the adapter's state and latest log line |
 | `teleop_keys.py` | Drives the robot from the keyboard (`/cmd_vel`, 20 Hz while a key is held), with teleop_twist_keyboard's keys |
 
 ## On the robot
@@ -34,10 +34,12 @@ laptop.
    ros2 launch sighthound_adapter adapter.launch.py use_sim_time:=false motion_mode:=ai
    ```
 
-3. Start the panel and open http://192.168.123.222:8091 on the laptop:
+3. Start the panel and open http://192.168.123.222:8091 on the laptop. The panel has no password
+   and listens on the loopback address unless told otherwise, so give it the Orin's address on
+   the cable, which only the laptop shares:
 
    ```bash
-   python3 tests/robot/posture/robot_panel.py
+   python3 tests/robot/posture/robot_panel.py --host 192.168.123.222
    ```
 
 4. On the panel, switch to the `normal` controller: lie down (if the robot stays standing, as the
@@ -53,7 +55,7 @@ laptop.
    ```
 
 6. At the end, on the panel: neutral, lie down, ai controller, and stand up again if the robot
-   should stand for the organisers.
+   should stand for the next person.
 
 ## What to expect
 

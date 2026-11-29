@@ -26,7 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ros-jazzy-rosbag2-storage-mcap \
     && rm -rf /var/lib/apt/lists/*
 
-# Localization and navigation (Phase 2): Nav2 with AMCL and map_server, slam_toolbox, the cloud to
+# Localization and navigation: Nav2 with AMCL and map_server, slam_toolbox, the cloud to
 # scan flattening, twist_mux, and PCL with its ROS glue, which FAST-LIO (built from source in the
 # workspace, ros_ws/src/vendor/FAST_LIO) also needs, with Python's headers for its plotting.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -98,7 +98,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ros-jazzy-visio
 
 # NervROS (ros_ws/src/nervros), the agent: clang for r2r's bindings, mold, the Rerun viewer's window
 # libraries (its GUI runs on the virtual display in simulation, recorded like RViz) with Mesa's
-# software Vulkan, and the interface packages r2r generates types for (scripts/ros-env.sh).
+# software Vulkan, and the interface packages r2r generates types for (ros_ws/src/nervros/scripts/ros-env.sh).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         clang libclang-dev mold pkg-config libssl-dev libxkbcommon-dev libxkbcommon-x11-0 \
         libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libudev-dev libwayland-dev \

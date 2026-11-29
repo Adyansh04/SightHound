@@ -26,9 +26,16 @@ from rclpy.signals import SignalHandlerOptions
 
 #: key: (forward, sideways, turn), as teleop_twist_keyboard binds them.
 MOVES = {
-    'i': (1, 0, 0), ',': (-1, 0, 0), 'j': (0, 0, 1), 'l': (0, 0, -1),
-    'u': (1, 0, 1), 'o': (1, 0, -1), 'm': (-1, 0, -1), '.': (-1, 0, 1),
-    'J': (0, 1, 0), 'L': (0, -1, 0),
+    'i': (1, 0, 0),
+    ',': (-1, 0, 0),
+    'j': (0, 0, 1),
+    'l': (0, 0, -1),
+    'u': (1, 0, 1),
+    'o': (1, 0, -1),
+    'm': (-1, 0, -1),
+    '.': (-1, 0, 1),
+    'J': (0, 1, 0),
+    'L': (0, -1, 0),
 }
 STILL = (0, 0, 0)
 RATE_HZ = 20.0
@@ -39,9 +46,13 @@ def main() -> None:
     parser.add_argument('--speed', type=float, default=0.2, help='m/s, forward and sideways')
     parser.add_argument('--turn', type=float, default=0.4, help='rad/s')
     # Shorter than the gap between repeats, a hold cuts the walk into bursts the gait barely starts.
-    parser.add_argument('--hold', type=float, default=1.0,
-                        help="s a key counts as held after its last repeat: longer than the "
-                             "keyboard's first repeat delay")
+    parser.add_argument(
+        '--hold',
+        type=float,
+        default=1.0,
+        help='s a key counts as held after its last repeat: longer than the '
+        "keyboard's first repeat delay",
+    )
     args = parser.parse_args()
     speed, turn = args.speed, args.turn
     # Ctrl-C raises KeyboardInterrupt here, so the last zero goes out before ROS shuts down.

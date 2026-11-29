@@ -83,8 +83,9 @@ def detections(frames: Path, board: Board) -> tuple[list[Detection], tuple[int, 
     return found, size, files
 
 
-def _errors(model: str, k: np.ndarray, d: np.ndarray, hit: Detection, rvec: np.ndarray,
-            tvec: np.ndarray) -> np.ndarray:
+def _errors(
+    model: str, k: np.ndarray, d: np.ndarray, hit: Detection, rvec: np.ndarray, tvec: np.ndarray
+) -> np.ndarray:
     """Return each corner's reprojection error in one view, px."""
     obj = hit.object_points.reshape(-1, 1, 3).astype(np.float64)
     if model == 'equidistant':
@@ -102,13 +103,20 @@ def _fit_once(model: str, hits: list[Detection], size: tuple[int, int]) -> tuple
         if model == 'equidistant':
             k, d = np.eye(3), np.zeros((4, 1))
             flags = cv2.fisheye.CALIB_RECOMPUTE_EXTRINSIC | cv2.fisheye.CALIB_FIX_SKEW
-            _, k, d, rvecs, tvecs = cv2.fisheye.calibrate(obj, img, size, k, d, flags=flags,
-                                                          criteria=TERMINATION)
+            _, k, d, rvecs, tvecs = cv2.fisheye.calibrate(
+                obj, img, size, k, d, flags=flags, criteria=TERMINATION
+            )
         else:
             flags = cv2.CALIB_RATIONAL_MODEL if model == 'rational_polynomial' else 0
             _, k, d, rvecs, tvecs = cv2.calibrateCamera(
-                [o.astype(np.float32) for o in obj], [i.astype(np.float32) for i in img], size,
-                None, None, flags=flags, criteria=TERMINATION)
+                [o.astype(np.float32) for o in obj],
+                [i.astype(np.float32) for i in img],
+                size,
+                None,
+                None,
+                flags=flags,
+                criteria=TERMINATION,
+            )
     except cv2.error:
         return None
     return k, d.reshape(-1), rvecs, tvecs
@@ -142,8 +150,15 @@ def fit(model: str, hits: list[Detection], size: tuple[int, int]) -> Fit | None:
     centre = np.array([k[0, 2], k[1, 2]])
     edge = np.linalg.norm(points - centre, axis=1) > EDGE_SHARE * np.hypot(*size) / 2
     edge_rms = float(np.sqrt(np.mean(all_errors[edge] ** 2))) if edge.any() else float('nan')
-    return Fit(model=model, k=k, d=d, rms_px=float(np.sqrt(np.mean(all_errors**2))),
-               edge_rms_px=edge_rms, view_rms_px=view_rms.round(3).tolist(), views=views)
+    return Fit(
+        model=model,
+        k=k,
+        d=d,
+        rms_px=float(np.sqrt(np.mean(all_errors**2))),
+        edge_rms_px=edge_rms,
+        view_rms_px=view_rms.round(3).tolist(),
+        views=views,
+    )
 
 
 def choose(fits: list[Fit]) -> Fit:
@@ -151,8 +166,11 @@ def choose(fits: list[Fit]) -> Fit:
     usable = [f for f in fits if f is not None]
     best = min(f.edge_rms_px if np.isfinite(f.edge_rms_px) else f.rms_px for f in usable)
     order = {'plumb_bob': 0, 'equidistant': 1, 'rational_polynomial': 2}
-    tied = [f for f in usable
-            if (f.edge_rms_px if np.isfinite(f.edge_rms_px) else f.rms_px) <= best + TIE_PX]
+    tied = [
+        f
+        for f in usable
+        if (f.edge_rms_px if np.isfinite(f.edge_rms_px) else f.rms_px) <= best + TIE_PX
+    ]
     return min(tied, key=lambda f: order[f.model])
 
 
@@ -174,11 +192,12 @@ def camera_info(chosen: Fit, size: tuple[int, int], name: str) -> dict:
     k = chosen.k
     p = np.hstack([k, np.zeros((3, 1))])
     return {
-        'image_width': size[0], 'image_height': size[1], 'camera_name': name,
+        'image_width': size[0],
+        'image_height': size[1],
+        'camera_name': name,
         'camera_matrix': {'rows': 3, 'cols': 3, 'data': k.reshape(-1).tolist()},
         'distortion_model': chosen.model,
-        'distortion_coefficients': {'rows': 1, 'cols': len(chosen.d),
-                                    'data': chosen.d.tolist()},
+        'distortion_coefficients': {'rows': 1, 'cols': len(chosen.d), 'data': chosen.d.tolist()},
         'rectification_matrix': {'rows': 3, 'cols': 3, 'data': np.eye(3).reshape(-1).tolist()},
         'projection_matrix': {'rows': 3, 'cols': 4, 'data': p.reshape(-1).tolist()},
     }
@@ -187,8 +206,12 @@ def camera_info(chosen: Fit, size: tuple[int, int], name: str) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('frames', type=Path)
-    parser.add_argument('--square-mm', type=float, default=30.0,
-                        help="the board's square, mm (30 on the Zivid ZVD-CB01)")
+    parser.add_argument(
+        '--square-mm',
+        type=float,
+        default=30.0,
+        help="the board's square, mm (30 on the Zivid ZVD-CB01)",
+    )
     parser.add_argument('--camera', required=True, help="the profile's camera name")
     parser.add_argument('--out', type=Path, default=None, help='default: the frames folder')
     args = parser.parse_args()
@@ -199,16 +222,26 @@ def main() -> None:
     chosen = choose(fits)
     shift = corner_shift_px(chosen, size)
     report = {
-        'camera': args.camera, 'frames_with_board': len(hits), 'size': size,
-        'chosen': chosen.model, 'corner_shift_px': round(shift, 2),
-        'fits': {f.model: {'rms_px': round(f.rms_px, 4), 'edge_rms_px': round(f.edge_rms_px, 4),
-                           'views_kept': len(f.views), 'k': f.k.round(3).tolist(),
-                           'd': f.d.round(6).tolist(), 'view_rms_px': f.view_rms_px}
-                 for f in fits if f is not None},
+        'camera': args.camera,
+        'frames_with_board': len(hits),
+        'size': size,
+        'chosen': chosen.model,
+        'corner_shift_px': round(shift, 2),
+        'fits': {
+            f.model: {
+                'rms_px': round(f.rms_px, 4),
+                'edge_rms_px': round(f.edge_rms_px, 4),
+                'views_kept': len(f.views),
+                'k': f.k.round(3).tolist(),
+                'd': f.d.round(6).tolist(),
+                'view_rms_px': f.view_rms_px,
+            }
+            for f in fits
+            if f is not None
+        },
     }
     (out / f'{args.camera}_report.json').write_text(json.dumps(report, indent=2))
-    (out / f'{args.camera}.yaml').write_text(yaml.safe_dump(camera_info(chosen, size,
-                                                                        args.camera)))
+    (out / f'{args.camera}.yaml').write_text(yaml.safe_dump(camera_info(chosen, size, args.camera)))
     sample = cv2.imread(str(files[len(files) // 2]))
     if chosen.model == 'equidistant':
         undistorted = cv2.fisheye.undistortImage(sample, chosen.k, chosen.d, Knew=chosen.k)
@@ -217,17 +250,23 @@ def main() -> None:
     cv2.imwrite(str(out / f'{args.camera}_undistorted.png'), np.hstack([sample, undistorted]))
     for f in fits:
         if f is not None:
-            print(f'{f.model:20s} rms {f.rms_px:.3f} px, at the edges {f.edge_rms_px:.3f} px, '
-                  f'{len(f.views)}/{len(hits)} views, fx {f.k[0, 0]:.1f} fy {f.k[1, 1]:.1f} '
-                  f'cx {f.k[0, 2]:.1f} cy {f.k[1, 2]:.1f}')
+            print(
+                f'{f.model:20s} rms {f.rms_px:.3f} px, at the edges {f.edge_rms_px:.3f} px, '
+                f'{len(f.views)}/{len(hits)} views, fx {f.k[0, 0]:.1f} fy {f.k[1, 1]:.1f} '
+                f'cx {f.k[0, 2]:.1f} cy {f.k[1, 2]:.1f}'
+            )
     k = chosen.k
-    print(f'chosen: {chosen.model}; the lens moves the corners {shift:.1f} px '
-          f'({"the matrix alone is enough" if shift < 2.0 else "rectify the images"})')
+    print(
+        f'chosen: {chosen.model}; the lens moves the corners {shift:.1f} px '
+        f'({"the matrix alone is enough" if shift < 2.0 else "rectify the images"})'
+    )
     print('sensor profile (sensors.yaml), this camera:')
     print(f'  fx_px: {(k[0, 0] + k[1, 1]) / 2:.1f}')
-    print(f'  intrinsics: {{fx: {k[0, 0]:.2f}, fy: {k[1, 1]:.2f}, cx: {k[0, 2]:.2f}, '
-          f'cy: {k[1, 2]:.2f}, model: {chosen.model}, '
-          f'd: [{", ".join(f"{v:.6f}" for v in chosen.d)}]}}')
+    print(
+        f'  intrinsics: {{fx: {k[0, 0]:.2f}, fy: {k[1, 1]:.2f}, cx: {k[0, 2]:.2f}, '
+        f'cy: {k[1, 2]:.2f}, model: {chosen.model}, '
+        f'd: [{", ".join(f"{v:.6f}" for v in chosen.d)}]}}'
+    )
     print(f'wrote {out}/{args.camera}.yaml, _report.json and _undistorted.png')
 
 
