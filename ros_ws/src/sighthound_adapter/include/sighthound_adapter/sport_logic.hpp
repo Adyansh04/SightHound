@@ -282,6 +282,12 @@ struct ImuCheck
 [[nodiscard]] bool modeAllowsBalanceStand(std::uint8_t mode);
 
 /**
+ * @brief Whether the motion switcher may change the controller in this mode: lying (5) or damped
+ *        (7), on the ground. A switch makes a standing robot squat.
+ */
+[[nodiscard]] bool modeAllowsControllerSwitch(std::uint8_t mode);
+
+/**
  * @brief Reads the controller's name from the motion switcher's CheckMode reply.
  * @param[in] data The reply's data, JSON such as `{"form":"0","name":"ai"}`.
  * @return The name (`ai`, `normal`, or empty while no controller is selected), or std::nullopt
