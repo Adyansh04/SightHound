@@ -28,6 +28,17 @@ close-up of the tag added from its print file), 2 times faster.
 
 https://github.com/user-attachments/assets/05dcd793-174c-45e3-a431-cf9f95ceb1a8
 
+## One ladder's report and its export
+
+The NervROS app on one ladder of the simulated site, a step ladder with oil on its lowest step and
+paint on a stile: the site report, then the ladder's page. Its AprilTag was read and its label is in
+date until 2027-06-30; the review found the contamination, the only defect, with the photos that
+show it, and marks what it could not see as uncertain rather than in order. The page goes on to the
+inspection form in English, ending in "Repair needed". Then Export, English writes the protocol,
+and the video scrolls through its PDF. Real time.
+
+https://github.com/user-attachments/assets/b1c9625e-11ea-4bb9-97f3-a9bff50b6974
+
 ## Reviewing a standing ladder
 
 The agent reviews a standing step ladder live: the overview, each height band on two image sets

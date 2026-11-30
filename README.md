@@ -27,13 +27,15 @@ NEEDS_REVIEW.
 
 ## Watch it
 
-| The full loop in simulation | The review and the protocol | Mapping a real site |
-|---|---|---|
-| Explore, find, inspect and review every ladder of the venue room (10 times faster) | Each verdict with its reasons and photos, then a real ladder's protocol in nesseler's form | The real B2's lidar map and SAM 3.1 masks on its camera, replayed from a bag |
+| The full loop in simulation | The review and the protocol | One ladder's report | Mapping a real site |
+|---|---|---|---|
+| Explore, find, inspect and review every ladder of the venue room (10 times faster) | Each verdict with its reasons and photos, then a real ladder's protocol in nesseler's form | A contaminated step ladder: its tag and label read, the defect with its photos, the inspection form, then the export to PDF | The real B2's lidar map and SAM 3.1 masks on its camera, replayed from a bag |
 
 https://github.com/user-attachments/assets/e82d1c92-8af8-4260-8329-302a1f20e3fa
 
 https://github.com/user-attachments/assets/05dcd793-174c-45e3-a431-cf9f95ceb1a8
+
+https://github.com/user-attachments/assets/b1c9625e-11ea-4bb9-97f3-a9bff50b6974
 
 https://github.com/user-attachments/assets/448f86e1-be4e-430c-a503-a0ad382ee5c9
 
