@@ -61,8 +61,7 @@ views and still no stance, on the localizer's crop round the ladder's mask. Its 
 only for a ladder whose stance is unknown, so it never overrides the geometry. Every request is
 logged with its crop. The model is the local server's by default; `provider` in
 `ros_ws/src/sighthound_vlm/config/stance_checker.yaml` switches to OpenAI's API (`openai`, a
-vision model of the key's account) or to Claude (`anthropic`, `claude-haiku-5-5`), each with
-`api_key_file` naming the key's file. Keys are read from their file and never logged;
+vision model of the key's account), with `api_key_file` naming the key's file. Keys are read from their file and never logged;
 `max_requests` caps the calls in a run (100).
 
 ## 3. The local fit

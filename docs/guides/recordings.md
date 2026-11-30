@@ -3,7 +3,7 @@
 What to record in the first hours with the real B2, before the stack runs on it: the operator
 walks the robot with Unitree's own remote, `sighthound_dataset` records bags and snapshots, and
 each bag's report tunes a file of the stack or the simulator. Every motion needs the e-stop holder
-beside the robot; the rules of [hardware-checklist.md](hardware-checklist.md) apply throughout.
+beside the robot; the rules in [the robot guide](robot.md#on-the-real-b2) apply throughout.
 The kit itself: [sighthound_dataset](../../ros_ws/src/sighthound_dataset/README.md).
 
 Contents:
@@ -16,7 +16,7 @@ Contents:
 ## 1. Before the first recording
 
 1. The laptop on the robot's network on a cable, the stack container started with `.env.robot`
-   ([hardware-checklist.md, section 4](hardware-checklist.md#4-network-from-the-laptop-to-the-robot)).
+   ([the robot guide](robot.md#on-the-real-b2)).
 2. The topics are there and `scripts/smoke_check.py` passes, or what fails is written down.
 3. The adapter running, for postures on the buttons:
 
@@ -60,7 +60,7 @@ for one take.
 | 6 | The site | `mapping` | 10 min | Walk the whole course at about 0.3 m/s along the walls and round every obstacle, and back to the start so the loop closes. R1+B at landmarks |
 | 7 | Speed and the map | `mapping` | 3 min | One straight run of the course at 0.2, 0.35 and 0.5 m/s |
 | 8 | Obstacles and floor | `sensors` | 3 min | Slowly over and beside cables, thresholds, ramps and low timber, at the patrol's speed |
-| 9 | Steps through the adapter | `gait` | 5 min | Only after [on-site-checks.md](on-site-checks.md) sections 3 to 5 pass: `step_test` with a steps file, each step started with Enter |
+| 9 | Steps through the adapter | `gait` | 5 min | Only after the graph check and the stop test of [the robot guide](robot.md#on-the-real-b2) pass: `step_test` with a steps file, each step started with Enter |
 
 For recording 9, a steps file (`walk: [vx m/s, vy m/s, wz rad/s]`, `s` its seconds, `stop` a
 pause):
