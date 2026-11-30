@@ -111,8 +111,8 @@ public:
     /**
      * @brief Finds the instances of each prompt in an image.
      * @param rgb CV_8UC3 image, RGB order, any size. Images larger than the 1008 x 1008 model input
-     * are shrunk without antialiasing, unlike SAM 3's PyTorch processor, so their scores and masks
-     * can differ slightly from it.
+     * are shrunk without antialiasing, so their scores and masks can differ slightly from SAM 3's
+     * PyTorch processor.
      * @param prompts Phrases to look for, e.g. "red cube".
      * @param min_score Instances scoring below this are left out, 0 to 1.
      * @return Instances of every prompt, prompts in the given order, best first within each.

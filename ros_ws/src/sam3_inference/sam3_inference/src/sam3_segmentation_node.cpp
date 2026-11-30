@@ -65,12 +65,17 @@ public:
             "/sighthound/data/models/sam3/engines",
             readOnly());
         config_.suffix = declare_parameter<std::string>("precision_suffix", ".bf16", readOnly());
-        config_.workspace_bytes =
-            static_cast<std::size_t>(
-                declare_parameter<std::int64_t>("engine_workspace_mb", 2048, readOnly()))
-            << 20;
-        config_.max_cached_prompts = static_cast<std::size_t>(
-            declare_parameter<std::int64_t>("max_cached_prompts", 64, readOnly()));
+        const auto workspace_mb =
+            declare_parameter<std::int64_t>("engine_workspace_mb", 2048, readOnly());
+        const auto cached_prompts =
+            declare_parameter<std::int64_t>("max_cached_prompts", 64, readOnly());
+        if (workspace_mb <= 0 || cached_prompts <= 0)
+        {
+            throw std::invalid_argument(
+                "sam3_segmentation: engine_workspace_mb and max_cached_prompts must be positive");
+        }
+        config_.workspace_bytes = static_cast<std::size_t>(workspace_mb) << 20;
+        config_.max_cached_prompts = static_cast<std::size_t>(cached_prompts);
         std::string vocabulary = declare_parameter<std::string>("vocabulary", "", readOnly());
         if (vocabulary.empty())
         {
