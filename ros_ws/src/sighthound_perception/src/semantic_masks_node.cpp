@@ -64,7 +64,8 @@ class SemanticMasksNode : public rclcpp::Node
 public:
     SemanticMasksNode() : Node("semantic_masks")
     {
-        prompts_ = declare_parameter<std::vector<std::string>>("prompts", {});
+        prompts_ =
+            declare_parameter<std::vector<std::string>>("prompts", std::vector<std::string>{});
         if (prompts_.empty() || prompts_.size() > 254)
         {
             throw std::invalid_argument("prompts: 1 to 254 phrases, one class each");
@@ -93,7 +94,8 @@ public:
         const auto latched = rclcpp::QoS(1).reliable().transient_local();
         label_info_pub_ = create_publisher<LabelInfo>("~/label_info", latched);
         label_info_pub_->publish(labelInfo());
-        for (const std::string & name : declare_parameter<std::vector<std::string>>("cameras", {}))
+        for (const std::string & name :
+             declare_parameter<std::vector<std::string>>("cameras", std::vector<std::string>{}))
         {
             const auto ns = declare_parameter<std::string>(name + ".namespace", "/" + name);
             auto & camera = cameras_.emplace_back(std::make_unique<SemanticCamera>());

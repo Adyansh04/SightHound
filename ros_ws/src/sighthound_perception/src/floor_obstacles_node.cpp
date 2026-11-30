@@ -126,7 +126,8 @@ public:
         const auto depth_topic =
             declare_parameter<std::string>("depth_topic", "aligned_depth_to_color/image_raw");
         const auto info_topic = declare_parameter<std::string>("info_topic", "color/camera_info");
-        const auto names = declare_parameter<std::vector<std::string>>("cameras", {});
+        const auto names =
+            declare_parameter<std::vector<std::string>>("cameras", std::vector<std::string>{});
         cameras_.reserve(names.size());
         for (const std::string & name : names)
         {

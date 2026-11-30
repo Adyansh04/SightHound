@@ -104,7 +104,7 @@ AdapterConfig readConfig(rclcpp::Node & node)
          node.declare_parameter<std::vector<std::string>>("posture.preset_names", {"neutral"}))
     {
         const std::string key = std::format("posture.presets.{}", name);
-        const auto v = node.declare_parameter<std::vector<double>>(key, {});
+        const auto v = node.declare_parameter<std::vector<double>>(key, std::vector<double>{});
         if (v.size() != 4)
         {
             throw std::invalid_argument(std::format(
