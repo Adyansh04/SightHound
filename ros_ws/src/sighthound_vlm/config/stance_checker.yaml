@@ -19,7 +19,7 @@ stance_checker:
     model: "gpt-6-luna"
     # A file holding the key; needed for openai, empty for the local server. The
     # key is never logged.
-    api_key_file: "~/api_keys/openai_sighthound_1.key"
+    api_key_file: "~/.config/sighthound/openai.key"
     timeout_s: 30.0
     # The longest reply, in tokens: the JSON line and any reasoning the model does first.
     max_tokens: 1024

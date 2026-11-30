@@ -53,7 +53,7 @@ class StanceChecker(Node):
         self._base_url = self.declare_parameter('base_url', 'https://api.openai.com/v1').value
         self._model = self.declare_parameter('model', 'gpt-6-luna').value
         key_file = self.declare_parameter(
-            'api_key_file', '~/api_keys/openai_sighthound_1.key'
+            'api_key_file', '~/.config/sighthound/openai.key'
         ).value
         self._timeout_s = float(self.declare_parameter('timeout_s', 30.0).value)
         self._max_tokens = int(self.declare_parameter('max_tokens', 1024).value)
