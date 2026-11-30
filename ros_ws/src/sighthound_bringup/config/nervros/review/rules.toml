@@ -44,9 +44,12 @@ leaning_types = ["anlegeleiter", "schiebeleiter"]
 
 # Index flags that make the object FAIL with the flag as the reason, and those that keep it from
 # passing (NEEDS_REVIEW at best). one_viewpoint: every station stood at one spot (a ladder in a
-# corner), so its two image sets are not independent views.
+# corner), so its two image sets are not independent views. height_lower_bound: the top was
+# never in view, so the height is only a lower bound. A flag in no list keeps it from passing too.
 fail_flags = ["lying"]
-review_flags = ["not_confirmed", "possibly_two", "fit_not_converged", "one_viewpoint"]
+review_flags = [
+    "not_confirmed", "possibly_two", "fit_not_converged", "one_viewpoint", "height_lower_bound",
+]
 
 # The operator's "ok" in the review queue may clear an uncertain item, and the object then reads
 # "PASS (operator)" with who and when; false keeps such objects NEEDS_REVIEW with the note. An
