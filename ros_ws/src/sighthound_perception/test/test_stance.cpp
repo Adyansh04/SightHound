@@ -9,6 +9,7 @@
 #include <cmath>
 #include <numbers>
 
+#include "sighthound_perception/footprint.hpp"
 #include "sighthound_perception/stance.hpp"
 
 namespace sighthound_perception

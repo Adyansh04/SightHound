@@ -25,7 +25,10 @@
 #include <vector>
 
 #include "sighthound_perception/lidar_depth.hpp"
+#include "sighthound_perception/node_support.hpp"
+#include "sighthound_perception/period_gate.hpp"
 #include "sighthound_perception/pinhole.hpp"
+#include "sighthound_perception/tf_support.hpp"
 
 namespace sighthound_perception
 {
@@ -41,13 +44,14 @@ using sensor_msgs::msg::PointCloud2;
 class LidarDepthNode : public rclcpp::Node
 {
 public:
-    explicit LidarDepthNode(const rclcpp::NodeOptions & options = rclcpp::NodeOptions())
-        : rclcpp::Node("lidar_depth", options), tf_buffer_(get_clock()), tf_listener_(tf_buffer_)
+    LidarDepthNode()
+        : rclcpp::Node("lidar_depth"), tf_buffer_(get_clock()), tf_listener_(tf_buffer_)
     {
-        rule_.half_px = static_cast<int>(declare_parameter<int>("splat_half_px", rule_.half_px));
+        rule_.half_px = intParam(*this, "splat_half_px", rule_.half_px, 0, 100);
         rule_.min_m = static_cast<float>(declare_parameter<double>("min_depth_m", rule_.min_m));
         rule_.max_m = static_cast<float>(declare_parameter<double>("max_depth_m", rule_.max_m));
-        period_s_ = declare_parameter<double>("period_s", period_s_);
+        validate(rule_);
+        gate_ = PeriodGate(declare_parameter<double>("period_s", 0.3));
         // Relative names: the launch file remaps them to the camera's and the lidar's topics.
         depth_pub_ = create_publisher<Image>("depth/image_raw", rclcpp::SensorDataQoS());
         info_pub_ = create_publisher<CameraInfo>("depth/camera_info", rclcpp::SensorDataQoS());
@@ -69,32 +73,22 @@ private:
             return;
         }
         // Only every period_s: the world model needs depth beside a keyframe, not each cloud.
-        const rclcpp::Time stamp(cloud.header.stamp, get_clock()->get_clock_type());
-        if (last_ && (stamp - *last_).seconds() < period_s_)
+        if (!gate_.pass(rclcpp::Time(cloud.header.stamp).seconds()))
         {
             return;
         }
-        last_ = stamp;
         // The lidar and the camera ride on the trunk: their transform is static.
         if (!mount_ || mount_frame_ != cloud.header.frame_id)
         {
-            try
-            {
-                tf2::fromMsg(
-                    tf_buffer_
-                        .lookupTransform(
-                            info_->header.frame_id, cloud.header.frame_id, tf2::TimePointZero)
-                        .transform,
-                    mount_.emplace());
-                mount_frame_ = cloud.header.frame_id;
-            }
-            catch (const tf2::TransformException & error)
+            std::string error;
+            mount_ = lookupLatest(tf_buffer_, info_->header.frame_id, cloud.header.frame_id, error);
+            if (!mount_)
             {
                 RCLCPP_WARN_THROTTLE(
-                    get_logger(), *get_clock(), 5000, "No camera mount yet: %s", error.what());
-                mount_.reset();
+                    get_logger(), *get_clock(), 5000, "No camera mount yet: %s", error.c_str());
                 return;
             }
+            mount_frame_ = cloud.header.frame_id;
         }
         points_.clear();
         points_.reserve(static_cast<std::size_t>(cloud.width) * cloud.height);
@@ -110,14 +104,15 @@ private:
                  static_cast<float>(in_camera.y()),
                  static_cast<float>(in_camera.z())});
         }
-        const Pinhole camera{
-            .fx = info_->k[0],
-            .fy = info_->k[4],
-            .cx = info_->k[2],
-            .cy = info_->k[5],
-            .width = static_cast<int>(info_->width),
-            .height = static_cast<int>(info_->height)};
-        const std::vector<float> depth = lidarDepth(points_, camera, rule_);
+        const std::optional<Pinhole> camera =
+            pinholeFor(intrinsicsOf(*info_), info_->width, info_->height);
+        if (!camera)
+        {
+            RCLCPP_WARN_THROTTLE(
+                get_logger(), *get_clock(), 5000, "The camera info has no usable intrinsics");
+            return;
+        }
+        const std::vector<float> depth = lidarDepth(points_, *camera, rule_);
 
         auto image = std::make_unique<Image>();
         image->header.stamp = cloud.header.stamp;
@@ -143,8 +138,7 @@ private:
     }
 
     SplatRule rule_;
-    double period_s_ = 0.3;  // Seconds between depth images.
-    std::optional<rclcpp::Time> last_;
+    PeriodGate gate_{0.3};  // Seconds between depth images.
     tf2_ros::Buffer tf_buffer_;
     tf2_ros::TransformListener tf_listener_;
     CameraInfo::ConstSharedPtr info_;

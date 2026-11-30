@@ -3,9 +3,10 @@
     ros2 launch sighthound_perception semantic_masks.launch.py use_sim_time:=true
 
 Each camera of config/semantic_masks.yaml, a depth camera of sighthound_description's
-config/sensors.yaml, is read under its namespace from there; ~/<camera>/label_mask, ~/<camera>/points and ~/label_info go to the costmaps'
-semantic_segmentation_layer (sighthound_navigation's config/nav2_semantic.yaml). SAM 3.1's
-segment_objects service must be up (sam3_inference).
+config/sensors.yaml, is read under its namespace from there; ~/<camera>/label_mask,
+~/<camera>/points and ~/label_info go to the costmaps' semantic_segmentation_layer
+(sighthound_navigation's config/nav2_semantic.yaml). SAM 3.1's segment_objects service must be
+up (sam3_inference).
 """
 
 from pathlib import Path
@@ -21,7 +22,7 @@ SHARE = Path(get_package_share_directory('sighthound_perception'))
 
 
 def depth_cameras() -> dict[str, str]:
-    """Return the cameras of config/semantic_masks.yaml with their namespaces in the sensor profile."""
+    """Return the cameras of semantic_masks.yaml with their namespaces in the sensor profile."""
     description = Path(get_package_share_directory('sighthound_description'))
     profile = yaml.safe_load((description / 'config' / 'sensors.yaml').read_text())['sensors']
     depth = {c['name']: c['namespace'] for c in profile['cameras'] if c.get('depth')}
@@ -34,14 +35,30 @@ def depth_cameras() -> dict[str, str]:
 
 
 def generate_launch_description() -> LaunchDescription:
+    """Return the launch description: the node with each camera's namespace from the profile."""
     cameras = depth_cameras()
     per_camera = {f'{name}.namespace': namespace for name, namespace in cameras.items()}
-    return LaunchDescription([
-        DeclareLaunchArgument('use_sim_time', default_value='true', choices=['true', 'false'],
-                              description='true against the simulator (/clock), false on the robot'),
-        Node(package='sighthound_perception', executable='semantic_masks',
-             name='semantic_masks', output='screen',
-             parameters=[str(SHARE / 'config' / 'semantic_masks.yaml'),
-                         {'cameras': list(cameras), **per_camera,
-                          'use_sim_time': LaunchConfiguration('use_sim_time')}]),
-    ])
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument(
+                'use_sim_time',
+                default_value='true',
+                choices=['true', 'false'],
+                description='true: time from /clock (simulator); false: the robot',
+            ),
+            Node(
+                package='sighthound_perception',
+                executable='semantic_masks',
+                name='semantic_masks',
+                output='screen',
+                parameters=[
+                    str(SHARE / 'config' / 'semantic_masks.yaml'),
+                    {
+                        'cameras': list(cameras),
+                        **per_camera,
+                        'use_sim_time': LaunchConfiguration('use_sim_time'),
+                    },
+                ],
+            ),
+        ]
+    )

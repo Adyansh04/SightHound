@@ -29,19 +29,16 @@ namespace
 {
 
 constexpr double kQuarterTurn = std::numbers::pi / 2.0;
-constexpr int kLethal = 100;  // nav_msgs/OccupancyGrid's lethal cost
-
-double wrapAngle(double a)
-{
-    return std::atan2(std::sin(a), std::cos(a));
-}
+// A station serves a view when its bearing is within 45 deg of the view's; the 1e-6 rad keeps a
+// station exactly on the edge of the window in it despite rounding.
+constexpr double kWindowRad = (std::numbers::pi / 4.0) + 1e-6;
 
 // Within 45 deg of a view's bearing, a candidate beats the best so far by: a sight line clear of
 // walls close by, room to turn, then nearer the bearing; of equals the first stays.
 bool better(const Station & candidate, const Station * best, double bearing)
 {
     const double off = std::abs(wrapAngle(candidate.bearing - bearing));
-    if (off > (std::numbers::pi / 4.0) + 1e-6)
+    if (off > kWindowRad)
     {
         return false;
     }
@@ -54,87 +51,12 @@ bool better(const Station & candidate, const Station * best, double bearing)
            < std::tuple{!best->near_clear, !best->turns, best_off};
 }
 
-/// From a footprint's centre to its edge along a bearing from its long side, m.
-double edgeDistance(const Footprint & footprint, double bearing)
-{
-    const double along = std::abs(std::cos(bearing));
-    const double across = std::abs(std::sin(bearing));
-    const double to_end = along > 1e-9 ? footprint.length / 2.0 / along : 1e9;
-    const double to_side = across > 1e-9 ? footprint.width / 2.0 / across : 1e9;
-    return std::min(to_end, to_side);
-}
-
-/// The cell's cost, or none off the map.
-std::optional<std::int8_t> costAt(const CostGrid & grid, double x, double y)
-{
-    const auto column = static_cast<long>(std::floor((x - grid.origin_x) / grid.resolution_m));
-    const auto row = static_cast<long>(std::floor((y - grid.origin_y) / grid.resolution_m));
-    if (column < 0 || row < 0 || column >= grid.width || row >= grid.height)
-    {
-        return std::nullopt;
-    }
-    const auto index = static_cast<std::size_t>((row * grid.width) + column);
-    return index < grid.data.size() ? std::optional(grid.data[index]) : std::nullopt;
-}
-
-/// A cell's column and row, or none off the map.
-std::optional<std::array<long, 2>> cellOf(
-    double origin_x,
-    double origin_y,
-    double resolution_m,
-    int width,
-    int height,
-    double x,
-    double y)
-{
-    const auto column = static_cast<long>(std::floor((x - origin_x) / resolution_m));
-    const auto row = static_cast<long>(std::floor((y - origin_y) / resolution_m));
-    if (column < 0 || row < 0 || column >= width || row >= height)
-    {
-        return std::nullopt;
-    }
-    return std::array{column, row};
-}
-
 struct Target
 {
     double bearing;
     bool top_in_view;
     std::vector<Posture> postures;
 };
-
-using Open = std::pair<float, std::size_t>;  // the walk so far, the cell
-using OpenQueue = std::priority_queue<Open, std::vector<Open>, std::greater<>>;
-
-/// Starts a walk from every cell within @p radius_m of @p start that holds no obstacle.
-void seedWalks(
-    const CostGrid & grid,
-    const std::array<long, 2> & start,
-    double radius_m,
-    std::vector<float> & walk_m,
-    OpenQueue & open)
-{
-    const auto [start_column, start_row] = start;
-    const auto span = static_cast<long>(std::ceil(std::max(radius_m, 0.0) / grid.resolution_m));
-    const long last_row = std::min(start_row + span, long{grid.height} - 1);
-    const long last_column = std::min(start_column + span, long{grid.width} - 1);
-    for (long r = std::max(start_row - span, 0L); r <= last_row; ++r)
-    {
-        for (long c = std::max(start_column - span, 0L); c <= last_column; ++c)
-        {
-            const double off_m =
-                std::hypot(
-                    static_cast<double>(c - start_column), static_cast<double>(r - start_row))
-                * grid.resolution_m;
-            const auto cell = static_cast<std::size_t>((r * grid.width) + c);
-            if (off_m <= radius_m + 1e-9 && grid.data[cell] < kLethal)
-            {
-                walk_m[cell] = static_cast<float>(off_m);
-                open.emplace(static_cast<float>(off_m), cell);
-            }
-        }
-    }
-}
 
 }  // namespace
 
@@ -173,120 +95,6 @@ std::vector<Station> candidateStations(
     return out;
 }
 
-bool freeFootprint(
-    const CostGrid & grid,
-    const Station & station,
-    double length_m,
-    double width_m,
-    int max_cost,
-    bool unknown_is_free)
-{
-    if (grid.resolution_m <= 0.0)
-    {
-        return false;
-    }
-    // Samples at half a cell, so no cell under the footprint is missed.
-    const double step = grid.resolution_m / 2.0;
-    const auto along = static_cast<int>(std::ceil(length_m / step));
-    const auto across = static_cast<int>(std::ceil(width_m / step));
-    const double c = std::cos(station.yaw);
-    const double s = std::sin(station.yaw);
-    for (int i = 0; i <= along; ++i)
-    {
-        const double a = (length_m * i / along) - (length_m / 2.0);
-        for (int j = 0; j <= across; ++j)
-        {
-            const double b = (width_m * j / across) - (width_m / 2.0);
-            const auto cost =
-                costAt(grid, station.x + (a * c) - (b * s), station.y + (a * s) + (b * c));
-            if (!cost || *cost > max_cost || (*cost < 0 && !unknown_is_free))
-            {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-bool roomToTurn(
-    const CostGrid & grid,
-    const Station & station,
-    double length_m,
-    double width_m,
-    int max_cost,
-    bool unknown_is_free)
-{
-    constexpr int kHeadings = 6;
-    Station turned = station;
-    for (int k = 0; k < kHeadings; ++k)
-    {
-        turned.yaw = station.yaw + (std::numbers::pi * k / kHeadings);
-        if (!freeFootprint(grid, turned, length_m, width_m, max_cost, unknown_is_free))
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
-bool clearLine(
-    const CostGrid & grid,
-    const std::array<double, 2> & from,
-    const std::array<double, 2> & to,
-    int max_cost)
-{
-    if (grid.resolution_m <= 0.0)
-    {
-        return false;
-    }
-    const double length = std::hypot(to[0] - from[0], to[1] - from[1]);
-    const auto steps = static_cast<int>(std::ceil(length / (grid.resolution_m / 2.0)));
-    for (int k = 0; k <= steps; ++k)
-    {
-        const double t = steps == 0 ? 0.0 : static_cast<double>(k) / steps;
-        const auto cost =
-            costAt(grid, from[0] + (t * (to[0] - from[0])), from[1] + (t * (to[1] - from[1])));
-        if (!cost || *cost > max_cost)
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
-bool viewClear(
-    const CostGrid & grid,
-    const Footprint & footprint,
-    const Station & station,
-    double margin_m,
-    int max_cost)
-{
-    const double heading = footprint.yaw + station.bearing;
-    const double reach = edgeDistance(footprint, station.bearing) + margin_m;
-    return clearLine(
-        grid,
-        {station.x, station.y},
-        {footprint.x + (reach * std::cos(heading)), footprint.y + (reach * std::sin(heading))},
-        max_cost);
-}
-
-bool nearClear(
-    const CostGrid & grid,
-    const Footprint & footprint,
-    const Station & station,
-    double margin_m,
-    double own_m)
-{
-    const double heading = footprint.yaw + station.bearing;
-    const double edge = edgeDistance(footprint, station.bearing);
-    const auto out = [&](double m) {
-        return std::array<double, 2>{
-            footprint.x + ((edge + m) * std::cos(heading)),
-            footprint.y + ((edge + m) * std::sin(heading))};
-    };
-    return clearLine(grid, out(margin_m), out(own_m), kLethal - 1);
-}
-
 namespace
 {
 // The views a stance needs, in the order they are filled.
@@ -296,23 +104,27 @@ std::vector<Target> targetsFor(Stance stance)
     // heading (the simulator's gait turns a few degrees as the body pitches).
     const std::vector<Posture> around{Posture::kNeutral, Posture::kLookDown, Posture::kLookUp};
     const std::vector<Posture> beside{Posture::kNeutral, Posture::kLookDown};
-    const std::vector<Posture> at_end{Posture::kNeutral, Posture::kLookDown};
-    return stance == Stance::kLying
-               ? std::vector<
-                     Target>{{kQuarterTurn, false, beside}, {-kQuarterTurn, false, beside}, {0.0, false, at_end}, {std::numbers::pi, false, at_end}}
-               : std::vector<Target>{
-                     {0.0, false, around},
-                     {kQuarterTurn, false, around},
-                     {0.0, true, {Posture::kLookUp}},
-                     {std::numbers::pi, false, around},
-                     {-kQuarterTurn, false, around}};
+    if (stance == Stance::kLying)
+    {
+        // Both long sides, then both ends, which look along the ladder.
+        return {
+            {kQuarterTurn, false, beside},
+            {-kQuarterTurn, false, beside},
+            {0.0, false, beside},
+            {std::numbers::pi, false, beside}};
+    }
+    return {
+        {0.0, false, around},
+        {kQuarterTurn, false, around},
+        {0.0, true, {Posture::kLookUp}},
+        {std::numbers::pi, false, around},
+        {-kQuarterTurn, false, around}};
 }
 
 bool serves(const Station & station, const Target & target)
 {
     return station.top_in_view == target.top_in_view
-           && std::abs(wrapAngle(station.bearing - target.bearing))
-                  < (std::numbers::pi / 4.0) + 1e-6;
+           && std::abs(wrapAngle(station.bearing - target.bearing)) < kWindowRad;
 }
 }  // namespace
 
@@ -384,9 +196,9 @@ std::vector<Miss> whyMissed(
         for (std::size_t i = 0; i < candidates.size() && i < drops.size(); ++i)
         {
             const Station & c = candidates[i];
-            const bool in_window = c.top_in_view == target.top_in_view
-                                   && std::abs(wrapAngle(c.bearing - target.bearing_rad))
-                                          < (std::numbers::pi / 4.0) + 1e-6;
+            const bool in_window =
+                c.top_in_view == target.top_in_view
+                && std::abs(wrapAngle(c.bearing - target.bearing_rad)) < kWindowRad;
             if (in_window && drops[i] == Drop::kWay)
             {
                 reason = Miss::kNoWayIn;
@@ -483,7 +295,6 @@ std::vector<Station> fillStations(
         Station station = *best;
         station.postures = every;
         station.target = static_cast<std::uint8_t>(k);
-        station.fill = true;
         added.push_back(station);
         all.push_back(std::move(station));
     }
@@ -499,8 +310,6 @@ std::vector<Station> fillStations(
             Station turned = all.front();
             turned.yaw = wrapAngle(turned.yaw + (side * rule.heading_rad));
             turned.postures = every;
-            turned.fill = true;
-            turned.one_viewpoint = true;
             added.push_back(std::move(turned));
         }
     }
@@ -590,133 +399,6 @@ std::vector<Station> alongLength(
     return out;
 }
 
-bool viewClearInFront(
-    const CostGrid & grid,
-    const Footprint & footprint,
-    const Station & station,
-    double margin_m,
-    int max_cost)
-{
-    const double c = std::cos(footprint.yaw);
-    const double s = std::sin(footprint.yaw);
-    const double dx = station.x - footprint.x;
-    const double dy = station.y - footprint.y;
-    // Where the station stands along the ladder, kept on it, and on which side.
-    const double along =
-        std::clamp((dx * c) + (dy * s), -footprint.length / 2.0, footprint.length / 2.0);
-    const double across = (-dx * s) + (dy * c);
-    const double out = std::copysign((footprint.width / 2.0) + margin_m, across);
-    return clearLine(
-        grid,
-        {station.x, station.y},
-        {footprint.x + (along * c) - (out * s), footprint.y + (along * s) + (out * c)},
-        max_cost);
-}
-
-double Reach::to(double x, double y, double tolerance_m) const
-{
-    const auto cell = cellOf(origin_x, origin_y, resolution_m, width, height, x, y);
-    if (!cell)
-    {
-        return -1.0;
-    }
-    const auto [column, row] = *cell;
-    const auto span = static_cast<long>(std::ceil(std::max(tolerance_m, 0.0) / resolution_m));
-    double best = -1.0;
-    for (long r = std::max(row - span, 0L); r <= std::min(row + span, long{height} - 1); ++r)
-    {
-        for (long c = std::max(column - span, 0L); c <= std::min(column + span, long{width} - 1);
-             ++c)
-        {
-            const double off_m =
-                std::hypot(static_cast<double>(c - column), static_cast<double>(r - row))
-                * resolution_m;
-            const auto index = static_cast<std::size_t>((r * width) + c);
-            if (off_m > tolerance_m + 1e-9 || index >= walk_m.size() || walk_m[index] < 0.0F)
-            {
-                continue;
-            }
-            if (best < 0.0 || walk_m[index] < best)
-            {
-                best = walk_m[index];
-            }
-        }
-    }
-    return best;
-}
-
-Reach reachFrom(
-    const CostGrid & grid,
-    const std::array<double, 2> & robot,
-    int max_cost,
-    bool unknown_is_free,
-    double start_radius_m)
-{
-    Reach reach{
-        .origin_x = grid.origin_x,
-        .origin_y = grid.origin_y,
-        .resolution_m = grid.resolution_m,
-        .width = grid.width,
-        .height = grid.height,
-        .walk_m = {}};
-    const std::size_t cells = static_cast<std::size_t>(std::max(grid.width, 0))
-                              * static_cast<std::size_t>(std::max(grid.height, 0));
-    reach.walk_m.assign(cells, -1.0F);
-    const auto start = cellOf(
-        grid.origin_x,
-        grid.origin_y,
-        grid.resolution_m,
-        grid.width,
-        grid.height,
-        robot[0],
-        robot[1]);
-    if (cells == 0 || grid.data.size() < cells || !start)
-    {
-        return reach;
-    }
-    const long width = grid.width;
-    const auto index = [width](long column, long row) {
-        return static_cast<std::size_t>((row * width) + column);
-    };
-    OpenQueue open;
-    seedWalks(grid, *start, start_radius_m, reach.walk_m, open);
-    const auto passable = [&grid, max_cost, unknown_is_free](std::size_t cell) {
-        return grid.data[cell] < 0 ? unknown_is_free : grid.data[cell] <= max_cost;
-    };
-    constexpr std::array<std::array<long, 2>, 8> kSteps{
-        {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}};
-    const auto straight = static_cast<float>(grid.resolution_m);
-    const auto diagonal = static_cast<float>(grid.resolution_m * std::numbers::sqrt2);
-    while (!open.empty())
-    {
-        const auto [walk, cell] = open.top();
-        open.pop();
-        if (walk > reach.walk_m[cell])
-        {
-            continue;  // a shorter walk reached it since
-        }
-        const auto column = static_cast<long>(cell % static_cast<std::size_t>(width));
-        const auto row = static_cast<long>(cell / static_cast<std::size_t>(width));
-        for (const auto & [dc, dr] : kSteps)
-        {
-            const long c = column + dc;
-            const long r = row + dr;
-            if (c < 0 || r < 0 || c >= width || r >= grid.height || !passable(index(c, r)))
-            {
-                continue;
-            }
-            const float next = walk + ((dc != 0 && dr != 0) ? diagonal : straight);
-            float & known = reach.walk_m[index(c, r)];
-            if (known < 0.0F || next < known)
-            {
-                known = next;
-                open.emplace(next, index(c, r));
-            }
-        }
-    }
-    return reach;
-}
-
 std::vector<Station> walkingOrder(
     std::vector<Station> stations,
     const std::array<double, 2> & centre,
@@ -790,6 +472,25 @@ std::vector<Station> labelStations(
         }
     }
     return out;
+}
+
+std::size_t viewCount(Stance stance)
+{
+    return targetsFor(stance).size();
+}
+
+const char * presetOf(Posture posture)
+{
+    switch (posture)
+    {
+        case Posture::kLookUp:
+            return "look_up";
+        case Posture::kLookDown:
+            return "look_down";
+        case Posture::kNeutral:
+            break;
+    }
+    return "neutral";
 }
 
 }  // namespace sighthound_perception

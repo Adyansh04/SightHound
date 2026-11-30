@@ -41,18 +41,6 @@ double percentile(std::vector<double> values, double p)
     return values[k];
 }
 
-double wrapAngle(double a)
-{
-    return std::atan2(std::sin(a), std::cos(a));
-}
-
-/// The smaller angle between two headings of a line (modulo pi), rad.
-double lineAngleBetween(double a, double b)
-{
-    const double d = std::fmod(std::abs(a - b), std::numbers::pi);
-    return std::min(d, std::numbers::pi - d);
-}
-
 void require(bool ok, std::string_view name, double value)
 {
     if (!ok)
@@ -210,33 +198,6 @@ std::optional<Footprint> trimmedFootprint(
     }
     best->yaw = wrapAngle(best->yaw);
     return best;
-}
-
-Footprint stretchAlong(const Footprint & fit, const Footprint & other)
-{
-    const double c = std::cos(fit.yaw);
-    const double s = std::sin(fit.yaw);
-    const double oc = std::cos(other.yaw);
-    const double os = std::sin(other.yaw);
-    double low = -fit.length / 2.0;
-    double high = fit.length / 2.0;
-    for (const double a : {-other.length / 2.0, other.length / 2.0})
-    {
-        for (const double b : {-other.width / 2.0, other.width / 2.0})
-        {
-            // The other box's corner, along the fit's long side from the fit's centre.
-            const double along = ((other.x + (a * oc) - (b * os) - fit.x) * c)
-                                 + ((other.y + (a * os) + (b * oc) - fit.y) * s);
-            low = std::min(low, along);
-            high = std::max(high, along);
-        }
-    }
-    Footprint out = fit;
-    const double mid = (low + high) / 2.0;
-    out.x += mid * c;
-    out.y += mid * s;
-    out.length = high - low;
-    return out;
 }
 
 std::optional<double> topAboveFloor(

@@ -13,77 +13,10 @@
 #include <string>
 #include <vector>
 
-#include "sighthound_perception/ladder_fit.hpp"
+#include "sighthound_perception/footprint.hpp"
 
 namespace sighthound_perception
 {
-namespace
-{
-
-/// A rectangle's corners, map, m.
-std::array<std::array<double, 2>, 4> corners(const Footprint & r)
-{
-    const double c = std::cos(r.yaw);
-    const double s = std::sin(r.yaw);
-    std::array<std::array<double, 2>, 4> out{};
-    const std::array<std::array<double, 2>, 4> signs{{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}};
-    for (std::size_t k = 0; k < 4; ++k)
-    {
-        const double a = signs.at(k)[0] * r.length / 2.0;
-        const double b = signs.at(k)[1] * r.width / 2.0;
-        out.at(k) = {r.x + (a * c) - (b * s), r.y + (a * s) + (b * c)};
-    }
-    return out;
-}
-
-/// Whether the rectangles' corners, projected on an axis, leave a gap between them.
-bool separated(
-    const std::array<std::array<double, 2>, 4> & a,
-    const std::array<std::array<double, 2>, 4> & b,
-    double ax,
-    double ay)
-{
-    const auto span = [ax, ay](const std::array<std::array<double, 2>, 4> & pts) {
-        double low = (pts[0][0] * ax) + (pts[0][1] * ay);
-        double high = low;
-        for (const auto & p : pts)
-        {
-            const double v = (p[0] * ax) + (p[1] * ay);
-            low = std::min(low, v);
-            high = std::max(high, v);
-        }
-        return std::array<double, 2>{low, high};
-    };
-    const auto [a_low, a_high] = span(a);
-    const auto [b_low, b_high] = span(b);
-    return a_high < b_low || b_high < a_low;
-}
-
-}  // namespace
-
-bool contains(const Footprint & rect, double x, double y)
-{
-    const double dx = x - rect.x;
-    const double dy = y - rect.y;
-    const double c = std::cos(rect.yaw);
-    const double s = std::sin(rect.yaw);
-    return std::abs((dx * c) + (dy * s)) <= rect.length / 2.0
-           && std::abs((-dx * s) + (dy * c)) <= rect.width / 2.0;
-}
-
-bool overlaps(const Footprint & a, const Footprint & b)
-{
-    const auto ca = corners(a);
-    const auto cb = corners(b);
-    // Overlapping unless one of the four edge directions separates them.
-    const std::array<double, 2> yaws{a.yaw, b.yaw};
-    return std::ranges::none_of(yaws, [&ca, &cb](double yaw) {
-        const double c = std::cos(yaw);
-        const double s = std::sin(yaw);
-        return separated(ca, cb, c, s) || separated(ca, cb, -s, c);
-    });
-}
-
 std::vector<std::array<float, 3>> KeepoutGuard::filter(
     const std::string & id,
     const Footprint & box,
@@ -119,13 +52,38 @@ std::vector<std::array<float, 3>> KeepoutGuard::filter(
     return points;
 }
 
-void KeepoutGuard::keepOnly(const std::vector<std::string> & ids)
+void KeepoutGuard::keepOnly(const std::vector<std::string> & ids, double now_s)
 {
-    const auto gone = [&ids](const auto & entry) {
-        return std::find(ids.begin(), ids.end(), entry.first) == ids.end();
+    for (const std::string & id : ids)
+    {
+        absent_since_.erase(id);
+    }
+    std::vector<std::string> forgotten;
+    const auto check = [&](const std::string & id) {
+        if (std::ranges::find(ids, id) != ids.end())
+        {
+            return;
+        }
+        const double since = absent_since_.try_emplace(id, now_s).first->second;
+        if (now_s - since >= forget_after_s_)
+        {
+            forgotten.push_back(id);
+        }
     };
-    std::erase_if(last_box_, gone);
-    std::erase_if(exempt_, gone);
+    for (const auto & entry : last_box_)
+    {
+        check(entry.first);
+    }
+    for (const auto & entry : exempt_)
+    {
+        check(entry.first);
+    }
+    for (const std::string & id : forgotten)
+    {
+        last_box_.erase(id);
+        exempt_.erase(id);
+        absent_since_.erase(id);
+    }
 }
 
 }  // namespace sighthound_perception

@@ -21,10 +21,19 @@ TEST(LadderIds, GivesIdsInOrderAndKeepsThem)
     EXPECT_EQ(ids.idOf("O7"), "L1");
     EXPECT_EQ(ids.idOf("O3"), "L2");
     EXPECT_EQ(ids.idOf("O7"), "L1");
-    EXPECT_EQ(ids.objectOf("L2"), "O3");
-    EXPECT_FALSE(ids.objectOf("L3").has_value());
+    EXPECT_TRUE(ids.knows("O3"));
+    EXPECT_FALSE(ids.knows("O4"));
     // A new object after others: the next id, never one already given.
     EXPECT_EQ(ids.idOf("O1"), "L3");
+}
+
+TEST(LadderIds, AnIdPastWhatTheCounterCanFollowIsSkippedNotWrapped)
+{
+    LadderIds ids;
+    std::stringstream corrupt("O1 L2147483647\nO2 L4\n");
+    ids.restore(corrupt);
+    EXPECT_EQ(ids.size(), 1U);
+    EXPECT_EQ(ids.idOf("O3"), "L5");
 }
 
 TEST(LadderIds, HoldAcrossARestartThroughTheirFile)

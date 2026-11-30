@@ -11,14 +11,15 @@
 #include <optional>
 #include <vector>
 
+#include "sighthound_perception/footprint.hpp"
 #include "sighthound_perception/keepout.hpp"
-#include "sighthound_perception/ladder_fit.hpp"
-#include "sighthound_perception/stance.hpp"
 
 namespace sighthound_perception
 {
 namespace
 {
+
+constexpr double kForgetS = 5.0;
 
 std::vector<std::array<float, 3>> pointsOf(const Footprint & box)
 {
@@ -49,7 +50,7 @@ TEST(Overlaps, RotatedRectanglesBySeparatingAxes)
 
 TEST(KeepoutGuard, AKeepoutThatAppearsOnTheRobotLeavesItsFloorOutUntilItLeaves)
 {
-    KeepoutGuard guard;
+    KeepoutGuard guard(kForgetS);
     // A lying ladder's box confirmed while the robot stands with its nose over the box's edge.
     const Footprint box{.x = 6.2, .y = 5.6, .length = 3.2, .width = 1.4};
     Footprint robot{.x = 6.8, .y = 4.6, .length = 1.5, .width = 0.9, .yaw = std::numbers::pi / 2.0};
@@ -69,7 +70,7 @@ TEST(KeepoutGuard, AKeepoutThatAppearsOnTheRobotLeavesItsFloorOutUntilItLeaves)
 
 TEST(KeepoutGuard, ARobotWalkingIntoAKnownKeepoutGetsNoExemption)
 {
-    KeepoutGuard guard;
+    KeepoutGuard guard(kForgetS);
     const Footprint box{.x = 0.0, .y = 0.0, .length = 3.0, .width = 0.8};
     Footprint robot{.x = 0.0, .y = -2.0, .length = 1.5, .width = 0.9};
     EXPECT_EQ(guard.filter("L1", box, pointsOf(box), robot).size(), pointsOf(box).size());
@@ -79,16 +80,43 @@ TEST(KeepoutGuard, ARobotWalkingIntoAKnownKeepoutGetsNoExemption)
 
 TEST(KeepoutGuard, ARefitThatGrowsOntoTheRobotIsExemptAndForgottenLadderReset)
 {
-    KeepoutGuard guard;
+    KeepoutGuard guard(kForgetS);
     const Footprint robot{.x = 0.0, .y = -1.2, .length = 1.5, .width = 0.9};
     const Footprint small{.x = 0.0, .y = 0.0, .length = 3.0, .width = 0.6};
     const Footprint grown{.x = 0.0, .y = -0.3, .length = 3.0, .width = 1.4};
     EXPECT_EQ(guard.filter("L2", small, pointsOf(small), robot).size(), pointsOf(small).size());
     EXPECT_LT(guard.filter("L2", grown, pointsOf(grown), robot).size(), pointsOf(grown).size());
     // Without the robot's pose nothing new is exempt, and a forgotten ladder starts afresh.
-    guard.keepOnly({});
+    guard.keepOnly({}, 100.0);
+    guard.keepOnly({}, 100.0 + kForgetS);
     EXPECT_EQ(
         guard.filter("L2", grown, pointsOf(grown), std::nullopt).size(), pointsOf(grown).size());
+}
+
+TEST(KeepoutGuard, ALadderAbsentForAMomentKeepsItsBoxSoTheRobotGetsNoExemptionOnReturn)
+{
+    KeepoutGuard guard(kForgetS);
+    const Footprint box{.x = 0.0, .y = 0.0, .length = 3.0, .width = 0.8};
+    const Footprint robot{.x = 0.0, .y = -0.6, .length = 1.5, .width = 0.9};
+    // Known with the robot clear, then not covered for one tick (its stance flickered), then back
+    // while the robot overlaps it: it is the robot that walked in, not a box that came onto it.
+    const Footprint clear{.x = 0.0, .y = -3.0, .length = 1.5, .width = 0.9};
+    EXPECT_EQ(guard.filter("L1", box, pointsOf(box), clear).size(), pointsOf(box).size());
+    guard.keepOnly({}, 10.0);
+    EXPECT_EQ(guard.filter("L1", box, pointsOf(box), robot).size(), pointsOf(box).size());
+}
+
+TEST(KeepoutGuard, ALadderAbsentPastTheForgetTimeIsForgotten)
+{
+    KeepoutGuard guard(kForgetS);
+    const Footprint box{.x = 0.0, .y = 0.0, .length = 3.0, .width = 0.8};
+    const Footprint robot{.x = 0.0, .y = -0.6, .length = 1.5, .width = 0.9};
+    const Footprint clear{.x = 0.0, .y = -3.0, .length = 1.5, .width = 0.9};
+    EXPECT_EQ(guard.filter("L1", box, pointsOf(box), clear).size(), pointsOf(box).size());
+    guard.keepOnly({}, 10.0);
+    guard.keepOnly({}, 10.0 + kForgetS + 0.1);
+    // A box that appears on the robot is exempt again: the ladder is new to the guard.
+    EXPECT_LT(guard.filter("L1", box, pointsOf(box), robot).size(), pointsOf(box).size());
 }
 
 }  // namespace

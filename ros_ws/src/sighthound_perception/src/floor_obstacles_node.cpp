@@ -30,7 +30,11 @@
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 #include "sighthound_perception/floor_obstacles.hpp"
+#include "sighthound_perception/image_view.hpp"
+#include "sighthound_perception/node_support.hpp"
+#include "sighthound_perception/period_gate.hpp"
 #include "sighthound_perception/pinhole.hpp"
+#include "sighthound_perception/tf_support.hpp"
 
 namespace sighthound_perception
 {
@@ -67,22 +71,7 @@ PointCloud2 cloudOf(
     PointCloud2 cloud;
     cloud.header.frame_id = frame;
     cloud.header.stamp = stamp;
-    sensor_msgs::PointCloud2Modifier modifier(cloud);
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): the ROS API takes the fields so
-    modifier.setPointCloud2FieldsByString(1, "xyz");
-    modifier.resize(points.size());
-    sensor_msgs::PointCloud2Iterator<float> x(cloud, "x");
-    sensor_msgs::PointCloud2Iterator<float> y(cloud, "y");
-    sensor_msgs::PointCloud2Iterator<float> z(cloud, "z");
-    for (const Point3f & p : points)
-    {
-        *x = p[0];
-        *y = p[1];
-        *z = p[2];
-        ++x;
-        ++y;
-        ++z;
-    }
+    fillXyz(cloud, points);
     return cloud;
 }
 
@@ -93,7 +82,7 @@ struct DepthCamera
 {
     std::string name;
     CameraInfo::ConstSharedPtr info;
-    std::optional<rclcpp::Time> last;
+    PeriodGate gate;
     Persistence persistence;
     rclcpp::Subscription<Image>::SharedPtr depth_sub;
     rclcpp::Subscription<CameraInfo>::SharedPtr info_sub;
@@ -107,7 +96,7 @@ public:
     FloorObstaclesNode()
         : Node("floor_obstacles"), tf_buffer_(get_clock()), tf_listener_(tf_buffer_)
     {
-        rule_.stride_px = static_cast<int>(declare_parameter<int>("stride_px", rule_.stride_px));
+        rule_.stride_px = intParam(*this, "stride_px", rule_.stride_px, 1, 1000);
         rule_.min_range_m = declare_parameter<double>("min_range_m", rule_.min_range_m);
         rule_.max_range_m = declare_parameter<double>("max_range_m", rule_.max_range_m);
         const auto body = declare_parameter<std::vector<double>>("body_m", {0.65, 0.35});
@@ -118,21 +107,22 @@ public:
         rule_.body_m = {body[0], body[1]};
         rule_.floor_band_m = declare_parameter<double>("floor_band_m", rule_.floor_band_m);
         rule_.inlier_m = declare_parameter<double>("inlier_m", rule_.inlier_m);
-        rule_.iterations = static_cast<int>(declare_parameter<int>("iterations", rule_.iterations));
+        rule_.iterations = intParam(*this, "iterations", rule_.iterations, 1, 100000);
         rule_.min_inlier_share =
             declare_parameter<double>("min_inlier_share", rule_.min_inlier_share);
         rule_.min_floor_points =
-            static_cast<int>(declare_parameter<int>("min_floor_points", rule_.min_floor_points));
+            intParam(*this, "min_floor_points", rule_.min_floor_points, 3, 10'000'000);
         rule_.max_tilt_rad = declare_parameter<double>("max_tilt_rad", rule_.max_tilt_rad);
         rule_.min_height_m = declare_parameter<double>("min_height_m", rule_.min_height_m);
         rule_.max_height_m = declare_parameter<double>("max_height_m", rule_.max_height_m);
+        validate(rule_);
         base_frame_ = declare_parameter<std::string>("base_frame", "base_footprint");
         fixed_frame_ = declare_parameter<std::string>("fixed_frame", "odom");
-        period_s_ = declare_parameter<double>("period_s", period_s_);
+        const double period_s = declare_parameter<double>("period_s", 0.2);
         tf_timeout_s_ = declare_parameter<double>("tf_timeout_s", tf_timeout_s_);
         const double voxel_m = declare_parameter<double>("voxel_m", 0.05);
-        const auto window = static_cast<std::size_t>(declare_parameter<int>("window_images", 5));
-        const auto min_images = static_cast<std::size_t>(declare_parameter<int>("min_images", 3));
+        const std::size_t window = countParam(*this, "window_images", 5);
+        const std::size_t min_images = countParam(*this, "min_images", 3);
         const auto depth_topic =
             declare_parameter<std::string>("depth_topic", "aligned_depth_to_color/image_raw");
         const auto info_topic = declare_parameter<std::string>("info_topic", "color/camera_info");
@@ -144,7 +134,7 @@ public:
             auto & camera = cameras_.emplace_back(std::make_unique<DepthCamera>(DepthCamera{
                 .name = name,
                 .info = nullptr,
-                .last = std::nullopt,
+                .gate = PeriodGate(period_s),
                 .persistence = Persistence(voxel_m, window, min_images),
                 .depth_sub = nullptr,
                 .info_sub = nullptr,
@@ -171,18 +161,9 @@ private:
     std::optional<tf2::Transform> transform(
         const std::string & target, const std::string & source, const rclcpp::Time & stamp)
     {
-        try
-        {
-            tf2::Transform t;
-            tf2::fromMsg(
-                tf_buffer_
-                    .lookupTransform(
-                        target, source, stamp, rclcpp::Duration::from_seconds(tf_timeout_s_))
-                    .transform,
-                t);
-            return t;
-        }
-        catch (const tf2::TransformException & error)
+        std::string error;
+        auto found = lookupAt(tf_buffer_, target, source, stamp, tf_timeout_s_, error);
+        if (!found)
         {
             RCLCPP_WARN_THROTTLE(
                 get_logger(),
@@ -190,24 +171,35 @@ private:
                 5000,
                 "%s not placed: %s",
                 source.c_str(),
-                error.what());
-            return std::nullopt;
+                error.c_str());
         }
+        return found;
     }
 
     void onDepth(DepthCamera & camera, const Image & image)
     {
-        if (camera.info == nullptr || image.encoding != "16UC1" || image.is_bigendian != 0
-            || image.step != image.width * sizeof(std::uint16_t))
+        if (camera.info == nullptr)
         {
+            return;
+        }
+        const std::optional<std::span<const std::uint16_t>> depth = depthMillimetres(refOf(image));
+        const std::optional<Pinhole> pinhole =
+            pinholeFor(intrinsicsOf(*camera.info), image.width, image.height);
+        if (!depth || !pinhole)
+        {
+            RCLCPP_WARN_THROTTLE(
+                get_logger(),
+                *get_clock(),
+                5000,
+                "%s: depth image or camera info unusable (16UC1 of the info's size expected)",
+                camera.name.c_str());
             return;
         }
         const rclcpp::Time stamp(image.header.stamp, get_clock()->get_clock_type());
-        if (camera.last && (stamp - *camera.last).seconds() < period_s_)
+        if (!camera.gate.pass(stamp.seconds()))
         {
             return;
         }
-        camera.last = stamp;
         // Where the camera was at this image's own stamp: the trunk's attitude with it.
         const auto base_from_camera = transform(base_frame_, image.header.frame_id, stamp);
         const auto fixed_from_base = transform(fixed_frame_, base_frame_, stamp);
@@ -215,19 +207,8 @@ private:
         {
             return;
         }
-        const Pinhole pinhole{
-            .fx = camera.info->k[0],
-            .fy = camera.info->k[4],
-            .cx = camera.info->k[2],
-            .cy = camera.info->k[5],
-            .width = static_cast<int>(image.width),
-            .height = static_cast<int>(image.height)};
-        const std::span<const std::uint16_t> depth(
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the image's bytes as uint16
-            reinterpret_cast<const std::uint16_t *>(image.data.data()),
-            image.data.size() / sizeof(std::uint16_t));
         const std::vector<Point3f> points =
-            backProject(depth, pinhole, rowMajor(*base_from_camera), rule_);
+            backProject(*depth, *pinhole, rowMajor(*base_from_camera), rule_);
         const std::optional<Plane> floor = fitFloor(points, rule_, seed_++);
         if (!floor)
         {
@@ -259,7 +240,6 @@ private:
     FloorRule rule_;
     std::string base_frame_;
     std::string fixed_frame_;
-    double period_s_ = 0.2;  // Seconds between a camera's images taken in.
     // How long to wait for TF at an image's stamp, s: the listener's own thread fills the buffer.
     double tf_timeout_s_ = 0.05;
     std::uint32_t seed_ = 1;  // The floor fits' random tries, replayable from a bag.

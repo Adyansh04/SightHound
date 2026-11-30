@@ -14,6 +14,7 @@
 #include <deque>
 #include <format>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -24,11 +25,13 @@
 #include <sensor_msgs/msg/camera_info.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/point_cloud2.hpp>
-#include <sensor_msgs/point_cloud2_iterator.hpp>
 #include <vision_msgs/msg/label_info.hpp>
 #include <vision_msgs/msg/vision_class.hpp>
 
 #include "sighthound_perception/floor_obstacles.hpp"
+#include "sighthound_perception/image_view.hpp"
+#include "sighthound_perception/node_support.hpp"
+#include "sighthound_perception/pending_requests.hpp"
 #include "sighthound_perception/pinhole.hpp"
 #include "sighthound_perception/semantic_mask.hpp"
 
@@ -48,7 +51,7 @@ struct SemanticCamera
     CameraInfo::ConstSharedPtr info;
     Image::ConstSharedPtr color;
     std::deque<Image::ConstSharedPtr> depths;  // the newest few, to pair with a colour image
-    bool busy = false;                         // a request is out
+    std::optional<std::int64_t> request;       // the request that is out, if any
     rclcpp::Subscription<CameraInfo>::SharedPtr info_sub;
     rclcpp::Subscription<Image>::SharedPtr color_sub;
     rclcpp::Subscription<Image>::SharedPtr depth_sub;
@@ -66,11 +69,21 @@ public:
         {
             throw std::invalid_argument("prompts: 1 to 254 phrases, one class each");
         }
-        stride_ = static_cast<int>(declare_parameter<int>("stride_px", stride_));
+        stride_ = intParam(*this, "stride_px", stride_, 1, 1000);
         min_score_ = static_cast<float>(declare_parameter<double>("min_score", 0.4));
         min_range_m_ = declare_parameter<double>("min_range_m", min_range_m_);
         max_range_m_ = declare_parameter<double>("max_range_m", max_range_m_);
+        segment_timeout_s_ = declare_parameter<double>("segment_timeout_s", segment_timeout_s_);
+        const std::size_t depth_history = countParam(*this, "depth_history", 8);
         const double period_s = declare_parameter<double>("period_s", 0.3);
+        if (min_score_ < 0.0F || min_score_ > 1.0F || min_range_m_ < 0.0
+            || max_range_m_ <= min_range_m_ || segment_timeout_s_ <= 0.0 || period_s <= 0.0
+            || depth_history < 1)
+        {
+            throw std::invalid_argument(
+                "semantic_masks: min_score in [0, 1], 0 <= min_range_m < max_range_m, positive "
+                "period_s and segment_timeout_s, depth_history of at least 1");
+        }
         const auto color_topic = declare_parameter<std::string>("color_topic", "color/image_raw");
         const auto depth_topic =
             declare_parameter<std::string>("depth_topic", "aligned_depth_to_color/image_raw");
@@ -97,9 +110,9 @@ public:
             self->depth_sub = create_subscription<Image>(
                 std::format("{}/{}", ns, depth_topic),
                 rclcpp::SensorDataQoS(),
-                [self](const Image::ConstSharedPtr & image) {
+                [self, depth_history](const Image::ConstSharedPtr & image) {
                     self->depths.push_back(image);
-                    while (self->depths.size() > 8)
+                    while (self->depths.size() > depth_history)
                     {
                         self->depths.pop_front();
                     }
@@ -133,8 +146,37 @@ private:
         return info;
     }
 
+    /// Gives up on requests that have waited past segment_timeout_s: a restarted SAM server never
+    /// answers them, and the camera would wait for ever.
+    void dropLate()
+    {
+        for (const std::int64_t id : pending_.takeExpired(steadySeconds(), segment_timeout_s_))
+        {
+            segment_client_->remove_pending_request(id);
+            for (const auto & camera : cameras_)
+            {
+                if (camera->request == id)
+                {
+                    camera->request.reset();
+                    RCLCPP_WARN(
+                        get_logger(),
+                        "%s: SAM 3.1 did not answer within %.1f s",
+                        camera->name.c_str(),
+                        segment_timeout_s_);
+                }
+            }
+        }
+    }
+
+    static double steadySeconds()
+    {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+    }
+
     void segmentEach()
     {
+        dropLate();
         if (!segment_client_->service_is_ready())
         {
             RCLCPP_WARN_THROTTLE(
@@ -143,7 +185,7 @@ private:
         }
         for (const auto & camera : cameras_)
         {
-            if (camera->busy || camera->color == nullptr || camera->info == nullptr)
+            if (camera->request || camera->color == nullptr || camera->info == nullptr)
             {
                 continue;
             }
@@ -156,9 +198,8 @@ private:
                     depth = d;
                 }
             }
-            if (depth == nullptr || depth->encoding != "16UC1"
-                || depth->step != depth->width * sizeof(std::uint16_t)
-                || depth->width != camera->color->width || depth->height != camera->color->height)
+            if (depth == nullptr || depth->width != camera->color->width
+                || depth->height != camera->color->height)
             {
                 continue;
             }
@@ -166,17 +207,22 @@ private:
             request->image = *camera->color;
             request->prompts = prompts_;
             request->min_score = min_score_;
-            camera->busy = true;
             SemanticCamera * self = camera.get();
             const Image::ConstSharedPtr color = camera->color;
-            segment_client_->async_send_request(
+            const auto sent = segment_client_->async_send_request(
                 request,
                 [this, self, color, depth](
-                    // NOLINTNEXTLINE(performance-unnecessary-value-param): rclcpp matches this exact signature
+                    // NOLINTNEXTLINE(performance-unnecessary-value-param): rclcpp's signature
                     rclcpp::Client<SegmentObjects>::SharedFuture future) {
-                    self->busy = false;
+                    if (self->request)
+                    {
+                        pending_.remove(*self->request);
+                    }
+                    self->request.reset();
                     publish(*self, *color, *depth, *future.get());
                 });
+            camera->request = sent.request_id;
+            pending_.add(sent.request_id, steadySeconds());
             camera->color.reset();  // each image once
         }
     }
@@ -209,7 +255,7 @@ private:
                 ++k;
             }
             const auto & mask = segment.mask;
-            if (k == prompts_.size() || mask.encoding != "mono8" || mask.step < mask.width)
+            if (k == prompts_.size() || !isMask(refOf(mask)))
             {
                 continue;
             }
@@ -234,21 +280,24 @@ private:
         const auto width = static_cast<int>(color.width);
         const auto height = static_cast<int>(color.height);
         const std::vector<std::uint8_t> labels = labelMask(width, height, stride_, instances);
-        const Pinhole pinhole{
-            .fx = camera.info->k[0],
-            .fy = camera.info->k[4],
-            .cx = camera.info->k[2],
-            .cy = camera.info->k[5],
-            .width = width,
-            .height = height};
-        const std::span<const std::uint16_t> depth_mm(
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the image's bytes as uint16
-            reinterpret_cast<const std::uint16_t *>(depth.data.data()),
-            depth.data.size() / sizeof(std::uint16_t));
+        const std::optional<Pinhole> pinhole =
+            pinholeFor(intrinsicsOf(*camera.info), color.width, color.height);
+        const std::optional<std::span<const std::uint16_t>> depth_mm =
+            depthMillimetres(refOf(depth));
+        if (!pinhole || !depth_mm)
+        {
+            RCLCPP_WARN_THROTTLE(
+                get_logger(),
+                *get_clock(),
+                10000,
+                "%s: camera info or depth image unusable (16UC1 of the image's size expected)",
+                camera.name.c_str());
+            return;
+        }
         const std::vector<Point3f> points =
-            organisedPoints(depth_mm, pinhole, stride_, min_range_m_, max_range_m_);
-        const auto cols = static_cast<std::uint32_t>(width / std::max(stride_, 1));
-        const auto rows = static_cast<std::uint32_t>(height / std::max(stride_, 1));
+            organisedPoints(*depth_mm, *pinhole, stride_, min_range_m_, max_range_m_);
+        const auto cols = static_cast<std::uint32_t>(width / stride_);
+        const auto rows = static_cast<std::uint32_t>(height / stride_);
 
         Image mask;
         mask.header = color.header;
@@ -261,34 +310,21 @@ private:
 
         PointCloud2 cloud;
         cloud.header = color.header;
-        sensor_msgs::PointCloud2Modifier modifier(cloud);
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): the ROS API takes the fields so
-        modifier.setPointCloud2FieldsByString(1, "xyz");
-        modifier.resize(points.size());
+        fillXyz(cloud, points);
         cloud.height = rows;
         cloud.width = cols;
         cloud.row_step = cols * cloud.point_step;
         cloud.is_dense = false;
-        sensor_msgs::PointCloud2Iterator<float> x(cloud, "x");
-        sensor_msgs::PointCloud2Iterator<float> y(cloud, "y");
-        sensor_msgs::PointCloud2Iterator<float> z(cloud, "z");
-        for (const Point3f & p : points)
-        {
-            *x = p[0];
-            *y = p[1];
-            *z = p[2];
-            ++x;
-            ++y;
-            ++z;
-        }
         camera.points_pub->publish(cloud);
     }
 
     std::vector<std::string> prompts_;
-    int stride_ = 4;             // Every n-th pixel: 212 x 120 cells of an 848 x 480 image.
-    float min_score_ = 0.4F;     // SAM 3.1's score below which an instance is left out.
-    double min_range_m_ = 0.28;  // The RealSense's nearest depth, m.
-    double max_range_m_ = 3.0;   // Farther depth is too coarse to place a class on, m.
+    int stride_ = 4;                   // Every n-th pixel: 212 x 120 cells of an 848 x 480 image.
+    float min_score_ = 0.4F;           // SAM 3.1's score below which an instance is left out.
+    double min_range_m_ = 0.4;         // The RealSense's nearest depth, m.
+    double max_range_m_ = 3.0;         // Farther depth is too coarse to place a class on, m.
+    double segment_timeout_s_ = 10.0;  // A request waits this long for SAM 3.1, s.
+    PendingRequests pending_;
     rclcpp::Client<SegmentObjects>::SharedPtr segment_client_;
     rclcpp::Publisher<LabelInfo>::SharedPtr label_info_pub_;
     std::vector<std::unique_ptr<SemanticCamera>> cameras_;

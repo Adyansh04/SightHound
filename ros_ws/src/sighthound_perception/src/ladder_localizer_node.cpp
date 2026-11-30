@@ -44,10 +44,12 @@
 #include <utility>
 #include <vector>
 
+#include "sighthound_perception/image_view.hpp"
 #include "sighthound_perception/ladder_fit.hpp"
-#include "sighthound_perception/ladder_merge.hpp"
+#include "sighthound_perception/ladder_msgs.hpp"
 #include "sighthound_perception/masked_view.hpp"
 #include "sighthound_perception/model_match.hpp"
+#include "sighthound_perception/node_support.hpp"
 #include "sighthound_perception/pinhole.hpp"
 #include "sighthound_perception/stance.hpp"
 
@@ -67,51 +69,8 @@ using SteadyClock = std::chrono::steady_clock;
 namespace
 {
 
-/// The pixels of an image message as a cv::Mat, no copy; empty for another type or a short buffer.
-cv::Mat pixelsOf(const Image & image, int type, const char * encoding)
-{
-    const auto row_bytes =
-        static_cast<std::size_t>(image.width) * static_cast<std::size_t>(CV_ELEM_SIZE(type));
-    if (image.encoding != encoding || image.height == 0 || image.step < row_bytes
-        || image.data.size() < static_cast<std::size_t>(image.step) * image.height)
-    {
-        return {};
-    }
-    // cv::Mat has no read-only view; the message outlives the Mat and is only read through it.
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-    auto * pixels = const_cast<std::uint8_t *>(image.data.data());
-    return {
-        static_cast<int>(image.height), static_cast<int>(image.width), type, pixels, image.step};
-}
-
-/// Depth in metres from a 16UC1 (millimetres, as RealSense and lidar_depth send it) or 32FC1
-/// (metres) image; empty for any other encoding.
-cv::Mat depthMetres(const Image & depth)
-{
-    cv::Mat metres = pixelsOf(depth, CV_32FC1, "32FC1");
-    if (!metres.empty())
-    {
-        return metres;
-    }
-    const cv::Mat millimetres = pixelsOf(depth, CV_16UC1, "16UC1");
-    cv::Mat converted;
-    if (!millimetres.empty())
-    {
-        millimetres.convertTo(converted, CV_32FC1, 0.001);
-    }
-    return converted;
-}
-
-Pinhole pinholeOf(const CameraInfo & info)
-{
-    return {
-        .fx = info.k[0],
-        .fy = info.k[4],
-        .cx = info.k[2],
-        .cy = info.k[5],
-        .width = static_cast<int>(info.width),
-        .height = static_cast<int>(info.height)};
-}
+constexpr auto kFramePoll = std::chrono::milliseconds(50);   // Between looks for fresh frames.
+constexpr auto kReplyPoll = std::chrono::milliseconds(100);  // Between looks for SAM 3.1's reply.
 
 Point3 toPoint(const tf2::Vector3 & v)
 {
@@ -164,6 +123,12 @@ bool newer(const Image::ConstSharedPtr & image, const rclcpp::Time & since)
     return image != nullptr && rclcpp::Time(image->header.stamp, since.get_clock_type()) >= since;
 }
 
+/// A frame's stamp, s.
+double secondsOf(const Image::ConstSharedPtr & image)
+{
+    return rclcpp::Time(image->header.stamp).seconds();
+}
+
 }  // namespace
 
 /// One camera the localizer looks through.
@@ -206,10 +171,8 @@ struct CameraView
 class LadderLocalizerNode : public rclcpp::Node
 {
 public:
-    explicit LadderLocalizerNode(const rclcpp::NodeOptions & options = rclcpp::NodeOptions())
-        : rclcpp::Node("ladder_localizer", options)
-        , tf_buffer_(get_clock())
-        , tf_listener_(tf_buffer_)
+    LadderLocalizerNode()
+        : rclcpp::Node("ladder_localizer"), tf_buffer_(get_clock()), tf_listener_(tf_buffer_)
     {
         loadFitParameters();
         map_frame_ = declare_parameter<std::string>("map_frame", "map");
@@ -221,15 +184,17 @@ public:
         frame_timeout_s_ = declare_parameter<double>("frame_timeout_s", 3.0);
         segment_timeout_s_ = declare_parameter<double>("segment_timeout_s", 10.0);
         tf_timeout_s_ = declare_parameter<double>("tf_timeout_s", 0.5);
-        erode_px_ = static_cast<int>(declare_parameter<int>("mask_erode_px", 3));
-        top_band_px_ = static_cast<int>(declare_parameter<int>("top_band_px", 2));
-        top_edge_px_ = static_cast<int>(declare_parameter<int>("top_edge_px", 2));
+        max_pair_s_ = declare_parameter<double>("max_pair_s", max_pair_s_);
+        erode_px_ = intParam(*this, "mask_erode_px", 3, 0, 1000);
+        top_band_px_ = intParam(*this, "top_band_px", 2, 0, 1000);
+        top_edge_px_ = intParam(*this, "top_edge_px", 2, 0, 1000);
         if (prompts_.empty() || frame_timeout_s_ <= 0.0 || segment_timeout_s_ <= 0.0
-            || erode_px_ < 0 || top_band_px_ < 0 || top_edge_px_ < 0)
+            || tf_timeout_s_ < 0.0 || settle_s_ < 0.0 || max_pair_s_ < 0.0 || min_score_ < 0.0F
+            || min_score_ > 1.0F)
         {
             throw std::invalid_argument(
-                "ladder_localizer: prompts must not be empty, timeouts must be positive and "
-                "pixel counts must not be negative");
+                "ladder_localizer: prompts must not be empty, timeouts positive, settle_s and "
+                "max_pair_s not negative, min_score in [0, 1]");
         }
 
         frames_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
@@ -290,7 +255,7 @@ private:
         fit_.low_band_m = declare_parameter<double>("low_band_m", fit_.low_band_m);
         fit_.trim_percent = declare_parameter<double>("trim_percent", fit_.trim_percent);
         fit_.yaw_step_rad = kDegToRad * declare_parameter<double>("yaw_step_deg", 2.0);
-        fit_.min_points = static_cast<std::size_t>(declare_parameter<int>("min_points", 30));
+        fit_.min_points = countParam(*this, "min_points", fit_.min_points);
         fit_.converged_centre_m =
             declare_parameter<double>("converged_centre_m", fit_.converged_centre_m);
         fit_.converged_yaw_rad = kDegToRad * declare_parameter<double>("converged_yaw_deg", 5.0);
@@ -298,10 +263,9 @@ private:
             declare_parameter<double>("converged_size_ratio", fit_.converged_size_ratio);
         fit_.converged_min_move_m =
             declare_parameter<double>("converged_min_move_m", fit_.converged_min_move_m);
-        fit_.converged_steps = static_cast<std::size_t>(
-            declare_parameter<int>("converged_steps", static_cast<int>(fit_.converged_steps)));
+        fit_.converged_steps = countParam(*this, "converged_steps", fit_.converged_steps);
         fit_.unconfirmed_after =
-            static_cast<std::size_t>(declare_parameter<int>("unconfirmed_after_views", 2));
+            countParam(*this, "unconfirmed_after_views", fit_.unconfirmed_after);
         fit_.phantom_max_m = declare_parameter<double>("phantom_max_m", fit_.phantom_max_m);
         fit_.two_ladders_width_m =
             declare_parameter<double>("two_ladders_width_m", fit_.two_ladders_width_m);
@@ -313,7 +277,7 @@ private:
         stance_.lying_min_length_m =
             declare_parameter<double>("lying_min_length_m", stance_.lying_min_length_m);
         stance_.min_observations =
-            static_cast<std::uint32_t>(declare_parameter<int>("stance_min_views", 2));
+            static_cast<std::uint32_t>(countParam(*this, "stance_min_views", 2));
         validate(stance_);
         loadMatchParameters();
     }
@@ -323,14 +287,10 @@ private:
     {
         match_.voxel_m = declare_parameter<double>("match.voxel_m", match_.voxel_m);
         match_.reach_m = declare_parameter<double>("match.reach_m", match_.reach_m);
-        match_.min_points = static_cast<std::size_t>(
-            declare_parameter<int>("match.min_points", static_cast<int>(match_.min_points)));
-        match_.max_points = static_cast<std::size_t>(
-            declare_parameter<int>("match.max_points", static_cast<int>(match_.max_points)));
-        match_.coarse_steps = static_cast<std::size_t>(
-            declare_parameter<int>("match.coarse_steps", static_cast<int>(match_.coarse_steps)));
-        match_.fine_steps = static_cast<std::size_t>(
-            declare_parameter<int>("match.fine_steps", static_cast<int>(match_.fine_steps)));
+        match_.min_points = countParam(*this, "match.min_points", match_.min_points);
+        match_.max_points = countParam(*this, "match.max_points", match_.max_points);
+        match_.coarse_steps = countParam(*this, "match.coarse_steps", match_.coarse_steps);
+        match_.fine_steps = countParam(*this, "match.fine_steps", match_.fine_steps);
         match_.pair_start_m = declare_parameter<double>("match.pair_start_m", match_.pair_start_m);
         match_.pair_end_m = declare_parameter<double>("match.pair_end_m", match_.pair_end_m);
         match_.trim = declare_parameter<double>("match.trim", match_.trim);
@@ -348,15 +308,14 @@ private:
             "match.leaning_types", match_.leaning_types);
         match_.max_error_m = declare_parameter<double>("match.max_error_m", match_.max_error_m);
         match_.min_margin_m = declare_parameter<double>("match.min_margin_m", match_.min_margin_m);
-        match_.min_stations = static_cast<std::size_t>(
-            declare_parameter<int>("match.min_stations", static_cast<int>(match_.min_stations)));
+        match_.min_stations = countParam(*this, "match.min_stations", match_.min_stations);
         match_.station_gap_m =
             declare_parameter<double>("match.station_gap_m", match_.station_gap_m);
         validate(match_);
         const auto dir =
             declare_parameter<std::string>("models_dir", "/sighthound/data/assets/ladders/models");
         std::vector<std::string> skipped;
-        library_ = loadLibrary(dir, match_, skipped);
+        library_ = loadLibrary(dir, match_.voxel_m, match_.reach_m, skipped);
         for (const std::string & note : skipped)
         {
             RCLCPP_WARN(get_logger(), "Model library: %s", note.c_str());
@@ -394,8 +353,20 @@ private:
                     names[i]));
             }
             camera.height_from_top = declare_parameter<bool>(names[i] + ".height_from_top", false);
-            camera.window.min_m = declare_parameter<double>(names[i] + ".min_depth_m", 0.28);
-            camera.window.max_m = declare_parameter<double>(names[i] + ".max_depth_m", 3.0);
+            // No default: the depths differ per camera, and the file names each one's.
+            camera.window.min_m =
+                declare_parameter(names[i] + ".min_depth_m", rclcpp::PARAMETER_DOUBLE)
+                    .get<double>();
+            camera.window.max_m =
+                declare_parameter(names[i] + ".max_depth_m", rclcpp::PARAMETER_DOUBLE)
+                    .get<double>();
+            if (!(camera.window.min_m >= 0.0 && camera.window.max_m > camera.window.min_m))
+            {
+                throw std::invalid_argument(std::format(
+                    "ladder_localizer: {}'s depth window must satisfy 0 <= min_depth_m < "
+                    "max_depth_m",
+                    names[i]));
+            }
             // Best effort with a short queue: only the newest frame of each kind is kept.
             subscriptions_.push_back(create_subscription<Image>(
                 std::format("{}/{}", ns, color_topic),
@@ -464,19 +435,30 @@ private:
         }
         const std::string id = handle->get_goal()->id;
         busy_.store(false, std::memory_order_release);
-        if (handle->is_canceling())
+        try
         {
-            result->success = false;
-            result->message = "cancelled";
-            handle->canceled(result);
+            if (handle->is_canceling())
+            {
+                result->success = false;
+                result->message = "cancelled";
+                handle->canceled(result);
+            }
+            else if (result->success)
+            {
+                handle->succeed(result);
+            }
+            else
+            {
+                handle->abort(result);
+            }
         }
-        else if (result->success)
+        catch (const std::exception & error)
         {
-            handle->succeed(result);
-        }
-        else
-        {
-            handle->abort(result);
+            // The context went down mid-goal: nobody is left to answer, and an exception out of
+            // this thread would end the process.
+            RCLCPP_WARN(
+                get_logger(), "ObserveLadder %s: no result sent: %s", id.c_str(), error.what());
+            return;
         }
         RCLCPP_INFO(get_logger(), "ObserveLadder %s: %s", id.c_str(), result->message.c_str());
     }
@@ -552,13 +534,13 @@ private:
         const std::size_t before = fit->points();
         fit->addView(cameras, tops);
         const std::optional<ModelMatch> match = matchFor(goal.id, *fit, notes);
-        const Ladder local = localEntry(*entry, *fit, match);
+        const Ladder local = ladderFromFit(*entry, *fit, match);
         publishLocal(local);
         publishCrop(goal.id, local, chosen);
         result.ladder = mergeLocal(*entry, local);
         result.points_added = static_cast<std::uint32_t>(fit->points() - before);
         result.success = true;
-        result.message = summary(goal.id, *fit, notes);
+        result.message = describeFit(goal.id, *fit, notes);
     }
 
     /// The fit's points matched against the model library once it has a fit; a note says how.
@@ -659,7 +641,9 @@ private:
     std::vector<CameraView> waitForFrames(
         const std::shared_ptr<GoalHandle> & handle, const rclcpp::Time & since)
     {
-        const auto deadline = SteadyClock::now() + std::chrono::duration<double>(frame_timeout_s_);
+        // On the node's clock, like `since`: at a real-time factor below one, wall seconds are
+        // fewer simulated ones than the frames need.
+        const rclcpp::Time deadline = now() + rclcpp::Duration::from_seconds(frame_timeout_s_);
         std::vector<CameraView> views;
         while (rclcpp::ok() && !handle->is_canceling())
         {
@@ -670,7 +654,9 @@ private:
                 {
                     const LocalizerCamera & camera = cameras_[i];
                     if (newer(camera.color, since) && newer(camera.depth, since)
-                        && camera.info != nullptr)
+                        && camera.info != nullptr
+                        && framesPaired(
+                            secondsOf(camera.color), secondsOf(camera.depth), max_pair_s_))
                     {
                         views.push_back(
                             {.camera = i,
@@ -682,11 +668,11 @@ private:
                     }
                 }
             }
-            if (views.size() == cameras_.size() || SteadyClock::now() > deadline)
+            if (views.size() == cameras_.size() || now() > deadline)
             {
                 break;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            std::this_thread::sleep_for(kFramePoll);
         }
         return views;
     }
@@ -746,7 +732,7 @@ private:
             SteadyClock::now() + std::chrono::duration<double>(segment_timeout_s_);
         for (std::size_t i = 0; i < pending.size(); ++i)
         {
-            while (pending[i].wait_for(std::chrono::milliseconds(100)) != std::future_status::ready)
+            while (pending[i].wait_for(kReplyPoll) != std::future_status::ready)
             {
                 if (SteadyClock::now() > deadline || handle->is_canceling() || !rclcpp::ok())
                 {
@@ -779,17 +765,19 @@ private:
         std::vector<std::string> & notes) const
     {
         const LocalizerCamera & camera = cameras_[view.camera];
-        const Pinhole pinhole = pinholeOf(*view.info);
-        const cv::Mat depth = depthMetres(*view.depth);
-        if (depth.empty() || depth.cols != pinhole.width || depth.rows != pinhole.height
-            || view.color->width != view.info->width || view.color->height != view.info->height)
+        const std::optional<Pinhole> intrinsics =
+            pinholeFor(intrinsicsOf(*view.info), view.color->width, view.color->height);
+        const cv::Mat depth = depthMetres(refOf(*view.depth));
+        if (!intrinsics || depth.empty() || depth.cols != intrinsics->width
+            || depth.rows != intrinsics->height)
         {
             notes.push_back(std::format(
-                "{}: depth ({}) not aligned to the colour frame",
+                "{}: depth ({}) or camera info not aligned to the colour frame",
                 camera.name,
                 view.depth->encoding));
             return;
         }
+        const Pinhole & pinhole = *intrinsics;
         const Point3 origin = toPoint(view.map_from_camera.getOrigin());
         const Point3 axis = toPoint(view.map_from_camera.getBasis() * tf2::Vector3(0.0, 0.0, 1.0));
         const double half_fov_rad = std::min(
@@ -805,7 +793,7 @@ private:
                     static_cast<int>(segment.roi.y_offset),
                     static_cast<int>(segment.roi.width),
                     static_cast<int>(segment.roi.height)),
-                .mask = pixelsOf(segment.mask, CV_8UC1, "mono8")};
+                .mask = pixelsOf(refOf(segment.mask), CV_8UC1, "mono8")};
             if (mask.mask.empty())
             {
                 continue;
@@ -852,77 +840,6 @@ private:
         cameras.push_back(std::move(candidates[*picked]));
     }
 
-    /// The ladder as its local fit has it: the fit's pose, size, stance and model match once it
-    /// has a fit, its views and doubts always.
-    [[nodiscard]] static Ladder localEntry(
-        const Ladder & entry, const LadderFit & fit, const std::optional<ModelMatch> & match)
-    {
-        Ladder local = entry;
-        local.model.clear();
-        local.model_error = 0.0F;
-        local.model_margin = 0.0F;
-        local.model_pose = geometry_msgs::msg::Pose();
-        local.label_position = geometry_msgs::msg::Point();
-        local.label_normal = geometry_msgs::msg::Vector3();
-        local.local_flags = fit.flags();
-        local.stance = Ladder::STANCE_UNKNOWN;
-        local.stance_confidence = 0.0F;
-        local.stance_source = Ladder::STANCE_FROM_SHAPE;
-        local.pose_source = Ladder::POSE_MAP;
-        local.local_views = 0;
-        local.converged = false;
-        const std::optional<LadderEstimate> & estimate = fit.estimate();
-        if (!estimate)
-        {
-            return local;
-        }
-        const Footprint & footprint = estimate->footprint;
-        local.pose.position.x = footprint.x;
-        local.pose.position.y = footprint.y;
-        local.pose.position.z = estimate->floor_z + (estimate->height_m / 2.0);
-        tf2::Quaternion heading;
-        heading.setRPY(0.0, 0.0, footprint.yaw);
-        local.pose.orientation = tf2::toMsg(heading);
-        local.size.x = footprint.length;
-        local.size.y = footprint.width;
-        local.size.z = estimate->height_m;
-        local.pose_source = Ladder::POSE_LOCAL;
-        local.local_views = static_cast<std::uint8_t>(std::min<std::size_t>(estimate->views, 255));
-        local.converged = estimate->converged;
-        local.height_is_lower_bound = estimate->height_is_lower_bound;
-        local.stance = static_cast<std::uint8_t>(estimate->stance.stance);
-        local.stance_confidence = static_cast<float>(estimate->stance.confidence);
-        if (match)
-        {
-            // No rival with other facts: the margin is reported as 1 m.
-            local.model = match->model;
-            local.model_error = static_cast<float>(match->ranked.front().error_m);
-            local.model_margin = static_cast<float>(std::min(match->margin_m, 1.0));
-            if (!match->model.empty())
-            {
-                const Placement & pose = match->ranked.front().pose;
-                const auto & r = pose.rotation;
-                tf2::Quaternion rotation;
-                tf2::Matrix3x3(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8])
-                    .getRotation(rotation);
-                local.model_pose.position.x = pose.translation[0];
-                local.model_pose.position.y = pose.translation[1];
-                local.model_pose.position.z = pose.translation[2];
-                local.model_pose.orientation = tf2::toMsg(rotation);
-                if (match->label)
-                {
-                    local.label_position.x = match->label->centre.x;
-                    local.label_position.y = match->label->centre.y;
-                    local.label_position.z = match->label->centre.z;
-                    local.label_normal.x = match->label->normal.x;
-                    local.label_normal.y = match->label->normal.y;
-                    local.label_normal.z = match->label->normal.z;
-                }
-            }
-        }
-        return local;
-    }
-
     /// Publishes the view's crop round the ladder for the stance checker: from a camera that gives
     /// the height (the level one) when it found the ladder, else from the first that did.
     void publishCrop(
@@ -965,44 +882,6 @@ private:
         local_pub_->publish(out);
     }
 
-    [[nodiscard]] static std::string summary(
-        const std::string & id, const LadderFit & fit, const std::vector<std::string> & notes)
-    {
-        std::string text = std::format("{} view {}:", id, fit.attempts());
-        for (const std::string & note : notes)
-        {
-            text += " " + note + ";";
-        }
-        const std::optional<LadderEstimate> & estimate = fit.estimate();
-        if (!estimate)
-        {
-            return text + " no fit yet";
-        }
-        constexpr std::array<const char *, 3> kStances{"stance unknown", "upright", "lying"};
-        const auto stance = static_cast<std::size_t>(estimate->stance.stance);
-        text += std::format(
-            " fit from {} views: centre ({:.2f}, {:.2f}), {:.2f} x {:.2f} m, {:.2f} m high{}, {}, "
-            "{}",
-            estimate->views,
-            estimate->footprint.x,
-            estimate->footprint.y,
-            estimate->footprint.length,
-            estimate->footprint.width,
-            estimate->height_m,
-            estimate->height_is_lower_bound ? " at least" : "",
-            stance < kStances.size() ? kStances.at(stance) : "stance unknown",
-            estimate->converged ? "converged" : "not converged");
-        if ((fit.flags() & kFlagNotConfirmed) != 0)
-        {
-            text += ", NOT CONFIRMED";
-        }
-        if ((fit.flags() & kFlagPossiblyTwo) != 0)
-        {
-            text += ", POSSIBLY TWO LADDERS";
-        }
-        return text;
-    }
-
     FitParams fit_;
     StanceRule stance_;
     MatchParams match_;
@@ -1016,6 +895,7 @@ private:
     double frame_timeout_s_ = 3.0;     // Wait for fresh frames, s.
     double segment_timeout_s_ = 10.0;  // Wait for SAM 3.1, s.
     double tf_timeout_s_ = 0.5;        // Wait for a camera's pose, s.
+    double max_pair_s_ = 0.19;  // Colour and depth frames read together differ by at most this, s.
     int erode_px_ = 3;
     int top_band_px_ = 2;
     int top_edge_px_ = 2;

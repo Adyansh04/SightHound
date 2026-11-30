@@ -8,11 +8,10 @@
 #include <cstddef>
 #include <istream>
 #include <map>
-#include <optional>
 #include <ostream>
 #include <string>
 
-#include "sighthound_perception/ladder_fit.hpp"
+#include "sighthound_perception/footprint.hpp"
 
 namespace sighthound_perception
 {
@@ -32,11 +31,14 @@ public:
     std::string idOf(const std::string & object_id);
 
     /**
-     * @brief The canopy object an id was given to.
-     * @param[in] id A ladder id, such as "L3".
-     * @return canopy's object id, or none for an id never given.
+     * @brief Whether a canopy object has an id.
+     * @param[in] object_id canopy's object id, such as "O12".
+     * @return True when idOf() or restore() gave it one.
      */
-    [[nodiscard]] std::optional<std::string> objectOf(const std::string & id) const;
+    [[nodiscard]] bool knows(const std::string & object_id) const
+    {
+        return by_object_.contains(object_id);
+    }
 
     /**
      * @brief How many ids were given.
@@ -49,8 +51,8 @@ public:
     /**
      * @brief Takes back ids a run gave before a restart, one "<object_id> <ladder_id>" line each,
      *        so they hold across it; the next new id comes after the highest.
-     * @param[in] in The lines; one that does not read as a pair, or names an object or an id
-     *               already given, is skipped.
+     * @param[in] in The lines; one that does not read as a pair, names an object or an id
+     *               already given, or numbers an id past the last this can follow, is skipped.
      */
     void restore(std::istream & in);
 

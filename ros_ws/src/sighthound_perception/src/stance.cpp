@@ -60,41 +60,4 @@ StanceResult stanceOf(
     return {};
 }
 
-std::vector<std::array<float, 3>> footprintPoints(
-    const std::array<double, 2> & centre,
-    double yaw_rad,
-    double length_m,
-    double width_m,
-    double spacing_m,
-    double z_m)
-{
-    std::vector<std::array<float, 3>> points;
-    if (spacing_m <= 0.0 || length_m < 0.0 || width_m < 0.0)
-    {
-        return points;
-    }
-    // Steps that land on both edges, so the outline is always covered.
-    const auto steps = [spacing_m](double extent) {
-        return std::max(1, static_cast<int>(std::ceil(extent / spacing_m)));
-    };
-    const int along = steps(length_m);
-    const int across = steps(width_m);
-    const double c = std::cos(yaw_rad);
-    const double s = std::sin(yaw_rad);
-    points.reserve(static_cast<std::size_t>(along + 1) * static_cast<std::size_t>(across + 1));
-    for (int i = 0; i <= along; ++i)
-    {
-        const double a = (length_m * i / along) - (length_m / 2.0);
-        for (int j = 0; j <= across; ++j)
-        {
-            const double b = (width_m * j / across) - (width_m / 2.0);
-            points.push_back(
-                {static_cast<float>(centre[0] + (a * c) - (b * s)),
-                 static_cast<float>(centre[1] + (a * s) + (b * c)),
-                 static_cast<float>(z_m)});
-        }
-    }
-    return points;
-}
-
 }  // namespace sighthound_perception

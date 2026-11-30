@@ -20,7 +20,7 @@ SHARE = Path(get_package_share_directory('sighthound_perception'))
 
 
 def depth_cameras() -> dict[str, str]:
-    """Return the cameras of config/floor_obstacles.yaml with their namespaces in the sensor profile."""
+    """Return the cameras of floor_obstacles.yaml with their namespaces in the sensor profile."""
     description = Path(get_package_share_directory('sighthound_description'))
     profile = yaml.safe_load((description / 'config' / 'sensors.yaml').read_text())['sensors']
     depth = {c['name']: c['namespace'] for c in profile['cameras'] if c.get('depth')}
@@ -33,14 +33,30 @@ def depth_cameras() -> dict[str, str]:
 
 
 def generate_launch_description() -> LaunchDescription:
+    """Return the launch description: the node with each camera's namespace from the profile."""
     cameras = depth_cameras()
     per_camera = {f'{name}.namespace': namespace for name, namespace in cameras.items()}
-    return LaunchDescription([
-        DeclareLaunchArgument('use_sim_time', default_value='true', choices=['true', 'false'],
-                              description='true against the simulator (/clock), false on the robot'),
-        Node(package='sighthound_perception', executable='floor_obstacles',
-             name='floor_obstacles', output='screen',
-             parameters=[str(SHARE / 'config' / 'floor_obstacles.yaml'),
-                         {'cameras': list(cameras), **per_camera,
-                          'use_sim_time': LaunchConfiguration('use_sim_time')}]),
-    ])
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument(
+                'use_sim_time',
+                default_value='true',
+                choices=['true', 'false'],
+                description='true: time from /clock (simulator); false: the robot',
+            ),
+            Node(
+                package='sighthound_perception',
+                executable='floor_obstacles',
+                name='floor_obstacles',
+                output='screen',
+                parameters=[
+                    str(SHARE / 'config' / 'floor_obstacles.yaml'),
+                    {
+                        'cameras': list(cameras),
+                        **per_camera,
+                        'use_sim_time': LaunchConfiguration('use_sim_time'),
+                    },
+                ],
+            ),
+        ]
+    )

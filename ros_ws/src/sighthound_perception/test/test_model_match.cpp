@@ -486,7 +486,7 @@ TEST(ModelMatch, ReadsTheLibrarysSoundModelsWithASurface)
         << R"({"name": "step5_bent", "surface": "step5.surface.ply", "defects": ["step_bent"]})";
     std::ofstream(dir / "old.json") << R"({"name": "old", "defects": []})";
     std::vector<std::string> skipped;
-    const auto library = loadLibrary(dir, MatchParams{}, skipped);
+    const auto library = loadLibrary(dir, MatchParams{}.voxel_m, MatchParams{}.reach_m, skipped);
     ASSERT_EQ(library.size(), 1U);
     EXPECT_EQ(library[0].name, "step5");
     EXPECT_EQ(library[0].type, "stehleiter");
