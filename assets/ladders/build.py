@@ -1,4 +1,5 @@
-"""Builds the simulation's ladders in Blender and exports each as USD, with optional preview renders.
+"""Builds the simulation's ladders in Blender and exports each as USD, with optional preview
+renders.
 
 Run headless in Blender 5.3, after assets/ladders/textures.py:
 
@@ -349,7 +350,8 @@ def image_node(nodes, path: Path, colour: bool):
 
 
 def material(name: str) -> bpy.types.Material:
-    """Return a material: kit textures (diffuse, roughness, normal) or a colour; overlays cut out."""
+    """Return a material: kit textures (diffuse, roughness, normal) or a colour; overlays cut
+    out."""
     mat = bpy.data.materials.get(name)
     if mat is not None:
         return mat
@@ -1013,7 +1015,8 @@ def build_step(
     if 'rail_bent_foot' in defects:
         bend(front_l, z0=0.3 - front_len / 2, angle=math.radians(10), below=True, axis=1)
         FOCUS.append(front_l.matrix_world @ Vector((0, 0, 0.15 - front_len / 2)))
-    # Labels: the warning strip on the left front rail's outer face, the duty plate on the rear rail.
+    # Labels: the warning strip on the left front rail's outer face, the duty plate on the rear
+    # rail.
     out_l = front_l.matrix_world.to_3x3() @ Vector((0, 1, 0))
     along = front_l.matrix_world.to_3x3() @ Vector((0, 0, 1))
     if 'labels_missing' not in defects:

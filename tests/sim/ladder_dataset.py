@@ -952,9 +952,15 @@ the same views:
 
 | Folder | Per view | Depth |
 |---|---|---|
-| `A_realsense_rgbd/` | `rgb.jpg`, `depth.png`, `mask.png`, `camera.json` | The RealSense's stereo depth: dense, 0.3 to about 3 m; the camera points 45 deg down, so it sees the lower part of a ladder |
-| `C_rgb_lidar/` | `rgb.jpg`, `lidar_depth.png`, `mask.png`, `lidar_world.ply`, `camera.json` | The level camera (1280 x 720) with the 3D lidar projected into it: sparse rings, but the whole ladder |
-| `B_rgbd_plus_rgb_lidar/` | Both cameras' files (`realsense_*`, `level_*`) and `lidar_world.ply` | Both, in one world frame; `fused_<ladder>.ply` is every view's RealSense depth (coloured by its image) and lidar points (coloured by the level camera) near the ladder on a 1 cm grid |
+| `A_realsense_rgbd/` | `rgb.jpg`, `depth.png`, `mask.png`, `camera.json` | The RealSense's stereo \
+depth: dense, 0.3 to about 3 m; the camera points 45 deg down, so it sees the lower part of a \
+ladder |
+| `C_rgb_lidar/` | `rgb.jpg`, `lidar_depth.png`, `mask.png`, `lidar_world.ply`, `camera.json` | \
+The level camera (1280 x 720) with the 3D lidar projected into it: sparse rings, but the whole \
+ladder |
+| `B_rgbd_plus_rgb_lidar/` | Both cameras' files (`realsense_*`, `level_*`) and `lidar_world.ply` \
+| Both, in one world frame; `fused_<ladder>.ply` is every view's RealSense depth (coloured by its \
+image) and lidar points (coloured by the level camera) near the ladder on a 1 cm grid |
 
 - `depth.png` and `lidar_depth.png`: 16-bit, millimetres, 0 where there is none; aligned to the
   colour image of the same camera.

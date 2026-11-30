@@ -6,7 +6,8 @@ Run with the Python of a venv that has torch and Meta's ``sam3`` package (not in
 
 which writes the ``sam3_*.bf16.onnx`` graphs that sam3_inference's default ``precision_suffix``
 loads. Without ``--bf16`` the graphs are fp32 (and unsuffixed unless ``--suffix`` is given).
-With ``--image test.png --prompt cup`` it checks each fp32 graph against PyTorch with ONNX Runtime on
+With ``--image test.png --prompt cup`` it checks each fp32 graph against PyTorch with ONNX Runtime
+on
 the CPU; under ``--bf16`` the check is skipped (bf16 and the CPU reference differ by more than the
 check's sense).
 """

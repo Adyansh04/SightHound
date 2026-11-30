@@ -7,7 +7,8 @@ quits.
 
 A held key repeats only after the keyboard's delay (X11's default 660 ms) and, through ssh and
 a container, its repeats can come unevenly, so a key counts as held for `--hold` seconds after it
-last came; then one zero goes out, and the adapter's watchdog (0.25 s) stops the robot as well. The adapter clamps to its limits (0.4 m/s, 0.6 rad/s) and refuses velocity while
+last came; then one zero goes out, and the adapter's watchdog (0.25 s) stops the robot as well. The
+adapter clamps to its limits (0.4 m/s, 0.6 rad/s) and refuses velocity while
 a posture is held. Python: a terminal tool on rclpy.
 """
 

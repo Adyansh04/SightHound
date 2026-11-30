@@ -9,7 +9,8 @@ integer) and RUN_S (seconds) override app.headless, app.livestream.enabled, app.
 world.name, world.seed and app.run_s. REAL_TIME_FACTOR (app.real_time_factor) slows the frames
 against the wall clock, every frame rendered as at full speed, for a GPU that cannot keep up;
 SIM_CAMERAS (sensor profile names, comma separated, sim_cameras included) keeps only those
-cameras (over the world's `cameras`). KIT_ARGS adds Kit arguments, space separated, such as --/plugins/carb.tasking.plugin/threadCount=8 (fewer worker
+cameras (over the world's `cameras`). KIT_ARGS adds Kit arguments, space separated, such as
+--/plugins/carb.tasking.plugin/threadCount=8 (fewer worker
 threads, for a machine with little memory). Python because Isaac Sim's scripting API is Python.
 """
 

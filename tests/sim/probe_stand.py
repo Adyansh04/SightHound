@@ -255,7 +255,8 @@ def on_step(_dt, _context) -> None:
         pitch = np.arcsin(np.clip(2 * (w * y - z * x), -1, 1))
         roll = np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))
         print(
-            f'T {state["steps"] / 200:5.2f}s xy {np.round(pose[:2], 2).tolist()} z {pose[2]:.3f} roll {roll:+.3f} pitch {pitch:+.3f} '
+            f'T {state["steps"] / 200:5.2f}s xy {np.round(pose[:2], 2).tolist()} z {pose[2]:.3f} '
+            f'roll {roll:+.3f} pitch {pitch:+.3f} '
             f'q {np.round(q, 2).tolist()} tau {np.round(tau, 0).tolist()}'
         )
         if state['steps'] in (0, 40):

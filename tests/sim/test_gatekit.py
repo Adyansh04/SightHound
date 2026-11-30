@@ -1,4 +1,5 @@
-"""The gates' shared helpers: how a ladder stands from the truth, and a gate that checked nothing."""
+"""The gates' shared helpers: how a ladder stands from the truth, and a gate that checked
+nothing."""
 
 from __future__ import annotations
 

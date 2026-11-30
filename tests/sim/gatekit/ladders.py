@@ -4,7 +4,8 @@ from __future__ import annotations
 
 
 def is_lying(ladder: dict) -> bool:
-    """Return whether a truth entry's ladder has fallen: it has no climbing side (`face_deg`); an entry without the key counts as fallen, so a verdict never reads safer than it is."""
+    """Return whether a truth entry's ladder has fallen: it has no climbing side (`face_deg`); an
+    entry without the key counts as fallen, so a verdict never reads safer than it is."""
     return ladder.get('face_deg') is None
 
 

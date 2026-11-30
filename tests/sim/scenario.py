@@ -46,7 +46,8 @@ CAMERA_TOPICS = [
     for stream in ('color/image_raw', 'aligned_depth_to_color/image_raw')
     if stream.startswith('color') or c['depth']
 ]
-#: The B2's own topics and types (Unitree's B2 docs and unitree_ros2), the sensors' from the profile.
+#: The B2's own topics and types (Unitree's B2 docs and unitree_ros2), the sensors' from the
+#: profile.
 MANIFEST = {
     '/lowstate': 'unitree_go/msg/LowState',
     '/sportmodestate': 'unitree_go/msg/SportModeState',

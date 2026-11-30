@@ -1,4 +1,5 @@
-"""The outdoor yard stays within what the walking policy handles. From sim/: python3 -m pytest test"""
+"""The outdoor yard stays within what the walking policy handles. From sim/: python3 -m pytest
+test"""
 
 from __future__ import annotations
 

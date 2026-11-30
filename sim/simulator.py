@@ -137,7 +137,8 @@ class B2:
             cfg['sport_mode'], WalkPolicy(pcfg), self.default_q, pcfg['decimation']
         )
         self.io = unitree_io.UnitreeIO(node)
-        #: The trunk's latest position and quaternion (w, x, y, z) in the world, from the physics step.
+        #: The trunk's latest position and quaternion (w, x, y, z) in the world, from the physics
+        #: step.
         self.trunk_pose: tuple[np.ndarray, np.ndarray] | None = None
         #: A sim-only placement asked for on /sim/teleport (x, y, yaw), applied in the physics step.
         self.teleport = None

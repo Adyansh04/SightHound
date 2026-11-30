@@ -1,4 +1,5 @@
-"""The semantic layer's classes are the semantic_masks node's prompts: the two config files agree."""
+"""The semantic layer's classes are the semantic_masks node's prompts: the two config files
+agree."""
 
 from __future__ import annotations
 

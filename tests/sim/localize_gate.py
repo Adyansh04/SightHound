@@ -77,7 +77,8 @@ STANCES = {
 
 
 class Localize(Scan):
-    """Scan's robot, truth and postures, with the priors, ObserveLadder, /ladders and the keepout."""
+    """Scan's robot, truth and postures, with the priors, ObserveLadder, /ladders and the
+    keepout."""
 
     def __init__(self) -> None:
         super().__init__()

@@ -116,7 +116,8 @@ def world_model(context: LaunchContext) -> list:
                         'detector': 'true',
                         'detector_params': str(SHARE / 'config' / 'detector.yaml'),
                         'params_file': str(SHARE / 'config' / 'world_model.yaml'),
-                        # The interface contract's odometry, and the cloud with the B2's body removed.
+                        # The interface contract's odometry, and the cloud with the B2's body
+                        # removed.
                         'odom_topic': '/odom',
                         'cloud_topic': '/lidar/points',
                         'map_topic': '/map',

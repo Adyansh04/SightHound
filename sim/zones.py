@@ -1,9 +1,13 @@
-"""A world's keep-out zones and named places as NervROS ``[[geofence.zone]]`` and ``[[place]]`` entries.
+"""A world's keep-out zones and named places as NervROS ``[[geofence.zone]]`` and ``[[place]]``
+entries.
 
-The world file lists the zones in the world frame (``keepout``); the map frame's origin and heading are
+The world file lists the zones in the world frame (``keepout``); the map frame's origin and heading
+are
 those of the robot's start (``robot_start``), where FAST-LIO and the odometry begin. Print them
-with ``python3 sim/zones.py <world>`` and add them to a NervROS profile. The places (``places``: name,
-aliases and a map-frame pose) are the spots the operator names in that world. Sim-only tooling, so Python.
+with ``python3 sim/zones.py <world>`` and add them to a NervROS profile. The places (``places``:
+name,
+aliases and a map-frame pose) are the spots the operator names in that world. Sim-only tooling, so
+Python.
 """
 
 from __future__ import annotations
@@ -50,10 +54,12 @@ def to_toml(zones: list[dict], places: list[dict] = ()) -> str:
 
 
 def write_profile(world_cfg: dict, base: Path, out: Path) -> Path:
-    """Write the NervROS profile ``base`` plus the world's zones into the folder ``out``, and return it.
+    """Write the NervROS profile ``base`` plus the world's zones into the folder ``out``, and return
+    it.
 
     The profile's own files (persona, models, review rules) are linked beside it, since it names
-    them relative to itself (its `../` paths become absolute). The world's zones apply to its runs only, not to the shared profile.
+    them relative to itself (its `../` paths become absolute). The world's zones apply to its runs
+    only, not to the shared profile.
     """
     out.mkdir(parents=True, exist_ok=True)
     for sibling in base.parent.iterdir():

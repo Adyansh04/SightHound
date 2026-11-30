@@ -100,7 +100,10 @@ def drivers(context: LaunchContext) -> list[Node]:
                         cameras,
                         {
                             'camera_name': name,
-                            'rgb_camera.color_profile': f'{camera["width_px"]},{camera["height_px"]},{int(camera["rate_hz"])}',
+                            'rgb_camera.color_profile': (
+                                f'{camera["width_px"]},{camera["height_px"]},'
+                                f'{int(camera["rate_hz"])}'
+                            ),
                         },
                     ],
                 )

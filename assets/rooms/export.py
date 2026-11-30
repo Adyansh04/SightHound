@@ -1,6 +1,7 @@
 """Exports a room's .blend to USD for the simulator (a world's prop with approximation: none).
 
-    blender -b assets/rooms/venue_room.blend -P assets/rooms/export.py -- data/assets/models/venue_room/venue_room.usdc
+    blender -b assets/rooms/venue_room.blend -P assets/rooms/export.py \
+        -- data/assets/models/venue_room/venue_room.usdc
 
 Python: a Blender script.
 """

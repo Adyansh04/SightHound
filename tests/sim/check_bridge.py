@@ -1,4 +1,5 @@
-"""Checks that Isaac Sim's ROS 2 bridge loads Unitree's messages and publishes them over Cyclone DDS.
+"""Checks that Isaac Sim's ROS 2 bridge loads Unitree's messages and publishes them over Cyclone
+DDS.
 
 Run with Isaac Sim's Python in the sim image:
 

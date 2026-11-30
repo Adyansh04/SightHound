@@ -49,7 +49,8 @@ def rotation_rpy(roll: float, pitch: float, yaw: float) -> np.ndarray:
 
 
 def leg_fk(q: np.ndarray, lateral: float) -> np.ndarray:
-    """Return a foot's centre relative to its hip joint for the leg's joint angles (hip, thigh, calf).
+    """Return a foot's centre relative to its hip joint for the leg's joint angles (hip, thigh,
+    calf).
 
     Args:
         q: The leg's three joint angles.

@@ -1,4 +1,5 @@
-"""Writes the review's register (review/register.toml) for a simulated site: every ladder whose label
+"""Writes the review's register (review/register.toml) for a simulated site: every ladder whose
+label
 carries a code, under the key the evidence recorder reads it as, with its type, dates and model
 (the ladder's type, when the model library data/assets/ladders/models has it).
 

@@ -14,7 +14,8 @@ the map facing error the same in the map against the fit (what the robot believe
 the map error how far the map pose is from the truth. GATE_LADDERS (comma-separated world ids,
 such as L1,L7) patrols those alone, in that order; GATE_STATIONS is InspectLadder's stations_max
 (0 for all the stance needs). Writes patrol_gate.json with each ladder's captures and its image
-index (frames, the bands some frame shows in full, sides, readable codes); exits 1 when a capture faced more than
+index (frames, the bands some frame shows in full, sides, readable codes); exits 1 when a capture
+faced more than
 MAX_FACING_DEG off its ladder or a ladder got no capture. Sim-only tooling, so Python.
 """
 

@@ -18,7 +18,8 @@ setup(
     zip_safe=True,
     maintainer='Adyansh',
     maintainer_email='gupta.adyansh@gmail.com',
-    description="The first hours on the robot: bags, snapshots on the remote's buttons, and reports.",
+    description="The first hours on the robot: bags, snapshots on the remote's buttons, "
+    'and reports.',
     license='Apache-2.0',
     tests_require=['pytest'],
     entry_points={

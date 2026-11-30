@@ -7,7 +7,8 @@ A world file (config/worlds/<name>.yaml) lists:
 - ``props``: third-party USD models (assets/manifest.yaml), placed and made static colliders
   (``approximation: keep`` leaves the colliders a model brings, as a building's; ``light_scale``
   multiplies the intensity of the lights it brings, the dome apart; ``static`` makes its rigid
-  bodies kinematic; ``mounted`` exempts it from the floating check); a prop or ladder whose file is missing
+  bodies kinematic; ``mounted`` exempts it from the floating check); a prop or ladder whose file is
+  missing
   stops the build unless it has ``required: false``;
 - ``ladders``: the ladder USDs the Blender factory builds (assets/ladders), each with its true
   condition, published as ground truth on ``/sim/ladders``;
@@ -649,7 +650,8 @@ def _bind_label(stage: Usd.Stage, ladder_prim: Usd.Prim, ladder: dict, assets: P
     The Blender factory names them ``label*``; the texture is ``labels/<id>_<marker>_<state>.png``
     (assets/markers/make.py), so a different marker or label state is a YAML change. A missing
     label hides the meshes. The label takes its texture's size (10 px per mm) about its centre,
-    moved along its long side by the entry's ``label_shift_m`` (up the part when positive) and scaled
+    moved along its long side by the entry's ``label_shift_m`` (up the part when positive) and
+    scaled
     by its ``label_scale``; the texture's transparent parts are cut out (a plate's sticker and
     number on the rail).
     """

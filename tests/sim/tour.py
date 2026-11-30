@@ -1,6 +1,7 @@
 """Takes the simulated B2 to each defective ladder of a world (sim-only /sim/teleport) and saves
 its front camera's view from two distances in front of it, level, looking up and looking down,
-and from beside its inspection label: reference images of the defects as the robot sees them. Run like scenario.py, in the stack container while the
+and from beside its inspection label: reference images of the defects as the robot sees them. Run
+like scenario.py, in the stack container while the
 simulator runs:
 
     python3 tests/sim/tour.py data/sim/runs/<name>
