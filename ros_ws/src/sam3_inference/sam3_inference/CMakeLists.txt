@@ -36,6 +36,8 @@ endfunction()
 
 add_library(sam3_inference_cpu SHARED
   src/clip_tokenizer.cpp
+  src/image_preprocess.cpp
+  src/mask_postprocess.cpp
   src/request_checks.cpp
   src/tensor_types.cpp
 )
@@ -43,7 +45,7 @@ target_include_directories(sam3_inference_cpu PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>
 )
-target_link_libraries(sam3_inference_cpu PRIVATE ZLIB::ZLIB)
+target_link_libraries(sam3_inference_cpu PUBLIC opencv_core PRIVATE opencv_imgproc ZLIB::ZLIB)
 sam3_target_defaults(sam3_inference_cpu)
 install(TARGETS sam3_inference_cpu
   EXPORT export_${PROJECT_NAME}
@@ -53,10 +55,10 @@ install(TARGETS sam3_inference_cpu
 )
 
 if(SAM3_WITH_ENGINE)
-  add_library(sam3_inference_core SHARED src/sam3_engine.cpp)
+  add_library(sam3_inference_core SHARED src/sam3_engine.cpp src/trt_graph.cpp)
   target_link_libraries(sam3_inference_core
     PUBLIC sam3_inference_cpu opencv_core
-    PRIVATE opencv_imgproc CUDA::cudart ${NVINFER_LIBRARY} ${NVONNXPARSER_LIBRARY}
+    PRIVATE CUDA::cudart ${NVINFER_LIBRARY} ${NVONNXPARSER_LIBRARY}
   )
   sam3_target_defaults(sam3_inference_core)
 
@@ -100,7 +102,8 @@ install(FILES scripts/export_sam3.py DESTINATION share/${PROJECT_NAME}/scripts)
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
-  ament_add_gtest(test_sam3_cpu test/test_clip_tokenizer.cpp test/test_cpu_parts.cpp)
+  ament_add_gtest(test_sam3_cpu test/test_clip_tokenizer.cpp test/test_cpu_parts.cpp
+    test/test_image_pipeline.cpp)
   target_link_libraries(test_sam3_cpu sam3_inference_cpu)
   target_compile_definitions(test_sam3_cpu PRIVATE
     SAM3_VOCABULARY="${CMAKE_CURRENT_SOURCE_DIR}/resources/bpe_simple_vocab_16e6.txt.gz")
