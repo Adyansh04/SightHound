@@ -50,6 +50,25 @@ struct LadderBox
     std::optional<MatchedModel> model;  ///< The matched model, none while the localizer names none.
 };
 
+/// What a /ladders entry says that the review turns into flags.
+struct FlagInputs
+{
+    bool lying = false;                  ///< The stance is lying.
+    bool not_confirmed = false;          ///< The local not-confirmed flag.
+    bool possibly_two = false;           ///< The local possibly-two flag.
+    bool converged = true;               ///< The fit converged.
+    bool height_is_lower_bound = false;  ///< The height is only a lower bound.
+    bool one_viewpoint = false;          ///< Every station was at one spot.
+};
+
+/**
+ * @brief The words the review's rules read, from a ladder's state.
+ * @param[in] inputs The state.
+ * @return The flags, in the fixed order `lying`, `not_confirmed`, `possibly_two`,
+ *         `fit_not_converged`, `height_lower_bound`, `one_viewpoint`.
+ */
+[[nodiscard]] std::vector<std::string> flagsOf(const FlagInputs & inputs);
+
 /**
  * @brief The views no station served, as the image index and the found list write them.
  * @param[in] gaps The views.

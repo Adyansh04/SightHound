@@ -472,6 +472,37 @@ nlohmann::json imageIndex(
         {"gaps", gapsJson(ladder.gaps)}};
 }
 
+std::vector<std::string> flagsOf(const FlagInputs & inputs)
+{
+    std::vector<std::string> flags;
+    if (inputs.lying)
+    {
+        flags.emplace_back("lying");
+    }
+    if (inputs.not_confirmed)
+    {
+        flags.emplace_back("not_confirmed");
+    }
+    if (inputs.possibly_two)
+    {
+        flags.emplace_back("possibly_two");
+    }
+    if (!inputs.converged)
+    {
+        flags.emplace_back("fit_not_converged");
+    }
+    if (inputs.height_is_lower_bound)
+    {
+        flags.emplace_back("height_lower_bound");
+    }
+    // Every station at one spot: the views are not independent, so the review cannot pass it.
+    if (inputs.one_viewpoint)
+    {
+        flags.emplace_back("one_viewpoint");
+    }
+    return flags;
+}
+
 nlohmann::json gapsJson(const std::vector<ViewGap> & gaps)
 {
     nlohmann::json out = nlohmann::json::array();

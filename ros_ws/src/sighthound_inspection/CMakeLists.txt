@@ -15,13 +15,16 @@ find_package(tf2 REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 
-# The label codes, the evidence store and the image index, free of ROS so they test alone.
-add_library(inspection_core src/evidence.cpp src/image_index.cpp src/markers.cpp)
+# The label codes, the evidence store, a frame's evidence and the image index, free of ROS so they
+# test alone.
+add_library(inspection_core
+  src/evidence.cpp src/frame_evidence.cpp src/image_index.cpp src/index_keeper.cpp src/markers.cpp)
 sighthound_target_defaults(inspection_core)
 target_link_libraries(inspection_core PUBLIC
-  opencv_core opencv_imgproc opencv_objdetect opencv_aruco nlohmann_json::nlohmann_json)
+  opencv_core opencv_imgproc opencv_imgcodecs opencv_objdetect opencv_aruco tf2::tf2
+  nlohmann_json::nlohmann_json)
 
-add_executable(evidence_recorder src/evidence_recorder_node.cpp)
+add_executable(evidence_recorder src/evidence_recorder_node.cpp src/ladder_box.cpp)
 sighthound_target_defaults(evidence_recorder)
 target_link_libraries(evidence_recorder PUBLIC
   inspection_core
@@ -47,6 +50,10 @@ if(BUILD_TESTING)
   target_link_libraries(test_markers inspection_core)
   ament_add_gtest(test_evidence test/test_evidence.cpp)
   target_link_libraries(test_evidence inspection_core)
+  ament_add_gtest(test_frame_evidence test/test_frame_evidence.cpp)
+  target_link_libraries(test_frame_evidence inspection_core)
+  ament_add_gtest(test_index_keeper test/test_index_keeper.cpp)
+  target_link_libraries(test_index_keeper inspection_core)
   sighthound_add_lint_tests()
 endif()
 
