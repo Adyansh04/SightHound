@@ -50,11 +50,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # canopy's world model and its detector client (ros_ws/src/canopy): ZeroMQ and msgpack for
 # its model servers, Pillow for its images; msgpack-numpy has no Ubuntu package (canopy_perception's
-# package.xml pins it). OpenCV for sighthound_perception's masks (already pulled in by Nav2). The
-# anthropic SDK for sighthound_vlm's Claude backend (no Ubuntu package).
+# package.xml pins it). OpenCV for sighthound_perception's masks (already pulled in by Nav2).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         python3-zmq python3-msgpack python3-pil python3-pip libopencv-dev \
-    && pip install --no-cache-dir --break-system-packages msgpack-numpy==0.4.8 anthropic==2.8.0 \
+    && pip install --no-cache-dir --break-system-packages msgpack-numpy==0.4.8 \
     && rm -rf /var/lib/apt/lists/*
 
 # Unitree's ROS 2 messages (unitree_api, unitree_go, unitree_hg; BSD-3-Clause), at a fixed commit:
