@@ -2,7 +2,8 @@
  * @file adapter_node.cpp
  * @brief The robot adapter: the only client of the B2's sport API. Turns `cmd_vel` into Move
  *        with limits and a watchdog, holds body postures on request, and republishes the robot's
- *        state as standard messages (`/imu`, `/joint_states`, sport-mode odometry).
+ *        state as standard messages (`/imu`, `/joint_states`, sport-mode odometry). The rules live
+ *        in plain C++ (sport_logic, velocity_command, posture_ramp, ...); this is the ROS layer.
  */
 
 #include <array>
@@ -13,17 +14,13 @@
 #include <cstdint>
 #include <exception>
 #include <format>
-#include <initializer_list>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <numbers>
-#include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
-#include <tuple>
-#include <utility>
 #include <vector>
 
 #include "geometry_msgs/msg/twist.hpp"
@@ -32,7 +29,14 @@
 #include "rclcpp_action/rclcpp_action.hpp"
 #include "sensor_msgs/msg/imu.hpp"
 #include "sensor_msgs/msg/joint_state.hpp"
+#include "sighthound_adapter/adapter_config.hpp"
+#include "sighthound_adapter/imu_still_check.hpp"
+#include "sighthound_adapter/posture_ramp.hpp"
+#include "sighthound_adapter/remote_latch.hpp"
+#include "sighthound_adapter/request_book.hpp"
+#include "sighthound_adapter/robot_state.hpp"
 #include "sighthound_adapter/sport_logic.hpp"
+#include "sighthound_adapter/velocity_command.hpp"
 #include "sighthound_msgs/action/set_posture.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "std_srvs/srv/trigger.hpp"
@@ -57,12 +61,70 @@ constexpr double kCheckModePeriodS = 1.0;
 constexpr double kBalanceRetryS = 1.0;
 /// Time DDS gets to send the shutdown StopMove before the process exits, milliseconds.
 constexpr int kShutdownFlushMs = 100;
-/// Requests awaiting an answer; the oldest is dropped beyond it so a silent robot cannot grow
-/// the map.
-constexpr std::size_t kMaxPendingRequests = 256;
-/// LowState's IMU covariances (diagonal): orientation and gyroscope, accelerometer.
-constexpr double kImuAngleCovariance = 1e-4;
-constexpr double kImuAccelCovariance = 1e-3;
+
+namespace
+{
+/// Declares every parameter and reads it into the plain config. A missing preset throws here.
+AdapterConfig readConfig(rclcpp::Node & node)
+{
+    AdapterConfig c;
+    c.limits.vx_max_mps = node.declare_parameter<double>("velocity.vx_max_mps", 0.4);
+    c.limits.vy_max_mps = node.declare_parameter<double>("velocity.vy_max_mps", 0.4);
+    c.limits.vyaw_max_rps = node.declare_parameter<double>("velocity.vyaw_max_rps", 0.6);
+    c.limits.vx_zero_below_mps = node.declare_parameter<double>("velocity.vx_zero_below_mps", 0.02);
+    c.limits.vyaw_zero_below_rps =
+        node.declare_parameter<double>("velocity.vyaw_zero_below_rps", 0.05);
+    c.limits.vx_min_mps = node.declare_parameter<double>("velocity.vx_min_mps", 0.1);
+    c.limits.vyaw_min_rps = node.declare_parameter<double>("velocity.vyaw_min_rps", 0.15);
+    c.limits.vyaw_start_rps = node.declare_parameter<double>("velocity.vyaw_start_rps", 0.02);
+    c.command_timeout_s = node.declare_parameter<double>("velocity.command_timeout_s", 0.25);
+    c.command_timeout_wall_s =
+        node.declare_parameter<double>("velocity.command_timeout_wall_s", 0.5);
+    c.imu_check_samples = node.declare_parameter<int>("imu_check.samples", 500);
+    c.imu_check_still_rps = node.declare_parameter<double>("imu_check.still_rps", 0.05);
+    c.imu_check_max_axis_error_rad =
+        node.declare_parameter<double>("imu_check.max_axis_error_rad", 0.17);
+    c.imu_check_accel_tolerance_mps2 =
+        node.declare_parameter<double>("imu_check.accel_tolerance_mps2", 1.0);
+    c.lowstate_gap_s = node.declare_parameter<double>("lowstate_gap_s", 0.05);
+    c.robot_state_timeout_s = node.declare_parameter<double>("robot_state_timeout_s", 0.5);
+    c.posture.roll_max_rad = node.declare_parameter<double>("posture.roll_max_rad", 0.2);
+    c.posture.pitch_max_rad = node.declare_parameter<double>("posture.pitch_max_rad", 0.3);
+    c.posture.yaw_max_rad = node.declare_parameter<double>("posture.yaw_max_rad", 0.3);
+    c.posture.height_min_m = node.declare_parameter<double>("posture.height_min_m", -0.10);
+    c.posture.height_max_m = node.declare_parameter<double>("posture.height_max_m", 0.05);
+    c.posture.angle_rate_rps = node.declare_parameter<double>("posture.angle_rate_rps", 0.4);
+    c.posture.height_rate_mps = node.declare_parameter<double>("posture.height_rate_mps", 0.1);
+    c.settle_tolerance_rad = node.declare_parameter<double>("posture.settle_tolerance_rad", 0.05);
+    c.settle_hold_s = node.declare_parameter<double>("posture.settle_hold_s", 0.3);
+    c.settle_timeout_s = node.declare_parameter<double>("posture.settle_timeout_s", 5.0);
+    c.still_speed_mps = node.declare_parameter<double>("posture.still_speed_mps", 0.05);
+    c.still_time_s = node.declare_parameter<double>("posture.still_time_s", 0.5);
+    for (const std::string & name :
+         node.declare_parameter<std::vector<std::string>>("posture.preset_names", {"neutral"}))
+    {
+        const std::string key = std::format("posture.presets.{}", name);
+        const auto v = node.declare_parameter<std::vector<double>>(key, {});
+        if (v.size() != 4)
+        {
+            throw std::invalid_argument(std::format(
+                "{} is missing or has {} values; it needs [roll_rad, pitch_rad, yaw_rad, "
+                "height_offset_m]",
+                key,
+                v.size()));
+        }
+        c.presets[name] = Attitude{v[0], v[1], v[2], v[3]};
+    }
+    c.imu_frame_id = node.declare_parameter<std::string>("imu_frame_id", "imu_link");
+    c.control_rate_hz = node.declare_parameter<double>("control_rate_hz", 20.0);
+    c.joint_state_rate_hz = node.declare_parameter<double>("joint_state_rate_hz", 50.0);
+    c.sport_odom_rate_hz = node.declare_parameter<double>("sport_odom_rate_hz", 50.0);
+    c.motion_mode = node.declare_parameter<std::string>("motion_mode", "");
+    c.remote_estop = node.declare_parameter<std::string>("remote.estop", "R1+R2");
+    c.remote_resume = node.declare_parameter<std::string>("remote.resume", "R2+A");
+    return c;
+}
+}  // namespace
 
 /**
  * @brief The B2's sport API behind standard ROS 2 interfaces.
@@ -76,132 +138,27 @@ public:
     using SetPosture = sighthound_msgs::action::SetPosture;
     using GoalHandle = rclcpp_action::ServerGoalHandle<SetPosture>;
 
-    explicit Adapter(const rclcpp::NodeOptions & options) : rclcpp::Node("adapter", options)
+    explicit Adapter(const rclcpp::NodeOptions & options)
+        : rclcpp::Node("adapter", options)
+        , config_(readConfig(*this))
+        , combos_(parseRemoteCombos(config_.remote_estop, config_.remote_resume))
+        , command_(config_.limits, config_.command_timeout_s, config_.command_timeout_wall_s)
+        , remote_(combos_.estop_mask, combos_.resume_mask)
+        , ramp_(config_.posture, 1.0 / config_.control_rate_hz)
+        , settle_(SettleConfig{
+              config_.settle_tolerance_rad, config_.settle_hold_s, config_.settle_timeout_s})
+        , imu_check_(ImuStillConfig{
+              config_.imu_check_samples,
+              config_.imu_check_still_rps,
+              config_.imu_check_max_axis_error_rad,
+              config_.imu_check_accel_tolerance_mps2})
+        , motion_mode_(config_.motion_mode)
     {
-        limits_.vx_max_mps = declare_parameter<double>("velocity.vx_max_mps", 0.4);
-        limits_.vy_max_mps = declare_parameter<double>("velocity.vy_max_mps", 0.4);
-        limits_.vyaw_max_rps = declare_parameter<double>("velocity.vyaw_max_rps", 0.6);
-        limits_.vx_zero_below_mps = declare_parameter<double>("velocity.vx_zero_below_mps", 0.02);
-        limits_.vyaw_zero_below_rps =
-            declare_parameter<double>("velocity.vyaw_zero_below_rps", 0.05);
-        limits_.vx_min_mps = declare_parameter<double>("velocity.vx_min_mps", 0.1);
-        limits_.vyaw_min_rps = declare_parameter<double>("velocity.vyaw_min_rps", 0.15);
-        limits_.vyaw_start_rps = declare_parameter<double>("velocity.vyaw_start_rps", 0.02);
-        command_timeout_s_ = declare_parameter<double>("velocity.command_timeout_s", 0.25);
-        command_timeout_wall_s_ = declare_parameter<double>("velocity.command_timeout_wall_s", 0.5);
-        imu_check_samples_ = declare_parameter<int>("imu_check.samples", 500);
-        imu_check_still_rps_ = declare_parameter<double>("imu_check.still_rps", 0.05);
-        imu_check_max_axis_error_rad_ =
-            declare_parameter<double>("imu_check.max_axis_error_rad", 0.17);
-        imu_check_accel_tolerance_mps2_ =
-            declare_parameter<double>("imu_check.accel_tolerance_mps2", 1.0);
-        lowstate_gap_s_ = declare_parameter<double>("lowstate_gap_s", 0.05);
-        robot_state_timeout_s_ = declare_parameter<double>("robot_state_timeout_s", 0.5);
-        posture_.roll_max_rad = declare_parameter<double>("posture.roll_max_rad", 0.2);
-        posture_.pitch_max_rad = declare_parameter<double>("posture.pitch_max_rad", 0.3);
-        posture_.yaw_max_rad = declare_parameter<double>("posture.yaw_max_rad", 0.3);
-        posture_.height_min_m = declare_parameter<double>("posture.height_min_m", -0.10);
-        posture_.height_max_m = declare_parameter<double>("posture.height_max_m", 0.05);
-        posture_.angle_rate_rps = declare_parameter<double>("posture.angle_rate_rps", 0.4);
-        posture_.height_rate_mps = declare_parameter<double>("posture.height_rate_mps", 0.1);
-        settle_tolerance_rad_ = declare_parameter<double>("posture.settle_tolerance_rad", 0.05);
-        settle_hold_s_ = declare_parameter<double>("posture.settle_hold_s", 0.3);
-        settle_timeout_s_ = declare_parameter<double>("posture.settle_timeout_s", 5.0);
-        still_speed_mps_ = declare_parameter<double>("posture.still_speed_mps", 0.05);
-        still_time_s_ = declare_parameter<double>("posture.still_time_s", 0.5);
-        for (const std::string & name :
-             declare_parameter<std::vector<std::string>>("posture.preset_names", {"neutral"}))
-        {
-            const std::string key = std::format("posture.presets.{}", name);
-            const auto v = declare_parameter<std::vector<double>>(key, {});
-            if (v.size() != 4)
-            {
-                throw std::invalid_argument(std::format(
-                    "{} is missing or has {} values; it needs [roll_rad, pitch_rad, yaw_rad, "
-                    "height_offset_m]",
-                    key,
-                    v.size()));
-            }
-            presets_[name] = Attitude{v[0], v[1], v[2], v[3]};
-        }
-        imu_frame_id_ = declare_parameter<std::string>("imu_frame_id", "imu_link");
-        const double control_hz = declare_parameter<double>("control_rate_hz", 20.0);
-        const double joint_state_hz = declare_parameter<double>("joint_state_rate_hz", 50.0);
-        const double sport_odom_hz = declare_parameter<double>("sport_odom_rate_hz", 50.0);
-        motion_mode_ = declare_parameter<std::string>("motion_mode", "");
-        posture_api_ = postureApiFor(motion_mode_);
-        const auto estop = declare_parameter<std::string>("remote.estop", "R1+R2");
-        const auto resume = declare_parameter<std::string>("remote.resume", "R2+A");
-        try
-        {
-            estop_mask_ = remoteMask(estop);
-        }
-        catch (const std::invalid_argument & e)
-        {
-            throw std::invalid_argument(std::format("remote.estop: {}", e.what()));
-        }
-        try
-        {
-            resume_mask_ = remoteMask(resume);
-        }
-        catch (const std::invalid_argument & e)
-        {
-            throw std::invalid_argument(std::format("remote.resume: {}", e.what()));
-        }
-        if ((resume_mask_ & estop_mask_) == estop_mask_)
-        {
-            throw std::invalid_argument(std::format(
-                "remote.resume '{}' holds every button of remote.estop '{}', so it would only stop",
-                resume,
-                estop));
-        }
-        remote_combos_ = std::format("{} stops the robot, {} resumes", estop, resume);
-        // A NaN maximum would pass every clamp, a negative one makes std::clamp undefined, and a
-        // NaN threshold never trips. The velocity and angle bounds are Unitree's B2 Move and
-        // Euler caps, the rest sanity bounds.
-        const std::initializer_list<std::tuple<const char *, double, double, double>> ranges{
-            {"velocity.vx_max_mps", limits_.vx_max_mps, 0.0, 0.6},
-            {"velocity.vy_max_mps", limits_.vy_max_mps, 0.0, 0.4},
-            {"velocity.vyaw_max_rps", limits_.vyaw_max_rps, 0.0, 0.8},
-            {"velocity.vx_zero_below_mps", limits_.vx_zero_below_mps, 0.0, 0.1},
-            {"velocity.vyaw_zero_below_rps", limits_.vyaw_zero_below_rps, 0.0, 0.2},
-            {"velocity.vx_min_mps", limits_.vx_min_mps, 0.0, limits_.vx_max_mps},
-            {"velocity.vyaw_min_rps", limits_.vyaw_min_rps, 0.0, limits_.vyaw_max_rps},
-            {"velocity.vyaw_start_rps", limits_.vyaw_start_rps, 0.0, 0.2},
-            {"velocity.command_timeout_s", command_timeout_s_, 0.01, 1.0},
-            {"velocity.command_timeout_wall_s", command_timeout_wall_s_, 0.01, 2.0},
-            {"posture.roll_max_rad", posture_.roll_max_rad, 0.0, 0.6},
-            {"posture.pitch_max_rad", posture_.pitch_max_rad, 0.0, 0.6},
-            {"posture.yaw_max_rad", posture_.yaw_max_rad, 0.0, 0.6},
-            {"posture.height_min_m", posture_.height_min_m, -0.2, 0.0},
-            {"posture.height_max_m", posture_.height_max_m, 0.0, 0.2},
-            {"posture.angle_rate_rps", posture_.angle_rate_rps, 0.01, 1.0},
-            {"posture.height_rate_mps", posture_.height_rate_mps, 0.01, 0.2},
-            {"posture.settle_tolerance_rad", settle_tolerance_rad_, 0.005, 0.2},
-            {"posture.settle_hold_s", settle_hold_s_, 0.0, 5.0},
-            {"posture.settle_timeout_s", settle_timeout_s_, 0.5, 30.0},
-            {"posture.still_speed_mps", still_speed_mps_, 0.0, 0.2},
-            {"posture.still_time_s", still_time_s_, 0.0, 5.0},
-            {"lowstate_gap_s", lowstate_gap_s_, 0.005, 1.0},
-            {"robot_state_timeout_s", robot_state_timeout_s_, 0.05, 2.0},
-            {"imu_check.samples", static_cast<double>(imu_check_samples_), 1.0, 10000.0},
-            {"imu_check.still_rps", imu_check_still_rps_, 0.0, 1.0},
-            {"imu_check.max_axis_error_rad", imu_check_max_axis_error_rad_, 0.0, 1.6},
-            {"imu_check.accel_tolerance_mps2", imu_check_accel_tolerance_mps2_, 0.0, 5.0},
-            {"joint_state_rate_hz", joint_state_hz, 1.0, 500.0},
-            {"sport_odom_rate_hz", sport_odom_hz, 1.0, 500.0},
-            {"control_rate_hz", control_hz, 5.0, 200.0},
-        };
-        for (const auto & [name, value, lo, hi] : ranges)
-        {
-            if (const auto error = rangeError(name, value, lo, hi))
-            {
-                throw std::invalid_argument(*error);
-            }
-        }
-        control_dt_s_ = 1.0 / control_hz;
-        joint_state_period_s_ = 1.0 / joint_state_hz;
-        sport_odom_period_s_ = 1.0 / sport_odom_hz;
+        ramp_.selectApi(postureApiFor(motion_mode_));
+        validateRanges(config_);
+        control_dt_s_ = 1.0 / config_.control_rate_hz;
+        joint_state_period_s_ = 1.0 / config_.joint_state_rate_hz;
+        sport_odom_period_s_ = 1.0 / config_.sport_odom_rate_hz;
 
         // Unitree's request topic is reliable, like the SDK's client.
         request_pub_ =
@@ -279,7 +236,7 @@ public:
                     res->message = kStoppedRefusal;
                     return;
                 }
-                if (walking_ || base_speed_mps_ > still_speed_mps_)
+                if (walking_ || base_speed_mps_ > config_.still_speed_mps)
                 {
                     res->success = false;
                     res->message = "Refused: the robot is moving";
@@ -306,7 +263,7 @@ public:
                     res->message = kStoppedRefusal;
                     return;
                 }
-                if (walking_ || postureHeld())
+                if (walking_ || ramp_.held())
                 {
                     res->success = false;
                     res->message = "Refused: stop walking and return to neutral first";
@@ -400,10 +357,10 @@ private:
     void stopMotion()
     {
         stopped_ = true;
-        have_command_ = false;
+        command_.clear();
         sendStop();
         walking_ = false;
-        target_ = Attitude{};
+        ramp_.returnToNeutral();
         abortPosture("stopped: returning to neutral");
         publishState("stopped");
     }
@@ -432,55 +389,48 @@ private:
     {
         stopped_ = false;
         // Only a command sent after the resume moves the robot.
-        have_command_ = false;
-        publishState(postureHeld() ? "posture" : "standing");
+        command_.clear();
+        publishState(ramp_.held() ? "posture" : "standing");
     }
 
-    // The e-stop combination wins over the resume one while both are held.
     void onRemote(std::uint16_t keys, std::string_view source)
     {
-        if (!remote_seen_)
+        const RemoteEvent event = remote_.onKeys(keys, stopped_);
+        if (event.first)
         {
-            remote_seen_ = true;
             RCLCPP_INFO(
                 get_logger(),
                 "Remote seen on %.*s: %s",
                 static_cast<int>(source.size()),
                 source.data(),
-                remote_combos_.c_str());
+                combos_.description.c_str());
         }
-        if (comboWentDown(remote_keys_, keys, estop_mask_))
+        if (event.action == RemoteAction::kStop)
         {
             RCLCPP_WARN(
                 get_logger(),
                 "E-stop on the remote: stopped (%s, or ~/resume)",
-                remote_combos_.c_str());
+                combos_.description.c_str());
             stopMotion();
         }
-        else if (
-            stopped_ && (keys & estop_mask_) != estop_mask_
-            && comboWentDown(remote_keys_, keys, resume_mask_))
+        else if (event.action == RemoteAction::kResume)
         {
             RCLCPP_WARN(get_logger(), "Resumed on the remote");
             resumeMotion();
         }
-        remote_keys_ = keys;
     }
 
     void onCommand(const geometry_msgs::msg::Twist & msg)
     {
-        command_ = Velocity{msg.linear.x, msg.linear.y, msg.angular.z};
-        command_stamp_ = now();
-        command_wall_stamp_ = steady_clock_.now();
-        have_command_ = true;
+        command_.set(
+            Velocity{msg.linear.x, msg.linear.y, msg.angular.z},
+            now().nanoseconds(),
+            steady_clock_.now().nanoseconds());
     }
 
-    // Fresh on both clocks: the ROS clock follows the simulator, the steady one still runs when
-    // the ROS clock is frozen or never started (use_sim_time without /clock).
-    bool commandFresh(const rclcpp::Time & t)
+    [[nodiscard]] bool commandFresh(const rclcpp::Time & t)
     {
-        return have_command_ && !stopped_ && (t - command_stamp_).seconds() <= command_timeout_s_
-               && (steady_clock_.now() - command_wall_stamp_).seconds() <= command_timeout_wall_s_;
+        return command_.fresh(stopped_, t.nanoseconds(), steady_clock_.now().nanoseconds());
     }
 
     void onResponse(const unitree_api::msg::Response & msg)
@@ -488,13 +438,12 @@ private:
         std::int64_t api = 0;
         {
             const std::scoped_lock lock(send_mutex_);
-            const auto it = pending_.find(msg.header.identity.id);
-            if (it == pending_.end())
+            const auto taken = requests_.take(msg.header.identity.id);
+            if (!taken)
             {
                 return;
             }
-            api = it->second;
-            pending_.erase(it);
+            api = *taken;
         }
         const std::int32_t code = msg.header.status.code;
         if (code != 0)
@@ -537,25 +486,23 @@ private:
     {
         if (api == static_cast<std::int64_t>(SportApi::kBodyHeight))
         {
-            if (!height_unsupported_)
+            if (ramp_.markHeightUnsupported())
             {
                 RCLCPP_WARN(
                     get_logger(),
                     "The '%s' controller has no BodyHeight: postures keep the standing height",
                     motion_mode_.c_str());
             }
-            height_unsupported_ = true;
-            target_.height_offset_m = 0.0;
-            commanded_.height_offset_m = 0.0;
             return;
         }
-        if (api != static_cast<std::int64_t>(posture_api_.euler)
+        if (api != static_cast<std::int64_t>(ramp_.api().euler)
             && api != static_cast<std::int64_t>(SportApi::kPose)
             && api != static_cast<std::int64_t>(SportApi::kSwitchEulerMode))
         {
             return;
         }
-        if (!euler_unsupported_)
+        // The robot never tilted: nothing is held.
+        if (ramp_.markEulerUnsupported())
         {
             RCLCPP_ERROR(
                 get_logger(),
@@ -563,11 +510,6 @@ private:
                 motion_mode_.c_str(),
                 static_cast<long>(api));
         }
-        euler_unsupported_ = true;
-        pose_mode_on_ = false;
-        // The robot never tilted: nothing is held.
-        target_ = Attitude{};
-        commanded_ = Attitude{};
         abortPosture(
             std::format("the '{}' controller does not implement sport API {}", motion_mode_, api));
     }
@@ -585,9 +527,10 @@ private:
     [[nodiscard]] bool robotStateLost()
     {
         const rclcpp::Time wall = steady_clock_.now();
-        const bool lost = !have_imu_
-                          || isStale((wall - last_lowstate_wall_).seconds(), robot_state_timeout_s_)
-                          || isStale((wall - last_sport_wall_).seconds(), robot_state_timeout_s_);
+        const bool lost =
+            !have_imu_
+            || isStale((wall - last_lowstate_wall_).seconds(), config_.robot_state_timeout_s)
+            || isStale((wall - last_sport_wall_).seconds(), config_.robot_state_timeout_s);
         if (lost)
         {
             RCLCPP_ERROR_THROTTLE(
@@ -596,13 +539,13 @@ private:
                 5000,
                 "No fresh LowState and SportModeState for %.0f ms: motion stopped, and the "
                 "remote's e-stop cannot be seen",
-                robot_state_timeout_s_ * 1000.0);
+                config_.robot_state_timeout_s * 1000.0);
             if (!state_lost_)
             {
                 state_lost_ = true;
                 haltWalking();
                 abortPosture("robot state lost");
-                target_ = Attitude{};
+                ramp_.returnToNeutral();
             }
         }
         else if (state_lost_)
@@ -666,10 +609,7 @@ private:
         mode_request_pub_->publish(req);
         mode_ok_ = false;
         motion_mode_ = name;
-        posture_api_ = postureApiFor(name);
-        euler_unsupported_ = false;
-        height_unsupported_ = false;
-        pose_mode_on_ = false;
+        ramp_.selectApi(postureApiFor(name));
         RCLCPP_WARN(
             get_logger(),
             "Selected the '%s' controller: only StopMove goes out until the robot reports it",
@@ -713,7 +653,7 @@ private:
             // Switched under us (the robot squats): nothing of ours may follow, and the new
             // controller is not in pose mode.
             sendStop();
-            pose_mode_on_ = false;
+            ramp_.forgetPoseMode();
         }
         RCLCPP_ERROR_THROTTLE(
             get_logger(),
@@ -730,7 +670,7 @@ private:
     {
         const rclcpp::Time stamp = now();
         // LowState is the only IMU: a gap starves FAST-LIO's propagation and the posture check.
-        if (have_imu_ && (stamp - last_lowstate_).seconds() > lowstate_gap_s_)
+        if (have_imu_ && (stamp - last_lowstate_).seconds() > config_.lowstate_gap_s)
         {
             RCLCPP_WARN_THROTTLE(
                 get_logger(),
@@ -739,7 +679,7 @@ private:
                 "LowState gap of %.0f ms (limit %.0f ms): IMU samples lost on the way from the "
                 "robot",
                 (stamp - last_lowstate_).seconds() * 1000.0,
-                lowstate_gap_s_ * 1000.0);
+                config_.lowstate_gap_s * 1000.0);
         }
         last_lowstate_ = stamp;
         last_lowstate_wall_ = steady_clock_.now();
@@ -749,27 +689,8 @@ private:
             onRemote(*keys, "LowState");
         }
         // LowState has no header: stamped on receipt, on the clock the lidar driver uses.
-        auto imu = std::make_unique<sensor_msgs::msg::Imu>();
-        imu->header.stamp = stamp;
-        imu->header.frame_id = imu_frame_id_;
+        imu_pub_->publish(makeImu(msg, stamp, config_.imu_frame_id));
         const auto & s = msg.imu_state;
-        imu->orientation.w = s.quaternion[0];
-        imu->orientation.x = s.quaternion[1];
-        imu->orientation.y = s.quaternion[2];
-        imu->orientation.z = s.quaternion[3];
-        imu->angular_velocity.x = s.gyroscope[0];
-        imu->angular_velocity.y = s.gyroscope[1];
-        imu->angular_velocity.z = s.gyroscope[2];
-        imu->linear_acceleration.x = s.accelerometer[0];
-        imu->linear_acceleration.y = s.accelerometer[1];
-        imu->linear_acceleration.z = s.accelerometer[2];
-        for (const std::size_t i : {0U, 4U, 8U})
-        {
-            imu->orientation_covariance[i] = kImuAngleCovariance;
-            imu->angular_velocity_covariance[i] = kImuAngleCovariance;
-            imu->linear_acceleration_covariance[i] = kImuAccelCovariance;
-        }
-        imu_pub_->publish(std::move(imu));
         measured_.roll_rad = s.rpy[0];
         measured_.pitch_rad = s.rpy[1];
         have_imu_ = true;
@@ -780,20 +701,7 @@ private:
             return;
         }
         last_joint_state_ = stamp;
-        sensor_msgs::msg::JointState joints;
-        joints.header.stamp = stamp;
-        joints.name.reserve(kJointNames.size());
-        joints.position.reserve(kJointNames.size());
-        joints.velocity.reserve(kJointNames.size());
-        joints.effort.reserve(kJointNames.size());
-        for (std::size_t i = 0; i < kJointNames.size(); ++i)
-        {
-            joints.name.emplace_back(kJointNames[i]);
-            joints.position.push_back(msg.motor_state[i].q);
-            joints.velocity.push_back(msg.motor_state[i].dq);
-            joints.effort.push_back(msg.motor_state[i].tau_est);
-        }
-        joint_pub_->publish(joints);
+        joint_pub_->publish(makeJointState(msg, stamp));
     }
 
     void onSportState(const unitree_go::msg::SportModeState & msg)
@@ -811,7 +719,7 @@ private:
         sport_mode_ = msg.mode;
         have_sport_ = true;
         base_speed_mps_ = std::hypot(msg.velocity[0], msg.velocity[1]);
-        if (base_speed_mps_ > still_speed_mps_)
+        if (base_speed_mps_ > config_.still_speed_mps)
         {
             last_motion_ = stamp;
         }
@@ -820,28 +728,7 @@ private:
             return;
         }
         last_sport_odom_ = stamp;
-        // Leg odometry: position and velocity in the sport frame, the trunk's attitude.
-        nav_msgs::msg::Odometry odom;
-        odom.header.stamp = stamp;
-        odom.header.frame_id = "sport_odom";
-        odom.child_frame_id = "base_link";
-        odom.pose.pose.position.x = msg.position[0];
-        odom.pose.pose.position.y = msg.position[1];
-        odom.pose.pose.position.z = msg.position[2];
-        const auto & q = msg.imu_state.quaternion;
-        odom.pose.pose.orientation.w = q[0];
-        odom.pose.pose.orientation.x = q[1];
-        odom.pose.pose.orientation.y = q[2];
-        odom.pose.pose.orientation.z = q[3];
-        // nav_msgs carries the twist in the child frame: rotate the world-frame velocity by yaw.
-        const double yaw =
-            std::atan2(2.0 * (q[0] * q[3] + q[1] * q[2]), 1.0 - 2.0 * (q[2] * q[2] + q[3] * q[3]));
-        odom.twist.twist.linear.x =
-            (std::cos(yaw) * msg.velocity[0]) + (std::sin(yaw) * msg.velocity[1]);
-        odom.twist.twist.linear.y =
-            (-std::sin(yaw) * msg.velocity[0]) + (std::cos(yaw) * msg.velocity[1]);
-        odom.twist.twist.angular.z = msg.yaw_speed;
-        sport_odom_pub_->publish(odom);
+        sport_odom_pub_->publish(makeSportOdometry(msg, stamp));
     }
 
     rclcpp_action::GoalResponse onPostureGoal(const SetPosture::Goal & goal)
@@ -861,7 +748,7 @@ private:
             RCLCPP_WARN(get_logger(), "Posture %s", notRunning().c_str());
             return rclcpp_action::GoalResponse::REJECT;
         }
-        if (euler_unsupported_)
+        if (ramp_.eulerUnsupported())
         {
             RCLCPP_WARN(
                 get_logger(),
@@ -875,7 +762,7 @@ private:
             RCLCPP_WARN(get_logger(), "Posture %s", kStoppedRefusal);
             return rclcpp_action::GoalResponse::REJECT;
         }
-        if (!goal.preset.empty() && !presets_.contains(goal.preset))
+        if (!goal.preset.empty() && !config_.presets.contains(goal.preset))
         {
             RCLCPP_WARN(get_logger(), "Posture refused: no preset '%s'", goal.preset.c_str());
             return rclcpp_action::GoalResponse::REJECT;
@@ -885,8 +772,8 @@ private:
         const bool to_neutral = sameAttitude(goalAttitude(goal), Attitude{});
         if (walking_
             || (!to_neutral
-                && (base_speed_mps_ > still_speed_mps_
-                    || (now() - last_motion_).seconds() < still_time_s_)))
+                && (base_speed_mps_ > config_.still_speed_mps
+                    || (now() - last_motion_).seconds() < config_.still_time_s)))
         {
             RCLCPP_WARN(get_logger(), "Posture refused: the robot is not standing still");
             return rclcpp_action::GoalResponse::REJECT;
@@ -907,38 +794,29 @@ private:
     [[nodiscard]] Attitude goalAttitude(const SetPosture::Goal & g) const
     {
         return g.preset.empty() ? Attitude{g.roll_rad, g.pitch_rad, g.yaw_rad, g.height_offset_m}
-                                : presets_.at(g.preset);
+                                : config_.presets.at(g.preset);
     }
 
     void onPostureAccepted(const std::shared_ptr<GoalHandle> & goal)
     {
         const Attitude wanted = goalAttitude(*goal->get_goal());
         // The stance: what the IMU reads with nothing commanded (on a slope, not level).
-        if (!postureHeld())
+        if (!ramp_.held())
         {
             stance_ = measured_;
         }
-        target_ = clampAttitude(wanted, posture_);
-        if (height_unsupported_)
-        {
-            target_.height_offset_m = 0.0;
-        }
-        clamped_ = !sameAttitude(wanted, target_);
+        ramp_.setTarget(wanted);
+        clamped_ = !sameAttitude(wanted, ramp_.target());
         posture_goal_ = goal;
-        posture_start_ = now();
-        settled_since_.reset();
+        settle_.start(now().nanoseconds());
+        const Attitude & target = ramp_.target();
         RCLCPP_INFO(
             get_logger(),
             "Posture: roll %.3f, pitch %.3f, yaw %.3f rad, height %+.3f m",
-            target_.roll_rad,
-            target_.pitch_rad,
-            target_.yaw_rad,
-            target_.height_offset_m);
-    }
-
-    bool postureHeld() const
-    {
-        return !sameAttitude(commanded_, Attitude{});
+            target.roll_rad,
+            target.pitch_rad,
+            target.yaw_rad,
+            target.height_offset_m);
     }
 
     void onControl()
@@ -965,19 +843,14 @@ private:
         {
             return;
         }
-        if (posture_goal_ || postureHeld() || !sameAttitude(target_, commanded_))
+        if (posture_goal_ || ramp_.active())
         {
             stepPosture(t);
             refuseMotion(t);
             return;
         }
-        const bool fresh = commandFresh(t);
-        vx_lift_armed_ = fresh ? vxLiftArmed(vx_lift_armed_, command_.vx_mps, limits_) : true;
-        vyaw_lift_armed_ =
-            fresh ? vyawLiftArmed(vyaw_lift_armed_, command_.vyaw_rps, limits_) : true;
-        const Velocity v =
-            fresh ? limitVelocity(command_, limits_, vx_lift_armed_, vyaw_lift_armed_) : Velocity{};
-        if (stopped_ && have_command_ && !isZero(limitVelocity(command_, limits_)))
+        const Velocity v = command_.shape(commandFresh(t));
+        if (stopped_ && command_.has() && command_.wouldMove())
         {
             RCLCPP_WARN_THROTTLE(
                 get_logger(), steady_clock_, 2000, "Velocity refused: stopped; call ~/resume");
@@ -1034,27 +907,13 @@ private:
         const std::array<float, 3> & gyro,
         const std::array<float, 3> & accel)
     {
-        if (imu_checked_ || std::hypot(gyro[0], gyro[1], gyro[2]) > imu_check_still_rps_)
+        const auto verdict = imu_check_.add(quat_wxyz, gyro, accel);
+        if (!verdict)
         {
             return;
         }
-        for (std::size_t i = 0; i < 3; ++i)
-        {
-            imu_accel_sum_[i] += accel[i];
-        }
-        if (++imu_check_count_ < imu_check_samples_)
-        {
-            return;
-        }
-        imu_checked_ = true;
-        std::array<float, 3> mean{};
-        for (std::size_t i = 0; i < 3; ++i)
-        {
-            mean[i] = static_cast<float>(imu_accel_sum_[i] / imu_check_count_);
-        }
-        const ImuCheck check = checkImu(quat_wxyz, mean);
-        if (check.axis_error_rad > imu_check_max_axis_error_rad_
-            || std::abs(check.accel_norm_mps2 - 9.81) > imu_check_accel_tolerance_mps2_)
+        const ImuCheck & check = verdict->check;
+        if (!verdict->passed)
         {
             RCLCPP_ERROR(
                 get_logger(),
@@ -1074,7 +933,7 @@ private:
 
     void refuseMotion(const rclcpp::Time & t)
     {
-        if (commandFresh(t) && !isZero(limitVelocity(command_, limits_)))
+        if (commandFresh(t) && command_.wouldMove())
         {
             RCLCPP_WARN_THROTTLE(
                 get_logger(),
@@ -1090,70 +949,32 @@ private:
     {
         // Euler and BodyHeight act only in balance stand: StandUp leaves the joints locked, so
         // the ramp waits for BalanceStand (the goal's settle timeout still runs).
-        if (modeAcceptsPosture(sport_mode_))
+        switch (ramp_.step(sport_mode_, [this](SportApi api, const std::string & parameter) {
+            return send(api, parameter, false);
+        }))
         {
-            const Attitude next = stepToward(commanded_, target_, posture_, control_dt_s_);
-            const bool tilt = std::abs(next.roll_rad - commanded_.roll_rad) > 0.0
-                              || std::abs(next.pitch_rad - commanded_.pitch_rad) > 0.0
-                              || std::abs(next.yaw_rad - commanded_.yaw_rad) > 0.0;
-            const bool lift = std::abs(next.height_offset_m - commanded_.height_offset_m) > 0.0;
-            // The normal controller tilts only in its pose mode, and there its sticks set the
-            // attitude (released, they bring it back level) unless Euler mode is on.
-            bool sent = true;
-            if (posture_api_.pose_mode && !pose_mode_on_ && (tilt || lift))
-            {
-                pose_mode_on_ = send(SportApi::kPose, flagParameter(true), false)
-                                && send(SportApi::kSwitchEulerMode, flagParameter(true), false);
-                sent = pose_mode_on_;
-            }
-            if (sent && tilt)
-            {
-                sent = send(posture_api_.euler, eulerParameter(next), false);
-            }
-            if (sent && lift && !height_unsupported_)
-            {
-                sent =
-                    send(SportApi::kBodyHeight, bodyHeightParameter(next.height_offset_m), false);
-            }
-            if (!sent)
-            {
-                // The ramp does not advance past what the robot was told.
+            case RampStep::kNotSent:
                 RCLCPP_WARN_THROTTLE(
                     get_logger(),
                     steady_clock_,
                     2000,
                     "Posture not sent: waiting for the '%s' controller",
                     motion_mode_.c_str());
-                return;
-            }
-            commanded_ = next;
-            if (pose_mode_on_ && sameAttitude(commanded_, Attitude{})
-                && sameAttitude(target_, Attitude{}))
-            {
-                leavePoseMode();
-            }
+                break;
+            case RampStep::kNeedsBalanceStand:
+                balanceStandIfDue(t);
+                break;
+            case RampStep::kAdvanced:
+            case RampStep::kIdle:
+                break;
         }
-        else if (modeAllowsBalanceStand(sport_mode_))
-        {
-            balanceStandIfDue(t);
-        }
-    }
-
-    /// Back to the balance stand once the ramp is level again, in the reverse order of entering.
-    /// No BalanceStand after it: Pose(false) already returns the B2 to its balance stand, and the
-    /// normal controller refuses a BalanceStand then.
-    void leavePoseMode()
-    {
-        send(SportApi::kSwitchEulerMode, flagParameter(false), false);
-        send(SportApi::kPose, flagParameter(false), false);
-        pose_mode_on_ = false;
     }
 
     void stepPosture(const rclcpp::Time & t)
     {
         if (posture_goal_ && posture_goal_->is_canceling())
         {
-            target_ = Attitude{};
+            ramp_.returnToNeutral();
         }
         rampPosture(t);
         if (stopped_)
@@ -1162,61 +983,48 @@ private:
         }
         else
         {
-            publishState(postureHeld() ? "posture" : "standing");
+            publishState(ramp_.held() ? "posture" : "standing");
         }
         if (!posture_goal_)
         {
             return;
         }
 
-        const Attitude relative{
-            measured_.roll_rad - stance_.roll_rad,
-            measured_.pitch_rad - stance_.pitch_rad,
-            0.0,
-            0.0};
-        const double error = attitudeError(relative, target_);
+        const SettleStatus status = settle_.evaluate(
+            t.nanoseconds(), ramp_.commanded(), ramp_.target(), measured_, stance_);
         auto feedback = std::make_shared<SetPosture::Feedback>();
-        feedback->attitude_error_rad = static_cast<float>(error);
+        feedback->attitude_error_rad = static_cast<float>(status.error_rad);
         posture_goal_->publish_feedback(feedback);
 
         auto result = std::make_shared<SetPosture::Result>();
-        result->roll_rad = static_cast<float>(relative.roll_rad);
-        result->pitch_rad = static_cast<float>(relative.pitch_rad);
-        if (sameAttitude(commanded_, target_) && error <= settle_tolerance_rad_)
+        result->roll_rad = static_cast<float>(status.relative.roll_rad);
+        result->pitch_rad = static_cast<float>(status.relative.pitch_rad);
+        if (status.outcome == SettleOutcome::kSettled)
         {
-            if (!settled_since_)
+            result->settled = true;
+            result->message =
+                clamped_ ? "settled (the goal was clamped to the posture limits)" : "settled";
+            if (posture_goal_->is_canceling())
             {
-                settled_since_ = t;
+                posture_goal_->canceled(result);
             }
-            if ((t - *settled_since_).seconds() >= settle_hold_s_)
+            else
             {
-                result->settled = true;
-                result->message =
-                    clamped_ ? "settled (the goal was clamped to the posture limits)" : "settled";
-                if (posture_goal_->is_canceling())
-                {
-                    posture_goal_->canceled(result);
-                }
-                else
-                {
-                    posture_goal_->succeed(result);
-                }
-                posture_goal_.reset();
+                posture_goal_->succeed(result);
             }
-            return;
+            posture_goal_.reset();
         }
-        settled_since_.reset();
-        if ((t - posture_start_).seconds() > settle_timeout_s_)
+        else if (status.outcome == SettleOutcome::kTimedOut)
         {
             result->settled = false;
             result->message = std::format(
                 "did not settle within {:g} s; attitude error {:.3f} rad",
-                settle_timeout_s_,
-                error);
+                config_.settle_timeout_s,
+                status.error_rad);
             posture_goal_->abort(result);
             posture_goal_.reset();
             // Ramp back rather than hold an unsettled tilt, under which velocity is refused.
-            target_ = Attitude{};
+            ramp_.returnToNeutral();
         }
     }
 
@@ -1230,18 +1038,10 @@ private:
             return false;
         }
         unitree_api::msg::Request req;
-        req.header.identity.id = next_id_++;
+        req.header.identity.id = requests_.issue(api, noreply);
         req.header.identity.api_id = static_cast<std::int64_t>(api);
         req.header.policy.noreply = noreply;
         req.parameter = parameter;
-        if (!noreply)
-        {
-            pending_[req.header.identity.id] = req.header.identity.api_id;
-            if (pending_.size() > kMaxPendingRequests)
-            {
-                pending_.erase(pending_.begin());
-            }
-        }
         request_pub_->publish(req);
         return true;
     }
@@ -1258,30 +1058,22 @@ private:
         state_pub_->publish(msg);
     }
 
-    VelocityLimits limits_;
-    PostureLimits posture_;
-    std::map<std::string, Attitude> presets_;
-    double command_timeout_s_ = 0.25;
-    double command_timeout_wall_s_ = 0.5;
+    AdapterConfig config_;
+    RemoteCombos combos_;
+    VelocityCommand command_;
+    RemoteLatch remote_;
+    PostureRamp ramp_;
+    SettleMonitor settle_;
+    ImuStillCheck imu_check_;
     double control_dt_s_ = 0.05;
-    double settle_tolerance_rad_ = 0.05;
-    double settle_hold_s_ = 0.3;
-    double settle_timeout_s_ = 5.0;
-    double still_speed_mps_ = 0.05;
-    double still_time_s_ = 0.5;
     double joint_state_period_s_ = 0.02;
     double sport_odom_period_s_ = 0.02;
-    std::string imu_frame_id_;
     /// The controller the robot must run (CheckMode's name); empty: no check (the simulator).
     std::string motion_mode_;
     /// Whether the robot runs motion_mode_; read by send() on the shutdown thread too.
     std::atomic<bool> mode_ok_{true};
     std::int64_t mode_request_id_ = 1;
 
-    Velocity command_;
-    rclcpp::Time command_stamp_{0, 0, RCL_ROS_TIME};
-    rclcpp::Time command_wall_stamp_{0, 0, RCL_STEADY_TIME};
-    bool have_command_ = false;
     /// Set by ~/stop or the remote's e-stop, cleared by ~/resume or the remote's resume: no
     /// velocity or posture command is obeyed, and no stand up or down, meanwhile. Read by send()
     /// on the shutdown thread too.
@@ -1289,45 +1081,16 @@ private:
     int stop_retries_ = 0;
     /// The last posture goal was beyond the posture limits and was clamped.
     bool clamped_ = false;
-    /// The remote's combinations (remote.estop, remote.resume): their keys-word masks, and
-    /// what they do in words for the log.
-    std::uint16_t estop_mask_ = 0;
-    std::uint16_t resume_mask_ = 0;
-    std::string remote_combos_;
-    /// The remote's buttons at its last message.
-    std::uint16_t remote_keys_ = 0;
-    bool remote_seen_ = false;
     bool remote_in_lowstate_ = false;
-    /// The posture calls of the controller in motion_mode_.
-    PostureApi posture_api_;
-    /// The normal controller's pose mode, entered for a posture and left once level again.
-    bool pose_mode_on_ = false;
-    /// The controller answered a posture call with kApiNotImplemented.
-    bool euler_unsupported_ = false;
-    bool height_unsupported_ = false;
-    /// Whether a forward command in the gait's deadband is raised (vxLiftArmed()).
-    bool vx_lift_armed_ = true;
-    /// Whether a small turn in place is raised to the turn's floor (vyawLiftArmed()).
-    bool vyaw_lift_armed_ = true;
     bool walking_ = false;
     std::uint8_t sport_mode_ = 0;
     bool have_sport_ = false;
     bool have_imu_ = false;
     rclcpp::Time last_lowstate_{0, 0, RCL_ROS_TIME};
-    double lowstate_gap_s_ = 0.05;
-    double robot_state_timeout_s_ = 0.5;
     /// Steady-clock arrival of the last LowState and SportModeState.
     rclcpp::Time last_lowstate_wall_{0, 0, RCL_STEADY_TIME};
     rclcpp::Time last_sport_wall_{0, 0, RCL_STEADY_TIME};
     bool state_lost_ = false;
-    // The one-time IMU check: its settings, and the still samples summed so far.
-    int imu_check_samples_ = 500;
-    double imu_check_still_rps_ = 0.05;
-    double imu_check_max_axis_error_rad_ = 0.17;
-    double imu_check_accel_tolerance_mps2_ = 1.0;
-    bool imu_checked_ = false;
-    int imu_check_count_ = 0;
-    std::array<double, 3> imu_accel_sum_{};
     double base_speed_mps_ = 0.0;
     rclcpp::Time last_motion_{0, 0, RCL_ROS_TIME};
     rclcpp::Time last_balance_{0, 0, RCL_ROS_TIME};
@@ -1337,18 +1100,12 @@ private:
     Attitude measured_;
     /// The measured attitude with no posture commanded.
     Attitude stance_;
-    /// The posture last sent, and the one being ramped to.
-    Attitude commanded_;
-    Attitude target_;
     std::shared_ptr<GoalHandle> posture_goal_;
-    rclcpp::Time posture_start_{0, 0, RCL_ROS_TIME};
-    std::optional<rclcpp::Time> settled_since_;
-    /// Guards next_id_, pending_, stopping_ and the request publisher: the shutdown stop runs
-    /// on rclcpp's signal thread.
+    /// Guards requests_, stopping_ and the request publisher: the shutdown stop runs on rclcpp's
+    /// signal thread.
     std::mutex send_mutex_;
     bool stopping_ = false;
-    std::int64_t next_id_ = 1;
-    std::map<std::int64_t, std::int64_t> pending_;
+    RequestBook requests_;
     rclcpp::PreShutdownCallbackHandle shutdown_handle_;
     std::string last_state_;
 
