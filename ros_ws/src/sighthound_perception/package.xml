@@ -14,6 +14,7 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
 
   <depend>canopy_msgs</depend>
+  <depend>geometry_msgs</depend>
   <depend>libopencv-dev</depend>
   <depend>nav_msgs</depend>
   <depend>nlohmann-json-dev</depend>
@@ -27,9 +28,12 @@
   <depend>tf2_ros</depend>
   <depend>vision_msgs</depend>
 
+  <exec_depend>ament_index_python</exec_depend>
   <exec_depend>canopy</exec_depend>
   <exec_depend>canopy_perception</exec_depend>
   <exec_depend>sighthound_description</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>rviz2</exec_depend>
 

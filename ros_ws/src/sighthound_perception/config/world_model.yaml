@@ -19,12 +19,14 @@
       min_turn_rad: 0.17
       min_move_m: 0.3
       period_s: 20.0
-      max: 64
+      # Above the detector's max_queue (64) plus the keyframe in flight, or the newest keyframe
+      # evicts the one being segmented.
+      max: 80
     planner:
       # Nav2's footprint (sighthound_navigation's nav2_params.yaml, 1.2 x 0.6 m): its circumscribed
       # radius, the room the B2 needs to turn in place at a viewpoint. Standing spots keep the
-      # margins on top: at canopy's 0.25 and 0.35 m, 5 of 25 viewpoints of the first site_flat run
-      # (15 Nov) were unreachable for Nav2, two minutes lost each.
+      # margins on top: at canopy's 0.25 and 0.35 m, 5 of 25 viewpoints in the simulated site were
+      # unreachable for Nav2, two minutes lost each.
       robot_radius: 0.67
       clearance_margin: 0.35
       frontier_clearance: 0.45
@@ -37,8 +39,8 @@
       dwell_time: 5.0
       # Look around more at each stop: the 45-deg-down cameras see a ladder only within a few
       # metres, so every heading pays, and the front and rear cameras 90 deg apart see all four
-      # sides in two. On canopy's 3 and 20, and on 4 and 5, most site_flat stops (15 Nov) turned
-      # to 1 heading only: the planner's gains are small for 45-deg-down cameras.
+      # sides in two. At canopy's 3 and 20, and at 4 and 5, most stops in the simulated site
+      # turned to 1 heading only: the planner's gains are small for 45-deg-down cameras.
       max_headings: 4
       min_heading_gain: 1.0
       # The site is one room (rooms.split): the camera pass ends once this share of its floor and
@@ -50,12 +52,13 @@
       min_viewpoint_rate: 3.0
       # A frontier worth walking to opens onto this much unknown, m2, and the frontier pass ends
       # after this many visits in a row added under min_frontier_growth: the LiDAR maps an open
-      # hall from a few stops, and on canopy's 4 m2 and 4 visits the site_flat run of 15 Nov walked
-      # 14 and 23 m for frontiers of a cell or two. The camera pass sees the rest.
+      # hall from a few stops, and at canopy's 4 m2 and 4 visits the simulated run walked 14
+      # and 23 m
+      # for frontiers of a cell or two. The camera pass sees the rest.
       min_frontier_unknown: 8.0
       frontier_stall_visits: 3
     rooms:
-      # One room: canopy cut the site_flat hall into 8 around its columns, stacks and inner block,
+      # One room: canopy cut the simulated hall into 8 around its columns, stacks and inner block,
       # which only steered the camera pass room by room and painted the map.
       split: false
     approach:
@@ -65,19 +68,19 @@
     objects:
       # A second sighting may come this long after the first, s: the B2's stops are a minute
       # apart and a ladder shows in the look-up view of one stop in two or three, so canopy's 120 s
-      # pruned ladders before their second look (4 of the first site_flat run's). Unconfirmed
+      # pruned ladders before their second look (4 of the first simulated run's). Unconfirmed
       # objects never reach /ladders.
       confirm_s: 900.0
-      # Sightings that confirm an object. Every real ladder of the site_flat runs (15-16 Nov) was
-      # seen 3 to 56 times; the false ladders and stray fragments that reached the map, twice.
+      # Sightings that confirm an object. Every real ladder of the simulated runs was seen 3
+      # to 56 times; the false ladders and stray fragments that reached the map, twice.
       min_observations: 3
       # The B2's body in base_footprint, [min x, y, z, max x, y, z], m: 1.2 x 0.6 m and up to
       # 0.8 m with 5 cm round: a camera that sees the robot's own legs must not map them (SAM 3.1
       # can call a leg a ladder lying on the ground).
       self_box_m: [-0.65, -0.35, 0.0, 0.65, 0.35, 0.8]
       # Ladder objects whose boxes come this close are parts of one ladder, m. SAM 3.1 masks a
-      # see-through ladder in parts (feet in a RealSense, the top in a level camera), and in the
-      # site_flat test of 15 Nov two ladders were each mapped as two objects 0.20 and 0.32 m apart
+      # see-through ladder in parts (feet in a RealSense, the top in a level camera), and in a
+      # simulated test two ladders were each mapped as two objects 0.20 and 0.32 m apart
       # at canopy's 0.10. The sites' ladders stand at least 0.83 m apart, box to box.
       merge_gap: 0.4
     cleanup:

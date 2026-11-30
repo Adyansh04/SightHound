@@ -1,5 +1,5 @@
 # The local fit of a ladder from close by (ladder_localizer): each ObserveLadder goal adds one view
-# from where the robot stands. Thresholds from the Phase 0 simulator tests of 16 Nov 2026 (the
+# from where the robot stands. Thresholds from simulator tests (the
 # B2's sensor mounts, the simulator's stereo depth model, the lidar at the XT32 pattern and SAM
 # 3.1's own masks): centre median 2-6 cm, standing yaw p90 1-4 deg, height p90 about 0.2 m from
 # three stations, and the stance rule never wrong. The stance thresholds are in stance.yaml.
@@ -23,6 +23,9 @@ ladder_localizer:
     # Frames are taken after the robot stopped and stopped swaying, s.
     settle_s: 0.5
     frame_timeout_s: 3.0
+    # Colour and depth frames of one view differ by at most this, s: canopy pairs within 0.19 s,
+    # and a lidar depth image comes every 0.3 s, so an older one is another moment's.
+    max_pair_s: 0.19
     tf_timeout_s: 0.5
 
     # The cameras of each view, by their sensor profile names (sighthound_description's
@@ -47,7 +50,7 @@ ladder_localizer:
 
     # Each view's crop round the ladder's mask (the level camera's when it found the ladder), its
     # box widened by crop_margin of its size on each side, goes to /ladders/crops for the stance
-    # checker (sighthound_vlm): a 25 % margin is what Qwen read 191 of 192 crops at (Phase 0).
+    # checker (sighthound_vlm): a 25 % margin is what Qwen read 191 of 192 crops at.
     crops_topic: "/ladders/crops"
     crop_margin: 0.25
 
@@ -74,6 +77,7 @@ ladder_localizer:
     low_band_m: 1.2
     trim_percent: 1.0
     yaw_step_deg: 2.0
+    # Fewer points than this after the filters: no fit, so no pose, size or stance from this ladder.
     min_points: 30
     # Converged: the last view moved the centre under 5 cm, the heading under 5 deg and each side
     # under 10 %.
@@ -82,8 +86,8 @@ ladder_localizer:
     converged_size_ratio: 0.10
     # Only a view taken this far from the last one counts towards convergence, m: two postures
     # at one station see the same face, and their fits agree whatever the truth. And it takes
-    # converged_steps such steps in a row that changed the fit little: in the localize gate (17
-    # Nov 2026) two stations that both saw only part of the podium agreed on half its size.
+    # converged_steps such steps in a row that changed the fit little: in the localize gate
+    # two stations that both saw only part of the podium agreed on half its size.
     converged_min_move_m: 0.5
     converged_steps: 2
     # The stance is decided from two views 45 deg or more apart (one view sees one face: fit
@@ -104,9 +108,9 @@ ladder_localizer:
     # also tilted, lying ones laid on each side), and a trimmed ICP over x, y, z and heading
     # refines it. The score is the points' mean distance to its surface, each at most score_cap_m,
     # plus cover_weight_m times the share of its surface that a camera faced and had in view
-    # (field of view and depth range) with no point within cover_m. Tuned on the 17-ladder
-    # site_flat run of 28 Nov 2026 (its depth frames cut round each ladder; the ladder-twin
-    # notes): the right model fits at 1.1-1.3 cm and the next with other facts 1.3-6.9 cm worse;
+    # (field of view and depth range) with no point within cover_m. Tuned on a 17-ladder
+    # simulated run (its depth frames cut round each ladder): the right model fits at 1.1-1.3 cm and
+    # the next with other facts 1.3-6.9 cm worse;
     # 12 named right, 0 wrong, 5 left unnamed (a wall or column in the cut, which the localizer's
     # masks drop; an unlocked stepladder between two models; a lying ladder seen once). Live in
     # the localize gate (SAM 3.1 masks, up to 8 views from 4 stations, the robot teleported):

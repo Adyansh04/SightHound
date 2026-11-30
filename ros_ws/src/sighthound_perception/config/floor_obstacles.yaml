@@ -31,17 +31,24 @@ floor_obstacles:
     floor_band_m: 0.12
     # m: a point this near the fitted floor is floor (twice the stereo error at 1.5 m).
     inlier_m: 0.02
+    # RANSAC tries per image: with 70 % of the candidates on the floor a try of three points is all
+    # floor 34 % of the time, so 64 tries do not miss it.
     iterations: 64
+    # Share of the floor candidates that must lie on the plane for it to be the floor: a wall or a
+    # box top with few points beside it fails this.
     min_inlier_share: 0.3
+    # Fewer floor candidates than this in an image (of up to 57 600): no floor is fitted and no
+    # obstacle reported, as when the camera looks at a wall.
     min_floor_points: 200
-    # rad: a fitted floor tilted more than 11 deg from base_footprint is no floor (a ramp or a wall).
+    # rad: a fitted floor tilted more than 11 deg from base_footprint is no floor (a ramp or a
+    # wall).
     max_tilt_rad: 0.2
     # m: an obstacle stands 5 cm to 60 cm above the fitted floor; above that the lidar sees it.
     min_height_m: 0.05
     max_height_m: 0.6
     # Kept once a 5 cm voxel holds a point in 3 of the last 5 images (1 s): one image's noise
     # does not mark the costmap. Tuned on synthetic clouds (test_floor_obstacles); retune in the
-    # simulator on site_flat's timber pile and the open floor of the 6-goal benchmark.
+    # simulator on a timber pile and on open floor.
     voxel_m: 0.05
     window_images: 5
     min_images: 3
