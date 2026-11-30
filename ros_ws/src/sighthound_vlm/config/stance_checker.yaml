@@ -13,14 +13,11 @@ stance_checker:
     # - openai: OpenAI's API: base_url "https://api.openai.com/v1", model a vision model of the
     #   key's account, api_key_file the key's file, max_tokens about 1024 (reasoning models
     #   count their reasoning).
-    # - anthropic: Claude through the anthropic SDK: model "claude-haiku-5-5", api_key_file
-    #   "~/api_keys/claude_api.key", max_tokens about 1024 (thinking included); base_url is
-    #   unused.
     # OpenAI's light model, as the agent's chat: every model role runs on OpenAI.
     provider: "openai"
     base_url: "https://api.openai.com/v1"
     model: "gpt-6-luna"
-    # A file holding the key; needed for openai and anthropic, empty for the local server. The
+    # A file holding the key; needed for openai, empty for the local server. The
     # key is never logged.
     api_key_file: "~/api_keys/openai_sighthound_1.key"
     timeout_s: 30.0
@@ -33,6 +30,7 @@ stance_checker:
     min_views: 2
     max_asks: 3
     min_confidence: 0.8
-    # Each request's crop and its reply, for replaying a run offline. Outside data/runs, where
-    # NervROS's review takes the newest folder as the newest run.
+    # Each request's crop and its reply, for replaying a run offline, in a folder per start of
+    # the node. Outside data/runs, where NervROS's review takes the newest folder as the newest
+    # run.
     log_dir: "/sighthound/data/vlm"
