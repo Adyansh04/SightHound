@@ -28,8 +28,18 @@ namespace sighthound_inspection
 [[nodiscard]] bool safeId(std::string_view id);
 
 /**
+ * @brief Writes a file so a reader sees the old content or the new, never half: to
+ *        `<path>.partial`, then renamed over @p path.
+ * @param[in] path  The file.
+ * @param[in] bytes Its content.
+ * @return Why it could not be written; none when it was.
+ */
+[[nodiscard]] std::optional<std::string> writeFileAtomically(
+    const std::filesystem::path & path, std::span<const char> bytes);
+
+/**
  * @class EvidenceStore
- * @brief Saves evidence frames as <root>/<ladder>/<nnn>.jpg with a JSON sidecar <nnn>.json, under
+ * @brief Saves evidence frames as <root>/<ladder>/<nnn>.jpg with a JSON sidecar <nnn>.json (written last, each file in one rename), under
  *        the id "<ladder>-<nnn>", numbered on from the frames a ladder already has.
  */
 class EvidenceStore

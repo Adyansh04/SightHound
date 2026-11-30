@@ -21,7 +21,8 @@ SHARE = Path(get_package_share_directory('sighthound_inspection'))
 
 
 def recorder(context) -> list:
-    profile = Path(get_package_share_directory('sighthound_description')) / 'config' / 'sensors.yaml'
+    description = Path(get_package_share_directory('sighthound_description'))
+    profile = description / 'config' / 'sensors.yaml'
     cameras = {c['name']: c for c in yaml.safe_load(profile.read_text())['sensors']['cameras']}
     config = SHARE / 'config' / 'evidence_recorder.yaml'
     names = yaml.safe_load(config.read_text())['evidence_recorder']['ros__parameters']['cameras']
@@ -29,20 +30,36 @@ def recorder(context) -> list:
     if unknown:
         raise RuntimeError(f'evidence_recorder.yaml names no camera of the profile: {unknown}')
     run_name = LaunchConfiguration('run_name').perform(context)
-    return [Node(package='sighthound_inspection', executable='evidence_recorder',
-                 name='evidence_recorder', output='screen',
-                 parameters=[str(config),
-                             {f'{n}.namespace': cameras[n]['namespace'] for n in names},
-                             {'use_sim_time': LaunchConfiguration('use_sim_time')
-                              .perform(context) == 'true'},
-                             *([{'run_name': run_name}] if run_name else [])])]
+    return [
+        Node(
+            package='sighthound_inspection',
+            executable='evidence_recorder',
+            name='evidence_recorder',
+            output='screen',
+            parameters=[
+                str(config),
+                {f'{n}.namespace': cameras[n]['namespace'] for n in names},
+                {'use_sim_time': LaunchConfiguration('use_sim_time').perform(context) == 'true'},
+                *([{'run_name': run_name}] if run_name else []),
+            ],
+        )
+    ]
 
 
 def generate_launch_description() -> LaunchDescription:
-    return LaunchDescription([
-        DeclareLaunchArgument('use_sim_time', default_value='false', choices=['true', 'false'],
-                              description='true: time from /clock, as in the simulator'),
-        DeclareLaunchArgument('run_name', default_value='',
-                              description="The run's folder under runs_dir; empty: the start time"),
-        OpaqueFunction(function=recorder),
-    ])
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument(
+                'use_sim_time',
+                default_value='false',
+                choices=['true', 'false'],
+                description='true: time from /clock, as in the simulator',
+            ),
+            DeclareLaunchArgument(
+                'run_name',
+                default_value='',
+                description="The run's folder under runs_dir; empty: the start time",
+            ),
+            OpaqueFunction(function=recorder),
+        ]
+    )

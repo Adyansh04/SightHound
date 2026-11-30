@@ -239,6 +239,14 @@ public:
         index_rule_.top_m = declare_parameter<double>("index_top_m", index_rule_.top_m);
         index_rule_.min_box_share =
             declare_parameter<double>("index_min_box_share", index_rule_.min_box_share);
+        index_rule_.near_plane_m =
+            declare_parameter<double>("index_near_plane_m", index_rule_.near_plane_m);
+        index_rule_.code_box_margin_m =
+            declare_parameter<double>("index_code_box_margin_m", index_rule_.code_box_margin_m);
+        index_rule_.code_px_margin =
+            declare_parameter<double>("index_code_px_margin", index_rule_.code_px_margin);
+        index_rule_.overview_camera =
+            declare_parameter<std::string>("index_overview_camera", index_rule_.overview_camera);
         code_frames_ = static_cast<std::size_t>(declare_parameter<int>("code_frames", 3));
         index_refresh_m_ = declare_parameter<double>("index_refresh_m", index_refresh_m_);
         index_refresh_rad_ = declare_parameter<double>("index_refresh_rad", index_refresh_rad_);
@@ -251,9 +259,11 @@ public:
         }
         frames_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
         action_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+        // File writes of the ladder list stay off the frames' thread.
+        ladders_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
         subscribeCameras();
         rclcpp::SubscriptionOptions ladder_options;
-        ladder_options.callback_group = frames_group_;
+        ladder_options.callback_group = ladders_group_;
         ladders_sub_ = create_subscription<LadderArray>(
             declare_parameter<std::string>("ladders_topic", "/ladders"),
             // Latched: the newest list, even when it was published before this node started.
@@ -400,7 +410,7 @@ private:
 
     void handleAccepted(const std::shared_ptr<GoalHandle> & handle)
     {
-        // The previous capture has sent its result; its thread is at most finishing its log line.
+        // The previous capture's thread is at most sending its result and finishing its log line.
         if (worker_.joinable())
         {
             worker_.join();
@@ -422,19 +432,29 @@ private:
         }
         const std::string id = handle->get_goal()->ladder_id;
         busy_.store(false, std::memory_order_release);
-        if (handle->is_canceling())
+        try
         {
-            result->success = false;
-            result->message = "cancelled";
-            handle->canceled(result);
+            if (handle->is_canceling())
+            {
+                result->success = false;
+                result->message = "cancelled";
+                handle->canceled(result);
+            }
+            else if (result->success)
+            {
+                handle->succeed(result);
+            }
+            else
+            {
+                handle->abort(result);
+            }
         }
-        else if (result->success)
+        catch (const std::exception & error)
         {
-            handle->succeed(result);
-        }
-        else
-        {
-            handle->abort(result);
+            // A cancel accepted between the check and the call leaves the goal canceling; an
+            // exception out of this thread would end the process.
+            RCLCPP_ERROR(
+                get_logger(), "CaptureEvidence %s: result not sent: %s", id.c_str(), error.what());
         }
         RCLCPP_INFO(get_logger(), "CaptureEvidence %s: %s", id.c_str(), result->message.c_str());
     }
@@ -482,7 +502,15 @@ private:
         feedback(handle, "saving");
         if (std::optional<std::string> error = writeIndex(goal.ladder_id))
         {
-            failure = std::move(*error);
+            failure += (failure.empty() ? "" : "; ") + *error;
+        }
+        std::string missing;
+        for (std::size_t i = 0; i < cameras_.size(); ++i)
+        {
+            if (std::ranges::none_of(bursts, [i](const Burst & b) { return b.camera == i; }))
+            {
+                missing += (missing.empty() ? "" : ", ") + cameras_[i].name;
+            }
         }
         event.header.stamp = now();
         event.header.frame_id = map_frame_;
@@ -507,6 +535,10 @@ private:
             goal.purpose,
             best ? std::format(", label {} {} readable", result.code.type, result.code.id) : "",
             goal.log_only ? ", logged without inspection" : "");
+        if (!missing.empty())
+        {
+            event.message += "; no frames or camera_info from " + missing;
+        }
         events_pub_->publish(event);
         result.success = failure.empty();
         result.message = failure.empty() ? event.message : event.message + "; " + failure;
@@ -559,9 +591,12 @@ private:
     /// why it could not, which fails the capture (the review reads only the index).
     std::optional<std::string> writeIndex(const std::string & ladder_id)
     {
+        // The newest box is taken inside the index lock: a refresh between the two would else be
+        // overwritten by this older one.
+        const std::lock_guard<std::mutex> lock(index_mutex_);
         std::optional<LadderBox> ladder;
         {
-            const std::lock_guard<std::mutex> lock(ladders_mutex_);
+            const std::lock_guard<std::mutex> ladders_lock(ladders_mutex_);
             if (ladders_ != nullptr)
             {
                 for (const Ladder & entry : ladders_->ladders)
@@ -578,7 +613,6 @@ private:
             return std::format("{} is not on /ladders: its image index is not written", ladder_id);
         }
         const std::filesystem::path folder = store_.root() / ladder_id;
-        const std::lock_guard<std::mutex> lock(index_mutex_);
         try
         {
             writeImageIndex(folder, imageIndex(folder, ladder_id, *ladder, index_rule_));
@@ -605,46 +639,38 @@ private:
                  {"size", box.size_m},
                  {"gaps", gapsJson(box.gaps)}});
         }
-        const std::string text = nlohmann::json{{"objects", objects}}.dump(2);
+        const std::string text = nlohmann::json{{"objects", objects}}.dump(
+            2, ' ', false, nlohmann::json::error_handler_t::replace);
         if (text == found_written_)
         {
             return;
         }
-        const std::filesystem::path path = store_.root() / "found.json";
-        const std::filesystem::path temporary = store_.root() / "found.json.tmp";
         std::error_code made;
         std::filesystem::create_directories(store_.root(), made);
-        std::ofstream out(temporary, std::ios::trunc);
-        out << text;
-        out.close();
-        std::error_code error;
-        if (out)
+        if (const auto error = writeFileAtomically(store_.root() / "found.json", text))
         {
-            std::filesystem::rename(temporary, path, error);
-        }
-        if (!out || error)
-        {
-            RCLCPP_WARN(get_logger(), "%s not written", path.string().c_str());
+            RCLCPP_WARN(get_logger(), "%s", error->c_str());
             return;
         }
         found_written_ = text;
     }
 
-    /// Rewrites the index of every ladder whose box moved since its index was written: the
-    /// projected boxes and bands follow the refined fit, not the one the views were taken with.
+    /// Rewrites the index of every ladder that changed since its index was written: the
+    /// projected boxes and bands follow the refined fit, and the flags and gaps the review reads
+    /// are the newest, not those the views were taken with.
     void refreshIndexes(const LadderArray & ladders)
     {
         for (const Ladder & entry : ladders.ladders)
         {
-            bool moved = false;
+            bool stale = false;
             {
                 const std::lock_guard<std::mutex> lock(index_mutex_);
                 const auto it = indexed_.find(entry.id);
-                moved =
-                    it != indexed_.end()
-                    && boxMoved(it->second, ladderBox(entry), index_refresh_m_, index_refresh_rad_);
+                stale = it != indexed_.end()
+                        && indexStale(
+                            it->second, ladderBox(entry), index_refresh_m_, index_refresh_rad_);
             }
-            if (!moved)
+            if (!stale)
             {
                 continue;
             }
@@ -655,7 +681,7 @@ private:
             else
             {
                 RCLCPP_INFO(
-                    get_logger(), "%s's image index follows its refined box", entry.id.c_str());
+                    get_logger(), "%s's image index follows its newest fit", entry.id.c_str());
             }
         }
     }
@@ -681,9 +707,26 @@ private:
         }
         std::ranges::stable_sort(
             ranked, [](const auto & a, const auto & b) { return std::get<0>(a) > std::get<0>(b); });
-        const cv::Mat best = std::get<1>(ranked.front());
-        const Image::ConstSharedPtr best_frame = std::get<2>(ranked.front());
-        const double best_sharpness = std::get<0>(ranked.front());
+        // A label the sharpest frame shows unreadable (a reflection, a gait sway) may read in the
+        // next sharpest; that frame is then the one saved, so its sidecar describes what was read.
+        const auto any_readable = [](const std::vector<CodeHit> & hits) {
+            return std::ranges::any_of(hits, [](const CodeHit & h) { return h.readable; });
+        };
+        std::size_t chosen = 0;
+        std::vector<CodeHit> found = detector_.detect(std::get<1>(ranked.front()));
+        for (std::size_t k = 1; k < std::min(code_frames_, ranked.size()) && !any_readable(found);
+             ++k)
+        {
+            std::vector<CodeHit> more = detector_.detect(std::get<1>(ranked[k]));
+            if (any_readable(more))
+            {
+                found = std::move(more);
+                chosen = k;
+            }
+        }
+        const cv::Mat best = std::get<1>(ranked.at(chosen));
+        const Image::ConstSharedPtr best_frame = std::get<2>(ranked.at(chosen));
+        const double best_sharpness = std::get<0>(ranked.at(chosen));
         std::optional<tf2::Transform> map_from_camera;
         try
         {
@@ -717,21 +760,6 @@ private:
             depth = depthMetres(burst.depth);
         }
         const CameraInfo & info = *burst.info;
-        // A label the sharpest frame shows unreadable (a reflection, a gait sway) may read in the
-        // next sharpest: the robot stands still, so its corners hold for the saved frame too.
-        std::vector<CodeHit> found = detector_.detect(best);
-        const auto any_readable = [](const std::vector<CodeHit> & hits) {
-            return std::ranges::any_of(hits, [](const CodeHit & h) { return h.readable; });
-        };
-        for (std::size_t k = 1; k < std::min(code_frames_, ranked.size()) && !any_readable(found);
-             ++k)
-        {
-            std::vector<CodeHit> more = detector_.detect(std::get<1>(ranked[k]));
-            if (any_readable(more))
-            {
-                found = std::move(more);
-            }
-        }
         nlohmann::json codes = nlohmann::json::array();
         std::vector<CodeSighting> sightings;
         for (const CodeHit & hit : found)
@@ -852,6 +880,7 @@ private:
     std::string map_frame_;
     rclcpp::CallbackGroup::SharedPtr frames_group_;
     rclcpp::CallbackGroup::SharedPtr action_group_;
+    rclcpp::CallbackGroup::SharedPtr ladders_group_;
     std::mutex frames_mutex_;  // Guards cameras_' frames.
     std::vector<RecorderCamera> cameras_;
     std::vector<rclcpp::SubscriptionBase::SharedPtr> subscriptions_;
@@ -873,8 +902,8 @@ int main(int argc, char ** argv)
     int status = 0;
     try
     {
-        // Frames and the goal each have a callback group: two threads.
-        rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions(), 2);
+        // Frames, the goal and the ladder list each have a callback group: three threads.
+        rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions(), 3);
         auto node = std::make_shared<sighthound_inspection::EvidenceRecorderNode>();
         executor.add_node(node);
         executor.spin();
