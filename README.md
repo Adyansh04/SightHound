@@ -138,3 +138,10 @@ SightHound uses them from their `sighthound` branches, as submodules in `ros_ws/
 SightHound is released under the [Apache License 2.0](LICENSE). The submodules and third-party
 models keep their own licences: canopy and NervROS are BSD-3-Clause, FAST-LIO2 is GPL-2.0, and
 SAM 3.1 is under Meta's SAM License (`ros_ws/src/sam3_inference/sam3_inference/resources/`).
+
+## The team
+
+The SightHound team at the CTRL Construction Robotics Hackathon 2026, with the Unitree B2 and a
+step ladder from the venue.
+
+<p align="center"><img src="docs/media/team.jpg" width="45%" alt="The five members of the SightHound team standing round the Unitree B2 robot, one of them sitting on a step ladder"></p>
