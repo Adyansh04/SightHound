@@ -1,7 +1,6 @@
 """The simulated remote's session parsing, without ROS."""
 
 import pytest
-
 from sighthound_dataset.remote import keys_of, pressed, timeline
 
 

@@ -91,15 +91,20 @@ class Track(Node):
         self.truth: Odometry | None = None
         self.commands = 0
         self.cpu = CpuMeter('controller_server')
-        latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
-                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
-        self.create_subscription(Odometry, '/sim/ground_truth/odom',
-                                 lambda m: setattr(self, 'truth', m), 10)
+        latched = QoSProfile(
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
+        self.create_subscription(
+            Odometry, '/sim/ground_truth/odom', lambda m: setattr(self, 'truth', m), 10
+        )
         self.create_subscription(NavPath, '/plan', self.on_plan, 10)
         for topic, kind in (('/cmd_vel_raw', 'nav2'), ('/cmd_vel', 'monitor')):
             self.create_subscription(Twist, topic, lambda m, k=kind: self.on_command(k, m), 10)
-        self.create_subscription(String, '/adapter/state', lambda m: self.put('state', s=m.data),
-                                 latched)
+        self.create_subscription(
+            String, '/adapter/state', lambda m: self.put('state', s=m.data), latched
+        )
         self.create_timer(1.0 / POSE_HZ, self.on_pose)
         # Wall time: the CPU is spent in wall seconds, whatever the simulator's pace.
         self.create_timer(CPU_PERIOD_S, self.on_cpu, clock=Clock(clock_type=ClockType.STEADY_TIME))
@@ -115,14 +120,27 @@ class Track(Node):
             q = p.orientation
             roll = math.atan2(2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))
             pitch = math.asin(max(-1.0, min(1.0, 2.0 * (q.w * q.y - q.z * q.x))))
-            self.put('truth', x=p.position.x, y=p.position.y, yaw=yaw_of(q), roll=roll,
-                     pitch=pitch, vx=v.linear.x, vy=v.linear.y, wz=v.angular.z)
+            self.put(
+                'truth',
+                x=p.position.x,
+                y=p.position.y,
+                yaw=yaw_of(q),
+                roll=roll,
+                pitch=pitch,
+                vx=v.linear.x,
+                vy=v.linear.y,
+                wz=v.angular.z,
+            )
         try:
             at = self.tf.lookup_transform('map', 'base_footprint', rclpy.time.Time())
         except TransformException:
             return
-        self.put('map', x=at.transform.translation.x, y=at.transform.translation.y,
-                 yaw=yaw_of(at.transform.rotation))
+        self.put(
+            'map',
+            x=at.transform.translation.x,
+            y=at.transform.translation.y,
+            yaw=yaw_of(at.transform.rotation),
+        )
 
     def on_plan(self, msg: NavPath) -> None:
         points, last = [], None

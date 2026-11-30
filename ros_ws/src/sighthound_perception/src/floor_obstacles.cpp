@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <numbers>
 #include <optional>
 #include <random>
 #include <span>
@@ -20,7 +21,9 @@
 
 #include <opencv2/core.hpp>
 
+#include "sighthound_perception/params.hpp"
 #include "sighthound_perception/pinhole.hpp"
+#include "sighthound_perception/voxel_key.hpp"
 
 namespace sighthound_perception
 {
@@ -73,33 +76,6 @@ std::optional<Plane> leastSquares(std::span<const Point3f> points)
 double tilt(const Plane & plane)
 {
     return std::acos(std::clamp(plane.normal[2], -1.0, 1.0));
-}
-
-/// A voxel's key: 21 bits per axis, offset so negative indices fit.
-std::uint64_t keyOf(const Point3f & p, double voxel_m)
-{
-    constexpr std::int64_t kHalf = std::int64_t{1} << 20;
-    constexpr std::uint64_t kMask = (std::uint64_t{1} << 21) - 1;
-    std::uint64_t key = 0;
-    for (std::size_t axis = 0; axis < 3; ++axis)
-    {
-        const auto index = static_cast<std::int64_t>(std::floor(p.at(axis) / voxel_m)) + kHalf;
-        key |= (static_cast<std::uint64_t>(index) & kMask) << (21U * axis);
-    }
-    return key;
-}
-
-Point3f centreOf(std::uint64_t key, double voxel_m)
-{
-    constexpr std::int64_t kHalf = std::int64_t{1} << 20;
-    constexpr std::uint64_t kMask = (std::uint64_t{1} << 21) - 1;
-    Point3f centre{};
-    for (std::size_t axis = 0; axis < 3; ++axis)
-    {
-        const auto index = static_cast<std::int64_t>((key >> (21U * axis)) & kMask) - kHalf;
-        centre.at(axis) = static_cast<float>((static_cast<double>(index) + 0.5) * voxel_m);
-    }
-    return centre;
 }
 
 }  // namespace
@@ -177,8 +153,11 @@ std::optional<Plane> fitFloor(
     std::size_t best_count = 0;
     for (int i = 0; i < rule.iterations; ++i)
     {
-        const std::optional<Plane> plane =
-            through(candidates[pick(random)], candidates[pick(random)], candidates[pick(random)]);
+        // Named, not arguments: the order of evaluation of arguments differs between compilers.
+        const Point3f first = candidates[pick(random)];
+        const Point3f second = candidates[pick(random)];
+        const Point3f third = candidates[pick(random)];
+        const std::optional<Plane> plane = through(first, second, third);
         if (!plane || tilt(*plane) > rule.max_tilt_rad)
         {
             continue;
@@ -224,9 +203,37 @@ FloorSplit splitByFloor(
     return split;
 }
 
+void validate(const FloorRule & rule)
+{
+    requireParam(rule.stride_px >= 1, "stride_px", rule.stride_px);
+    requireParam(rule.min_range_m >= 0.0, "min_range_m", rule.min_range_m);
+    requireParam(rule.max_range_m > rule.min_range_m, "max_range_m", rule.max_range_m);
+    requireParam(
+        std::isfinite(rule.body_m[0]) && std::isfinite(rule.body_m[1]) && rule.body_m[0] >= 0.0
+            && rule.body_m[1] >= 0.0,
+        "body_m",
+        rule.body_m[0]);
+    requireParam(rule.floor_band_m > 0.0, "floor_band_m", rule.floor_band_m);
+    requireParam(rule.inlier_m > 0.0, "inlier_m", rule.inlier_m);
+    requireParam(rule.iterations >= 1, "iterations", rule.iterations);
+    requireParam(
+        rule.min_inlier_share > 0.0 && rule.min_inlier_share <= 1.0,
+        "min_inlier_share",
+        rule.min_inlier_share);
+    requireParam(rule.min_floor_points >= 3, "min_floor_points", rule.min_floor_points);
+    requireParam(
+        rule.max_tilt_rad > 0.0 && rule.max_tilt_rad < std::numbers::pi / 2.0,
+        "max_tilt_rad",
+        rule.max_tilt_rad);
+    requireParam(rule.min_height_m >= 0.0, "min_height_m", rule.min_height_m);
+    requireParam(rule.max_height_m > rule.min_height_m, "max_height_m", rule.max_height_m);
+}
+
 Persistence::Persistence(double voxel_m, std::size_t window, std::size_t min_images)
     : voxel_m_(voxel_m), window_(std::max<std::size_t>(window, 1)), min_images_(min_images)
-{}
+{
+    requireParam(std::isfinite(voxel_m) && voxel_m > 0.0, "voxel_m", voxel_m);
+}
 
 void Persistence::add(std::span<const Point3f> points)
 {
@@ -234,7 +241,10 @@ void Persistence::add(std::span<const Point3f> points)
     keys.reserve(points.size());
     for (const Point3f & p : points)
     {
-        keys.push_back(keyOf(p, voxel_m_));
+        if (const auto key = voxelKey({p[0], p[1], p[2]}, voxel_m_))
+        {
+            keys.push_back(*key);
+        }
     }
     std::ranges::sort(keys);
     const auto repeats = std::ranges::unique(keys);
@@ -265,7 +275,11 @@ std::vector<Point3f> Persistence::kept() const
     {
         if (images >= min_images_)
         {
-            out.push_back(centreOf(key, voxel_m_));
+            const auto centre = voxelCentre(key, voxel_m_);
+            out.push_back(
+                {static_cast<float>(centre[0]),
+                 static_cast<float>(centre[1]),
+                 static_cast<float>(centre[2])});
         }
     }
     return out;

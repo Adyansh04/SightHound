@@ -26,7 +26,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ros-jazzy-rosbag2-storage-mcap \
     && rm -rf /var/lib/apt/lists/*
 
-# Localization and navigation (Phase 2): Nav2 with AMCL and map_server, slam_toolbox, the cloud to
+# Localization and navigation: Nav2 with AMCL and map_server, slam_toolbox, the cloud to
 # scan flattening, twist_mux, and PCL with its ROS glue, which FAST-LIO (built from source in the
 # workspace, ros_ws/src/vendor/FAST_LIO) also needs, with Python's headers for its plotting.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -50,11 +50,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # canopy's world model and its detector client (ros_ws/src/canopy): ZeroMQ and msgpack for
 # its model servers, Pillow for its images; msgpack-numpy has no Ubuntu package (canopy_perception's
-# package.xml pins it). OpenCV for sighthound_perception's masks (already pulled in by Nav2). The
-# anthropic SDK for sighthound_vlm's Claude backend (no Ubuntu package).
+# package.xml pins it). OpenCV for sighthound_perception's masks (already pulled in by Nav2).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         python3-zmq python3-msgpack python3-pil python3-pip libopencv-dev \
-    && pip install --no-cache-dir --break-system-packages msgpack-numpy==0.4.8 anthropic==2.8.0 \
+    && pip install --no-cache-dir --break-system-packages msgpack-numpy==0.4.8 \
     && rm -rf /var/lib/apt/lists/*
 
 # Unitree's ROS 2 messages (unitree_api, unitree_go, unitree_hg; BSD-3-Clause), at a fixed commit:
@@ -98,7 +97,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ros-jazzy-visio
 
 # NervROS (ros_ws/src/nervros), the agent: clang for r2r's bindings, mold, the Rerun viewer's window
 # libraries (its GUI runs on the virtual display in simulation, recorded like RViz) with Mesa's
-# software Vulkan, and the interface packages r2r generates types for (scripts/ros-env.sh).
+# software Vulkan, and the interface packages r2r generates types for (ros_ws/src/nervros/scripts/ros-env.sh).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         clang libclang-dev mold pkg-config libssl-dev libxkbcommon-dev libxkbcommon-x11-0 \
         libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libudev-dev libwayland-dev \

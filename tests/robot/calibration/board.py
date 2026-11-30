@@ -65,5 +65,8 @@ class Board:
         if not found:
             return None
         points = corners.reshape(-1, 2).astype(np.float32)
-        return Detection(ids=np.arange(len(points), dtype=np.int32), image_points=points,
-                         object_points=self.corners_m)
+        return Detection(
+            ids=np.arange(len(points), dtype=np.int32),
+            image_points=points,
+            object_points=self.corners_m,
+        )

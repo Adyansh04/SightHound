@@ -1,4 +1,4 @@
-"""Phase 2 gate: posture changes leave the costmaps, the scan and the pose clean, and the adapter
+"""Posture gate: posture changes leave the costmaps, the scan and the pose clean, and the adapter
 stops the robot when Nav2 dies. The standing B2 tilts, turns and lowers its body through the
 adapter's SetPosture action (Unitree's Euler and BodyHeight calls); any obstacle that appears in
 a costmap meanwhile must be gone once it stands level again. Then it walks to a goal, and a part
@@ -52,8 +52,18 @@ POSES = {
 }
 #: Each sequence runs from neutral and returns to it; look_up then look_down swings the pitch
 #: 0.6 rad without stopping at neutral.
-SEQUENCES = [['look_down'], ['look_up'], ['roll_left'], ['roll_right'], ['yaw_left'],
-             ['yaw_right'], ['crouch'], ['rise'], ['look_up', 'look_down'], ['inspect_low']]
+SEQUENCES = [
+    ['look_down'],
+    ['look_up'],
+    ['roll_left'],
+    ['roll_right'],
+    ['yaw_left'],
+    ['yaw_right'],
+    ['crouch'],
+    ['rise'],
+    ['look_up', 'look_down'],
+    ['inspect_low'],
+]
 #: Each posture is held this long, and neutral this long before the leftovers are counted, s.
 HOLD_S = 3.0
 CLEAR_S = 5.0
@@ -98,8 +108,9 @@ def yaw_of(q) -> float:
 
 def body_z(q) -> np.ndarray:
     """Return the body's z axis in its parent frame from a quaternion (x, y, z, w attributes)."""
-    return np.array([2 * (q.x * q.z + q.w * q.y), 2 * (q.y * q.z - q.w * q.x),
-                     1 - 2 * (q.x * q.x + q.y * q.y)])
+    return np.array(
+        [2 * (q.x * q.z + q.w * q.y), 2 * (q.y * q.z - q.w * q.x), 1 - 2 * (q.x * q.x + q.y * q.y)]
+    )
 
 
 def lethal_xy(grid: OccupancyGrid) -> np.ndarray:
@@ -107,8 +118,12 @@ def lethal_xy(grid: OccupancyGrid) -> np.ndarray:
     info = grid.info
     data = np.asarray(grid.data, dtype=np.int16).reshape(info.height, info.width)
     ys, xs = np.nonzero(data >= 100)
-    return np.column_stack([info.origin.position.x + (xs + 0.5) * info.resolution,
-                            info.origin.position.y + (ys + 0.5) * info.resolution])
+    return np.column_stack(
+        [
+            info.origin.position.x + (xs + 0.5) * info.resolution,
+            info.origin.position.y + (ys + 0.5) * info.resolution,
+        ]
+    )
 
 
 def new_cells(now: np.ndarray, base: np.ndarray) -> np.ndarray:
@@ -117,9 +132,9 @@ def new_cells(now: np.ndarray, base: np.ndarray) -> np.ndarray:
         return now
     keep = np.ones(len(now), dtype=bool)
     for start in range(0, len(now), 512):
-        chunk = now[start:start + 512]
+        chunk = now[start : start + 512]
         d2 = ((chunk[:, None, :] - base[None, :, :]) ** 2).sum(axis=-1).min(axis=1)
-        keep[start:start + 512] = d2 > NEW_CELL_M**2
+        keep[start : start + 512] = d2 > NEW_CELL_M**2
     return now[keep]
 
 
@@ -129,16 +144,24 @@ class PostureGate(Gate):
     def __init__(self) -> None:
         super().__init__()
         self.grids: dict[str, OccupancyGrid | None] = {'local': None, 'global': None}
-        latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
-                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        latched = QoSProfile(
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
         for name in self.grids:
-            self.create_subscription(OccupancyGrid, f'/{name}_costmap/costmap',
-                                     lambda m, n=name: self.grids.__setitem__(n, m), latched)
+            self.create_subscription(
+                OccupancyGrid,
+                f'/{name}_costmap/costmap',
+                lambda m, n=name: self.grids.__setitem__(n, m),
+                latched,
+            )
         self.posture = ActionClient(self, SetPosture, '/adapter/set_posture')
         #: Recent truth messages, to compare with TF at matching stamps.
         self.truth_history: deque[Odometry] = deque(maxlen=100)
-        self.create_subscription(Odometry, '/sim/ground_truth/odom',
-                                 lambda m: self.truth_history.append(m), 10)
+        self.create_subscription(
+            Odometry, '/sim/ground_truth/odom', lambda m: self.truth_history.append(m), 10
+        )
 
     def truth_at_age(self, age_s: float) -> Odometry | None:
         """Return the newest truth message at least age_s old, or None."""
@@ -182,8 +205,10 @@ class Watch:
                     cells[name].append(lethal_xy(grid))
             if self.g.scan is not None:
                 scans.append(np.asarray(self.g.scan.ranges, dtype=float))
-        self.base = {name: np.unique(np.concatenate(c), axis=0) if c else np.zeros((0, 2))
-                     for name, c in cells.items()}
+        self.base = {
+            name: np.unique(np.concatenate(c), axis=0) if c else np.zeros((0, 2))
+            for name, c in cells.items()
+        }
         self.base_ranges = np.median(np.array(scans), axis=0) if scans else np.zeros(0)
         self.base_yaw = yaw_of(self.g.truth.pose.pose.orientation)
 
@@ -195,16 +220,18 @@ class Watch:
             here = self.g.pose_in(self.g.frame_of(name))
             out[name] = len(fresh)
             if len(fresh) and here is not None:
-                out[f'{name}_nearest_m'] = float(np.min(np.linalg.norm(
-                    np.asarray(fresh) - np.array(here[:2]), axis=1)))
+                out[f'{name}_nearest_m'] = float(
+                    np.min(np.linalg.norm(np.asarray(fresh) - np.array(here[:2]), axis=1))
+                )
                 out[f'{name}_cells'] = np.asarray(fresh)
         # The trunk's tilt and height as TF has them (odom -> base_link, odom on the floor)
         # against the truth's at the same stamp (the flat world's floor at z 0): what decides
         # where the floor lands in the costmaps, about height error + range x tilt error.
         truth = self.g.truth_at_age(TRUTH_AGE_S)
         try:
-            tf = self.g.tf.lookup_transform('odom', 'base_link',
-                                            rclpy.time.Time.from_msg(truth.header.stamp)).transform
+            tf = self.g.tf.lookup_transform(
+                'odom', 'base_link', rclpy.time.Time.from_msg(truth.header.stamp)
+            ).transform
             cosine = float(np.dot(body_z(tf.rotation), body_z(truth.pose.pose.orientation)))
             out['tilt_error_deg'] = math.degrees(math.acos(min(1.0, cosine)))
             out['height_error_m'] = abs(tf.translation.z - truth.pose.pose.position.z)
@@ -214,8 +241,9 @@ class Watch:
         if len(ranges) == len(self.base_ranges):
             # The trunk truly turned by a little (the gait shuffles in a posture): the baseline
             # turned with it, or every obstacle edge would count as phantoms.
-            turned = math.remainder(yaw_of(self.g.truth.pose.pose.orientation) - self.base_yaw,
-                                    2.0 * math.pi)
+            turned = math.remainder(
+                yaw_of(self.g.truth.pose.pose.orientation) - self.base_yaw, 2.0 * math.pi
+            )
             base = np.roll(self.base_ranges, -round(turned / self.g.scan.angle_increment))
             seen = np.where(np.isfinite(base), base, np.inf)
             nearest = np.min([np.roll(seen, k) for k in range(-EDGE_BEAMS, EDGE_BEAMS + 1)], axis=0)
@@ -251,7 +279,9 @@ def monitor_horizon_s() -> float:
     The body polygon's time_before_collision in sighthound_navigation's nav2_params.yaml: the
     monitor slows the robot so that nothing lies within this many seconds of travel ahead.
     """
-    path = Path(get_package_share_directory('sighthound_navigation')) / 'config' / 'nav2_params.yaml'
+    path = (
+        Path(get_package_share_directory('sighthound_navigation')) / 'config' / 'nav2_params.yaml'
+    )
     params = yaml.safe_load(path.read_text())['collision_monitor']['ros__parameters']
     return float(params['body']['time_before_collision'])
 
@@ -275,8 +305,7 @@ def stopped_in_limit(report: dict, max_stop_s: float | None) -> bool:
 
 def steady(entry: dict) -> bool:
     """Whether a posture left the map pose where the truth's own motion puts it."""
-    return (entry['pose_shift_m'] <= MAX_POSE_SHIFT_M
-            and entry['yaw_shift_rad'] <= MAX_YAW_SHIFT_RAD)
+    return entry['pose_shift_m'] <= MAX_POSE_SHIFT_M and entry['yaw_shift_rad'] <= MAX_YAW_SHIFT_RAD
 
 
 def yaw_posture(label: str) -> bool:
@@ -298,8 +327,10 @@ def truth_speed(g: PostureGate) -> float:
 def still(g: PostureGate) -> bool:
     """Whether the truth says the robot neither walks nor turns."""
     twist = g.truth.twist.twist
-    return (math.hypot(twist.linear.x, twist.linear.y) < STOPPED_MPS
-            and abs(twist.angular.z) < STOPPED_RPS)
+    return (
+        math.hypot(twist.linear.x, twist.linear.y) < STOPPED_MPS
+        and abs(twist.angular.z) < STOPPED_RPS
+    )
 
 
 def pose_goal(name: str) -> SetPosture.Goal:
@@ -319,8 +350,9 @@ def fold(worst: dict, now: dict) -> None:
                     worst[extra] = now[extra]
 
 
-def hold(g: PostureGate, watch: Watch, name: str, seconds: float,
-         worst: dict[str, dict]) -> dict | None:
+def hold(
+    g: PostureGate, watch: Watch, name: str, seconds: float, worst: dict[str, dict]
+) -> dict | None:
     """Send a posture and sample until it settled and held; the worst samples go to
     worst['moving'] (until the action finishes) and worst['held']."""
     sent = g.posture.send_goal_async(pose_goal(name))
@@ -336,8 +368,10 @@ def hold(g: PostureGate, watch: Watch, name: str, seconds: float,
         fold(worst.setdefault('moving' if until is None else 'held', {}), watch.sample())
     if not result.done():
         return None
-    return {'settled': bool(result.result().result.settled),
-            'message': result.result().result.message}
+    return {
+        'settled': bool(result.result().result.settled),
+        'message': result.result().result.message,
+    }
 
 
 def main() -> None:
@@ -346,13 +380,20 @@ def main() -> None:
     rclpy.init()
     g = PostureGate()
     report: dict = {'postures': []}
-    up = g.spin_until(lambda: g.map is not None and g.truth is not None
-                      and all(grid is not None for grid in g.grids.values())
-                      and g.pose_in('map') is not None and g.posture.wait_for_server(timeout_sec=0.1)
-                      and g.nav.wait_for_server(timeout_sec=0.1)
-                      and g.spin.wait_for_server(timeout_sec=0.1), 600.0)
+    up = g.spin_until(
+        lambda: g.map is not None
+        and g.truth is not None
+        and all(grid is not None for grid in g.grids.values())
+        and g.pose_in('map') is not None
+        and g.posture.wait_for_server(timeout_sec=0.1)
+        and g.nav.wait_for_server(timeout_sec=0.1)
+        and g.spin.wait_for_server(timeout_sec=0.1),
+        600.0,
+    )
     if not up:
-        raise SystemExit('No map, costmaps, truth, map -> base_footprint, adapter or Nav2 in 10 min')
+        raise SystemExit(
+            'No map, costmaps, truth, map -> base_footprint, adapter or Nav2 in 10 min'
+        )
     # A full turn first: while mapping, slam_toolbox then has the room around the robot.
     report['spin'] = turn_once(g)
     # Standing at neutral: the costmaps and the scan as they should look afterwards.
@@ -387,18 +428,21 @@ def main() -> None:
                     cells[f'{label}_{name}_{phase}'] = w[f'{name}_cells']
                     entry[f'new_{name}_{phase}_nearest_m'] = round(w[f'{name}_nearest_m'], 2)
         # A yaw posture turns the scan with base_footprint: only its leftovers mean anything.
-        entry['phantom_beams_max'] = max(worst.get(p, {}).get('phantom_beams', 0)
-                                         for p in ('moving', 'held'))
-        entry.update({
-            'left_local': left.get('local', 0),
-            'left_global': left.get('global', 0),
-            'left_phantom_beams': left.get('phantom_beams', 0),
-            'pose_shift_posed_m': round(shift_posed[0], 3),
-            'pose_shift_m': round(shift_m, 3),
-            'yaw_shift_rad': round(yaw_rad, 4),
-            'odom_yaw_shift_rad': round(odom_yaw_rad, 4),
-            'truth_turn_rad': round(turn_rad, 4),
-        })
+        entry['phantom_beams_max'] = max(
+            worst.get(p, {}).get('phantom_beams', 0) for p in ('moving', 'held')
+        )
+        entry.update(
+            {
+                'left_local': left.get('local', 0),
+                'left_global': left.get('global', 0),
+                'left_phantom_beams': left.get('phantom_beams', 0),
+                'pose_shift_posed_m': round(shift_posed[0], 3),
+                'pose_shift_m': round(shift_m, 3),
+                'yaw_shift_rad': round(yaw_rad, 4),
+                'odom_yaw_shift_rad': round(odom_yaw_rad, 4),
+                'truth_turn_rad': round(turn_rad, 4),
+            }
+        )
         report['postures'].append(entry)
         print(json.dumps(entry))
     if cells:
@@ -437,8 +481,9 @@ def main() -> None:
             stopped = g.spin_until(lambda: still(g) and g.sim_s - killed_at > 0.1, 30.0)
             report['stop_s'] = round(g.sim_s - killed_at, 2) if stopped else None
             # How far it went before it stood: what the collision monitor's stop must allow for.
-            report['stop_m'] = (round(float(np.linalg.norm(g.truth_xy() - killed_xy)), 2)
-                                if stopped else None)
+            report['stop_m'] = (
+                round(float(np.linalg.norm(g.truth_xy() - killed_xy)), 2) if stopped else None
+            )
     posed = report['postures']
     report['pass'] = {
         'postures_settled': all(e['settled'] and e['back_settled'] for e in posed),

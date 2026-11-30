@@ -28,12 +28,12 @@ catalog, loads it with the same leaves and macros, runs it, and reports what hap
 |---|---|
 | `include/sighthound_orchestration/skills/`, `src/skills/` | One header and one source per skill. Leaves that belong together share a file: `motion_leaves` (turns), `world_model_leaves` (canopy). |
 | `ros_action_node.hpp`, `skill_action_node.hpp`, `service_leaf.hpp` | The bases. `RosActionNode` owns goal handling, cancellation and the wait for the server. `SkillActionNode` adds the `success`/`message` result convention. `ServiceLeaf` is for a call that finishes in one tick. |
-| `ports.hpp`, `port_types.hpp`, `yaw.hpp` | Ports used by more than one leaf, the `Station` (`x;y;yaw`) and `Point3` port types, and the heading of a quaternion. |
+| `ports.hpp`, `port_types.hpp`, `yaw.hpp`, `view_target.*` | Ports used by more than one leaf, the `Station` (`x;y;yaw`) port type, the heading of a quaternion, and where a station looks on a ladder (no ROS). |
 | `registration.hpp`, `src/registration.cpp` | Binds leaf classes to the names trees use. |
 | `leaf_report.hpp` | What an executor reads off a leaf besides its status: the failure reason and the action server it drives. |
-| `catalog.*`, `macro_library.*`, `mission_validator.*`, `xml_canonical.*`, `sha256.*` | The library `sighthound_mission_validation`: what a mission may name and whether it may run. No ROS. |
+| `catalog.*`, `macro_library.*`, `mission_validator.*`, `xml_canonical.*`, `sha256.*`, `src/mission_checker.*`, `src/mission_args.*` | The library `sighthound_mission_validation`: what a mission may name and whether it may run. `mission_checker` walks the XML and `mission_args` holds the rules for names and argument values. No ROS. |
 | `config/catalog.yaml`, `trees/library/` | The skills a mission may use, and the macro subtree each one runs. |
-| `nervros_executor.*`, `mission_observer.*`, `server_fleet.*` | The library `sighthound_mission_executor`: the NervROS mission executor, what it reports from a running tree, and the action servers a stop cancels. |
+| `nervros_executor.*`, `src/nervros_mission.cpp`, `mission_observer.*`, `server_fleet.*` | The library `sighthound_mission_executor`: the NervROS mission executor (the node and its services in `nervros_executor.cpp`, one mission's loading, ticking, pausing and halting in `nervros_mission.cpp`), what it reports from a running tree, and the action servers a stop cancels. |
 | `trees/missions/` | Trees for `sighthound_bt_executor`. |
 
 Three libraries: `sighthound_bt_nodes` (the leaves), `sighthound_mission_validation` (catalog,
@@ -57,7 +57,7 @@ macros and the mission check) and `sighthound_mission_executor` (the NervROS exe
 | `CaptureEvidence` | `/inspection/capture` | In: `ladder`, `station`, `posture`, `purpose` (`ring`, `label`, `approach`), `log_only`. Out: `code_found` (a readable label code among the frames). The robot must stand still in its posture. |
 | `CleanUpWorld` | `/canopy/clean_up` | `timeout_s`. Takes out what canopy can tell is not an object, marked so a person can restore it. |
 | `SaveWorld` | `/canopy/save` | `timeout_s` |
-| `WaitForQueues` | latched `std_msgs/UInt32` topics | `topics` (`;`-separated, the detectors' queue topics; empty, the default, for every `/detector_<camera>/queue` on the graph), `timeout_s` (300). Succeeds once every topic reads 0; a topic with no reading counts as not empty. |
+| `WaitForQueues` | latched `std_msgs/UInt32` topics | `topics` (`;`-separated, the detectors' queue topics; empty, the default, for every `/detector_<camera>/queue` on the graph, looked up again every tick so a detector that starts late counts), `timeout_s` (300), `discover_s` (10: with `topics` empty, how long to look for the first queue). Succeeds once every topic reads 0; a topic with no reading counts as not empty. |
 | `Wait` | nothing | `seconds`, 0 to 60. |
 
 Leaves that wrap an action server also take `server_timeout_s` (default 10.0): how long to wait for
@@ -172,6 +172,10 @@ Parameters are in `config/nervros_executor.yaml`; the ones worth knowing:
 | `max_heartbeat_timeout_s` | The most an agent may ask for as its deadman timeout. |
 | `groot2_port` | Groot2 live monitoring; 0 (off) by default. |
 
+## Python
+
+The two launch files are Python, as ROS 2 launch files are; everything else is C++.
+
 ## Tests
 
 ```bash
@@ -186,5 +190,6 @@ colcon test --packages-select sighthound_orchestration
 | `test_mission_validator` | What a mission may say, against the real catalog and library. |
 | `test_action_leaf` | `SetPosture` against a stand-in adapter, `WaitForQueues` against stand-in detectors, the stop and pause gates. |
 | `test_navigate_to_pose` | The words for why Nav2 did not reach a goal. |
+| `test_view_target` | The point of a ladder a station looks at, and the heading that faces a point. |
 | `test_mission_observer` | The events, running step and failure the executor reads off a ticking tree. |
 | `test_nervros_executor` | The executor node: catalog, validation, refusals, a dry run, a stop and its state. |

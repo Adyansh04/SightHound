@@ -131,23 +131,41 @@ nlohmann::json intrinsics()
         {"height", 480}};
 }
 
-TEST(BoxMoved, ShiftsResizesAndTurnsPastTheLimitsButNotAHalfTurn)
+TEST(IndexStale, ShiftsResizesAndTurnsPastTheLimitsButNotAHalfTurn)
 {
     const LadderBox box{.centre_m = {1.0, 2.0, 0.9}, .yaw_rad = 0.2, .size_m = {1.0, 0.6, 1.8}};
     LadderBox after = box;
-    EXPECT_FALSE(boxMoved(box, after, 0.05, 0.05));
+    EXPECT_FALSE(indexStale(box, after, 0.05, 0.05));
     after.centre_m[0] += 0.04;  // 4 cm: still current
-    EXPECT_FALSE(boxMoved(box, after, 0.05, 0.05));
+    EXPECT_FALSE(indexStale(box, after, 0.05, 0.05));
     after.centre_m[0] += 0.04;
-    EXPECT_TRUE(boxMoved(box, after, 0.05, 0.05));
+    EXPECT_TRUE(indexStale(box, after, 0.05, 0.05));
     after = box;
     after.size_m[2] = 2.4;  // the top seen at last
-    EXPECT_TRUE(boxMoved(box, after, 0.05, 0.05));
+    EXPECT_TRUE(indexStale(box, after, 0.05, 0.05));
     after = box;
     after.yaw_rad += std::numbers::pi;  // the same box
-    EXPECT_FALSE(boxMoved(box, after, 0.05, 0.05));
+    EXPECT_FALSE(indexStale(box, after, 0.05, 0.05));
     after.yaw_rad += 0.1;
-    EXPECT_TRUE(boxMoved(box, after, 0.05, 0.05));
+    EXPECT_TRUE(indexStale(box, after, 0.05, 0.05));
+}
+
+TEST(IndexStale, AFlagOrAGapChangeWithTheBoxUnchangedIsStale)
+{
+    const LadderBox box{.centre_m = {1.0, 2.0, 0.9}, .yaw_rad = 0.2, .size_m = {1.0, 0.6, 1.8}};
+    LadderBox after = box;
+    after.flags = {"lying"};
+    EXPECT_TRUE(indexStale(box, after, 0.05, 0.05));
+    LadderBox with_two = box;
+    with_two.flags = {"possibly_two", "not_confirmed"};
+    LadderBox reordered = box;
+    reordered.flags = {"not_confirmed", "possibly_two"};
+    EXPECT_FALSE(indexStale(with_two, reordered, 0.05, 0.05));
+    reordered.flags.emplace_back("one_viewpoint");
+    EXPECT_TRUE(indexStale(with_two, reordered, 0.05, 0.05));
+    after = box;
+    after.gaps = {{.side = "left", .top_in_view = false, .reason = "blocked"}};
+    EXPECT_TRUE(indexStale(box, after, 0.05, 0.05));
 }
 
 TEST(SideOf, NamesTheQuarterRoundTheLongSideTheCameraStandsIn)
@@ -163,6 +181,8 @@ TEST(SideOf, NamesTheQuarterRoundTheLongSideTheCameraStandsIn)
     EXPECT_EQ(nameOf(Side::kBack), "back");
 }
 
+constexpr double kNear = 0.05;  // m
+
 TEST(ProjectedBox, SpansTheNearFaceAndNeedsCornersInFront)
 {
     const LadderBox ladder = ladderAtOrigin();
@@ -171,7 +191,7 @@ TEST(ProjectedBox, SpansTheNearFaceAndNeedsCornersInFront)
     // The camera 3 m back on -x: the near face is 2.5 m away, so +-0.3 m and +-1 m project to
     // +-60 px and +-200 px round the principal point.
     const cv::Matx44d camera_from_map(0, -1, 0, 0, 0, 0, -1, 1, 1, 0, 0, 3, 0, 0, 0, 1);
-    const auto box = projectedBox(ladder, 0.0, 2.0, k, camera_from_map);
+    const auto box = projectedBox(ladder, 0.0, 2.0, k, camera_from_map, kNear);
     ASSERT_TRUE(box.has_value());
     const std::array<double, 4> b = box.value_or(std::array<double, 4>{});
     EXPECT_NEAR(b[0], 260.0, 1e-6);  // px
@@ -179,13 +199,13 @@ TEST(ProjectedBox, SpansTheNearFaceAndNeedsCornersInFront)
     EXPECT_NEAR(b[2], 380.0, 1e-6);
     EXPECT_NEAR(b[3], 440.0, 1e-6);
     // The bottom 0.4 m: the lower 80 px of the near face's 400.
-    const auto bottom = projectedBox(ladder, 0.0, 0.4, k, camera_from_map);
+    const auto bottom = projectedBox(ladder, 0.0, 0.4, k, camera_from_map, kNear);
     ASSERT_TRUE(bottom.has_value());
     EXPECT_NEAR(bottom.value_or(std::array<double, 4>{})[3], 440.0, 1e-6);
     // Facing away: every corner behind the camera.
     const cv::Matx44d away(0, 1, 0, 0, 0, 0, -1, 1, -1, 0, 0, -3, 0, 0, 0, 1);
-    EXPECT_FALSE(projectedBox(ladder, 0.0, 2.0, k, away).has_value());
-    EXPECT_FALSE(projectedBox(ladder, 1.0, 1.0, k, camera_from_map).has_value());
+    EXPECT_FALSE(projectedBox(ladder, 0.0, 2.0, k, away, kNear).has_value());
+    EXPECT_FALSE(projectedBox(ladder, 1.0, 1.0, k, camera_from_map, kNear).has_value());
 }
 
 TEST_F(EvidenceStoreTest, IndexListsPlacedFramesWithSidesBandsAndCodes)
@@ -261,6 +281,79 @@ TEST_F(EvidenceStoreTest, IndexListsPlacedFramesWithSidesBandsAndCodes)
     ASSERT_EQ(index["codes"].size(), 2U);
     EXPECT_EQ(index["codes"][0]["frame"], near);
     EXPECT_EQ(index["codes"][1]["frame"], "L3-003");
+}
+
+TEST(ProjectedBox, ACloseViewKeepsThePartInFrontOfTheLens)
+{
+    const LadderBox ladder = ladderAtOrigin();
+    const Intrinsics k{
+        .fx = 500.0, .fy = 500.0, .cx = 320.0, .cy = 240.0, .width = 640, .height = 480};
+    // The camera inside the box's depth: the far corners lie ahead,
+    // the near ones behind the plane.
+    const cv::Matx44d close(0, -1, 0, 0, 0, 0, -1, 1, 1, 0, 0, 0.4, 0, 0, 0, 1);
+    const auto box = projectedBox(ladder, 0.0, 2.0, k, close, kNear);
+    ASSERT_TRUE(box.has_value());
+    EXPECT_LT(box.value_or(std::array<double, 4>{})[0], 0.0);  // spills past the image's edge
+    EXPECT_GT(box.value_or(std::array<double, 4>{})[2], 640.0);
+}
+
+TEST_F(EvidenceStoreTest, ACloseFrameStaysInTheIndexWithItsCode)
+{
+    EvidenceStore store(root());
+    const std::vector<std::uint8_t> jpeg{0xFF, 0xD8, 0xFF, 0xD9};
+    const nlohmann::json code{
+        {"type", "apriltag"},
+        {"id", 8},
+        {"payload", ""},
+        {"readable", true},
+        {"corners_px", {{1, 1}, {2, 1}, {2, 2}, {1, 2}}},
+        {"position_map", {-0.5, 0.0, 0.9}}};
+    // Inside the box's depth: the near corners are behind the plane.
+    store.save(
+        "L3",
+        jpeg,
+        {{"camera", "front_optical"},
+         {"intrinsics", intrinsics()},
+         {"camera_pose_map", lookingAlongX(-0.4)},
+         {"codes", {code}}});
+    const nlohmann::json index = imageIndex(root() / "L3", "L3", ladderAtOrigin(), IndexRule{});
+    ASSERT_EQ(index["frames"].size(), 1U);
+    EXPECT_EQ(index["codes"].size(), 1U);
+}
+
+TEST_F(EvidenceStoreTest, ACodeOutsideTheLadderIsNotListedUnderIt)
+{
+    EvidenceStore store(root());
+    const std::vector<std::uint8_t> jpeg{0xFF, 0xD8, 0xFF, 0xD9};
+    nlohmann::json near_code{
+        {"type", "apriltag"}, {"id", 8}, {"readable", true}, {"position_map", {0.3, 0.0, 0.9}}};
+    nlohmann::json foreign = near_code;
+    foreign["id"] = 3;
+    foreign["position_map"] = {0.3, 3.0, 0.9};  // 2.7 m beside the box
+    nlohmann::json no_depth = near_code;
+    no_depth["id"] = 4;
+    no_depth["position_map"] = nullptr;
+    no_depth["corners_px"] = {{600, 100}, {620, 100}, {620, 120}, {600, 120}};  // outside
+    store.save(
+        "L3",
+        jpeg,
+        {{"camera", "front_optical"},
+         {"intrinsics", intrinsics()},
+         {"camera_pose_map", lookingAlongX(-3.0)},
+         {"codes", {near_code, foreign, no_depth}}});
+    const nlohmann::json index = imageIndex(root() / "L3", "L3", ladderAtOrigin(), IndexRule{});
+    ASSERT_EQ(index["codes"].size(), 1U);
+    EXPECT_EQ(index["codes"][0]["id"], 8);
+}
+
+TEST_F(EvidenceStoreTest, WriteFileAtomicallyLeavesNoPartialFile)
+{
+    std::filesystem::create_directories(root());
+    const std::string text = "{}";
+    EXPECT_FALSE(writeFileAtomically(root() / "a.json", text).has_value());
+    EXPECT_EQ(std::filesystem::file_size(root() / "a.json"), text.size());
+    EXPECT_FALSE(std::filesystem::exists(root() / "a.json.partial"));
+    EXPECT_TRUE(writeFileAtomically(root() / "missing" / "a.json", text).has_value());
 }
 
 }  // namespace

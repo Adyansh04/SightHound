@@ -137,17 +137,17 @@ ladders:
      xyz: [2.6, -2.2, 0.0], rpy: [0, 0, 200], placement: open, defects: [fiberglass_crushed],
      label: valid, marker: apriltag, expected: FAIL}
   - {id: L13, type: step_fiberglass_6_folded, usd: ladders/step_fiberglass_6_folded.usd,
-     xyz: [8.33, -4.0, 0.0], rpy: [0, 0, 0], placement: folded, leaning on a column, jitter: false,
+     xyz: [8.33, -4.0, 0.0], rpy: [0, 0, 0], placement: 'folded, leaning on a column', jitter: false,
      defects: [], label: valid, marker: apriltag, expected: PASS}
   - {id: L14, type: multi_alu_4x4, usd: ladders/multi_alu_4x4.usd, xyz: [3.5, 3.0, 0.0],
-     rpy: [0, 0, 45], placement: open, as an A-frame, defects: [], label: valid, marker: apriltag,
+     rpy: [0, 0, 45], placement: 'open, as an A-frame', defects: [], label: valid, marker: apriltag,
      expected: PASS}
   - {id: L12, type: step_fiberglass_6_unlocked, usd: ladders/step_fiberglass_6_unlocked.usd,
-     xyz: [9.5, -6.3, 0.0], rpy: [0, 0, 90], placement: open, rear frame not locked,
+     xyz: [9.5, -6.3, 0.0], rpy: [0, 0, 90], placement: 'open, rear frame not locked',
      defects: [spreader_unlocked], label: valid, marker: apriltag, expected: FAIL}
   # The team's reconstruction of a venue ladder (Layher double stepladder), sound and with a part
   # gone, carrying the venue's kind of labels: a type plate, an inspection sticker, a number. Their
-  # labels sit where the organisers mean to put them, at the cameras' height: two rung gaps
+  # labels sit where the venue means to put them, at the cameras' height: two rung gaps
   # (0.488 m along the rail) below the build's place, between rungs A05 and A06.
   - {id: L15, type: reconstructed_step_alu_7, usd: ladders/reconstructed_step_alu_7.usd,
      xyz: [0.5, 2.2, 0.0], rpy: [0, 0, 20], placement: open, defects: [], label: valid,
@@ -173,7 +173,7 @@ ladders:
   # ladder standing as an A-frame, and the two-step double stepladder. Their type plates are not
   # known yet: an AprilTag names them, as on the generic ladders.
   - {id: L18, type: reconstructed_combi_alu_3x6, usd: ladders/reconstructed_combi_alu_3x6.usd,
-     xyz: [13.2, 5.9, 0.0], rpy: [0, 0, 0], placement: open, as an A-frame, defects: [],
+     xyz: [13.2, 5.9, 0.0], rpy: [0, 0, 0], placement: 'open, as an A-frame', defects: [],
      label: valid, marker: apriltag, expected: PASS}
   - {id: L19, type: reconstructed_step_alu_2, usd: ladders/reconstructed_step_alu_2.usd,
      xyz: [0.0, 5.5, 0.0], rpy: [0, 0, 30], placement: open, defects: [], label: valid,
@@ -206,6 +206,22 @@ light:
        colour: [0.95, 0.97, 1.0]}
     - {xyz: [13.0, 3.0, 2.95], rpy_deg: [0, 0, 0], size_m: [1.2, 0.3], intensity: 15000,
        colour: [0.95, 0.97, 1.0]}
+
+# Named spots the operator can send the robot to (NervROS [[place]], map frame: the origin is where
+# the robot starts, facing +x). Each keeps about 1 m from the ladders, columns and props.
+places:
+  - {name: start, aliases: [where you started, home, the start], pose: {x: 0.0, y: 0.0, yaw: 0.0}}
+  # 1.3 m south of what lies low by the timber, facing it: nearer, the 1.2 m robot was boxed in.
+  - {name: timber_stack, aliases: [the timber stack, the timber], pose: {x: 6.0, y: 3.8, yaw: 1.06}}
+  - {name: north_opening, aliases: [the north opening, the north doorway],
+     pose: {x: 11.0, y: 6.4, yaw: 1.571}}
+  - {name: scaffold_tower, aliases: [the scaffold tower, the scaffold],
+     pose: {x: 16.0, y: 5.0, yaw: 0.0}}
+  - {name: east_opening, aliases: [the open east side, the east side],
+     pose: {x: 19.0, y: 0.5, yaw: 0.0}}
+  - {name: big_bags, aliases: [the big bags, the material bags], pose: {x: 17.0, y: -3.8, yaw: -1.571}}
+  - {name: block_pallets, aliases: [the block pallets, the cement bags],
+     pose: {x: 3.5, y: -5.0, yaw: -1.571}}
 
 # Fixed overview cameras for review renders (published on /sim/showcase/<name>).
 showcase:

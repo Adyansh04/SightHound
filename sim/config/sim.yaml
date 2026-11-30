@@ -62,8 +62,6 @@ world:
   name: site_flat
   seed: null
   assets_dir: /sighthound/data/assets
-  # Simulation time between two ground-truth messages (sim/...).
-  ground_truth_period_s: 0.1
 
 robot:
   # The B2's URDF (sighthound_description, the URDF the walking policy trained on).
@@ -84,7 +82,7 @@ robot:
 
 # The B2's sport mode as the simulator plays it (sport_mode.py). Limits follow Unitree's B2
 # developer documentation where it gives them, and stay conservative where it does not; to be
-# measured on the robot (Phase 10).
+# measured on the robot.
 sport_mode:
   # balance (standing, as after a stand-up), standing (joints locked, as the real B2 after
   # StandUp) or lying; INITIAL_PHASE overrides it.
@@ -95,10 +93,10 @@ sport_mode:
   # Without SwitchMoveMode(true) the robot stops this long after the last Move (Unitree's doc).
   move_timeout_s: 1.0
   # The walking policy's speed against its command on flat ground (tests/sim/probe_stand.py
-  # track, 15 Nov 2026). Move speeds go through the inverse, so the B2 walks at the speed asked
+  # track). Move speeds go through the inverse, so the B2 walks at the speed asked
   # for, as Unitree's sport mode does. The policy stands still below about 0.1 m/s and
   # 0.13 rad/s. Sideways it stands still below about 0.45 m/s commanded and tracks from 0.6 m/s
-  # (tests/sim/probe_stand.py strafe, 19 Nov 2026), creeping forward 0.1 to 0.17 m/s while it
+  # (tests/sim/probe_stand.py strafe), creeping forward 0.1 to 0.17 m/s while it
   # strafes. It drifts left about 0.09 rad/s walking forward: yaw_trim adds the yaw command that
   # cancels it, by vx command.
   move_calibration:
@@ -125,7 +123,7 @@ sport_mode:
   stand_down_s: 1.5
   # Standing gains, N m/rad and N m s/rad, on PhysX's implicit joint drives (the motors' own PD
   # runs far faster than the 200 Hz physics). rl_sar's fixed stand gains (200 / 300, kd 3) let
-  # the B2 roll over within 2 s on flat ground (tests/sim/probe_stand.py, 15 Nov 2026).
+  # the B2 roll over within 2 s on flat ground (tests/sim/probe_stand.py).
   stand_kp: [1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0,
              1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0]
   stand_kd: [30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0]
@@ -138,7 +136,7 @@ sport_mode:
   # After a fall with AutoRecoverySet(true): wait this long, then recover.
   auto_recovery_s: 2.0
   # Rates of /sportmodestate and /lf/sportmodestate, Hz. The robot's B2 sends /sportmodestate and
-  # /lowstate at 500 Hz (measured 28 Nov 2026); the simulator stops at its physics rate.
+  # /lowstate at 500 Hz (measured on the robot); the simulator stops at its physics rate.
   state_hz: 200.0
   lf_state_hz: 20.0
   # SportModeState position and velocity: ground truth plus a drift like leg odometry's (per

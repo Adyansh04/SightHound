@@ -16,20 +16,29 @@ from launch_ros.substitutions import FindPackageShare
 
 def generate_launch_description() -> LaunchDescription:
     launch = PathJoinSubstitution([FindPackageShare('sighthound_bringup'), 'launch'])
-    return LaunchDescription([
-        DeclareLaunchArgument(
-            'motion_mode', default_value='ai',
-            description="The controller the adapter waits for: ai (the B2's learned gait, the "
-                        "organisers' default) or normal (Unitree's classic gait, which takes "
-                        "posture calls); the adapter's ~/select_normal switches, the robot lying"),
-        IncludeLaunchDescription(PathJoinSubstitution([launch, 'robot_sensors.launch.py'])),
-        IncludeLaunchDescription(
-            PathJoinSubstitution([launch, 'bringup.launch.py']),
-            launch_arguments={
-                'sim': 'false',
-                'motion_mode': LaunchConfiguration('motion_mode'),
-                'front_end_params': PathJoinSubstitution(
-                    [FindPackageShare('sighthound_localization'), 'config',
-                     'lidar_front_end.yaml']),
-            }.items()),
-    ])
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument(
+                'motion_mode',
+                default_value='ai',
+                description="The controller the adapter waits for: ai (the B2's learned gait, the "
+                "vendor's default) or normal (Unitree's classic gait, which takes "
+                "posture calls); the adapter's ~/select_normal switches, the robot lying",
+            ),
+            IncludeLaunchDescription(PathJoinSubstitution([launch, 'robot_sensors.launch.py'])),
+            IncludeLaunchDescription(
+                PathJoinSubstitution([launch, 'bringup.launch.py']),
+                launch_arguments={
+                    'sim': 'false',
+                    'motion_mode': LaunchConfiguration('motion_mode'),
+                    'front_end_params': PathJoinSubstitution(
+                        [
+                            FindPackageShare('sighthound_localization'),
+                            'config',
+                            'lidar_front_end.yaml',
+                        ]
+                    ),
+                }.items(),
+            ),
+        ]
+    )

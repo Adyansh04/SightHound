@@ -8,7 +8,7 @@ The Unitree B2's description and its sensor profile, shared by the simulator and
   (`meshes/`, not committed) come from `scripts/fetch_robot.sh`. One frame is ours:
   `head_link`, the RealSense D455 on top of the lidar as its driver's camera_link, its pose
   measured from a robot bag (floor planes and the depth cloud fitted to the lidar's) until the
-  organisers' URDF.
+  vendor's URDF has it.
 - `config/sensors.yaml`: the one sensor profile: lidar model, beams, topics, frames, intrinsics,
   mounts and noise. The simulator builds its sensors from it; the stack reads topics and frames
   from it; each camera's `robot` entry says how the robot reads it (sighthound_bringup's

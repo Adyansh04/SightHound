@@ -31,17 +31,26 @@ MAX_REACH_FRACTION = 0.98
 
 def rotation_rpy(roll: float, pitch: float, yaw: float) -> np.ndarray:
     """Return the rotation Rz(yaw) Ry(pitch) Rx(roll) (positive pitch tips the nose down)."""
-    cr, sr, cp, sp, cy, sy = (np.cos(roll), np.sin(roll), np.cos(pitch), np.sin(pitch),
-                              np.cos(yaw), np.sin(yaw))
-    return np.array([
-        [cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
-        [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
-        [-sp, cp * sr, cp * cr],
-    ])
+    cr, sr, cp, sp, cy, sy = (
+        np.cos(roll),
+        np.sin(roll),
+        np.cos(pitch),
+        np.sin(pitch),
+        np.cos(yaw),
+        np.sin(yaw),
+    )
+    return np.array(
+        [
+            [cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
+            [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
+            [-sp, cp * sr, cp * cr],
+        ]
+    )
 
 
 def leg_fk(q: np.ndarray, lateral: float) -> np.ndarray:
-    """Return a foot's centre relative to its hip joint for the leg's joint angles (hip, thigh, calf).
+    """Return a foot's centre relative to its hip joint for the leg's joint angles (hip, thigh,
+    calf).
 
     Args:
         q: The leg's three joint angles.
@@ -50,11 +59,13 @@ def leg_fk(q: np.ndarray, lateral: float) -> np.ndarray:
     hip, thigh, calf = q
     x = -THIGH_M * np.sin(thigh) - CALF_M * np.sin(thigh + calf)
     z = -THIGH_M * np.cos(thigh) - CALF_M * np.cos(thigh + calf)
-    return np.array([
-        x,
-        lateral * np.cos(hip) - z * np.sin(hip),
-        lateral * np.sin(hip) + z * np.cos(hip),
-    ])
+    return np.array(
+        [
+            x,
+            lateral * np.cos(hip) - z * np.sin(hip),
+            lateral * np.sin(hip) + z * np.cos(hip),
+        ]
+    )
 
 
 def leg_ik(p: np.ndarray, lateral: float) -> np.ndarray:
@@ -86,14 +97,12 @@ def leg_ik(p: np.ndarray, lateral: float) -> np.ndarray:
 
 def feet_in_base(q: np.ndarray) -> np.ndarray:
     """Return the four foot centres in the base frame (4 x 3) for the 12 joint angles."""
-    return np.array([
-        HIP_ORIGINS[i] + leg_fk(q[3 * i:3 * i + 3], HIP_LATERAL[i]) for i in range(4)
-    ])
+    return np.array(
+        [HIP_ORIGINS[i] + leg_fk(q[3 * i : 3 * i + 3], HIP_LATERAL[i]) for i in range(4)]
+    )
 
 
-def posture_q(
-    feet_ref: np.ndarray, roll: float, pitch: float, yaw: float, dz: float
-) -> np.ndarray:
+def posture_q(feet_ref: np.ndarray, roll: float, pitch: float, yaw: float, dz: float) -> np.ndarray:
     """Return the joint angles that tilt and raise the body while the feet stay where they are.
 
     Args:

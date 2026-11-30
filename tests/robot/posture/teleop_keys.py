@@ -3,11 +3,12 @@ second while a key is held. Keys as teleop_twist_keyboard's: i forward, comma ba
 u, o, m and period arc, J and L sideways, k or space stop, q and z 10 % faster or slower, Ctrl-C
 quits.
 
-    python3 tests/robot/posture/teleop_keys.py [--speed 0.2] [--turn 0.4]
+    python3 tests/robot/posture/teleop_keys.py [--speed 0.2] [--turn 0.4] [--hold 1.0]
 
-A held key repeats only after the terminal's delay (about 0.5 s), so a key counts as held for
-0.6 s after it last came; then one zero goes out, and the adapter's watchdog (0.25 s) stops the
-robot as well. The adapter clamps to its limits (0.4 m/s, 0.6 rad/s) and refuses velocity while
+A held key repeats only after the keyboard's delay (X11's default 660 ms) and, through ssh and
+a container, its repeats can come unevenly, so a key counts as held for `--hold` seconds after it
+last came; then one zero goes out, and the adapter's watchdog (0.25 s) stops the robot as well. The
+adapter clamps to its limits (0.4 m/s, 0.6 rad/s) and refuses velocity while
 a posture is held. Python: a terminal tool on rclpy.
 """
 
@@ -26,13 +27,18 @@ from rclpy.signals import SignalHandlerOptions
 
 #: key: (forward, sideways, turn), as teleop_twist_keyboard binds them.
 MOVES = {
-    'i': (1, 0, 0), ',': (-1, 0, 0), 'j': (0, 0, 1), 'l': (0, 0, -1),
-    'u': (1, 0, 1), 'o': (1, 0, -1), 'm': (-1, 0, -1), '.': (-1, 0, 1),
-    'J': (0, 1, 0), 'L': (0, -1, 0),
+    'i': (1, 0, 0),
+    ',': (-1, 0, 0),
+    'j': (0, 0, 1),
+    'l': (0, 0, -1),
+    'u': (1, 0, 1),
+    'o': (1, 0, -1),
+    'm': (-1, 0, -1),
+    '.': (-1, 0, 1),
+    'J': (0, 1, 0),
+    'L': (0, -1, 0),
 }
 STILL = (0, 0, 0)
-#: s: longer than the terminal's first key-repeat delay.
-HOLD_S = 0.6
 RATE_HZ = 20.0
 
 
@@ -40,6 +46,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--speed', type=float, default=0.2, help='m/s, forward and sideways')
     parser.add_argument('--turn', type=float, default=0.4, help='rad/s')
+    # Shorter than the gap between repeats, a hold cuts the walk into bursts the gait barely starts.
+    parser.add_argument(
+        '--hold',
+        type=float,
+        default=1.0,
+        help='s a key counts as held after its last repeat: longer than the '
+        "keyboard's first repeat delay",
+    )
     args = parser.parse_args()
     speed, turn = args.speed, args.turn
     # Ctrl-C raises KeyboardInterrupt here, so the last zero goes out before ROS shuts down.
@@ -64,7 +78,7 @@ def main() -> None:
             if select.select([sys.stdin], [], [], 1.0 / RATE_HZ)[0]:
                 key = sys.stdin.read(1)
                 if key in MOVES:
-                    move, held_until = MOVES[key], time.monotonic() + HOLD_S
+                    move, held_until = MOVES[key], time.monotonic() + args.hold
                 elif key in 'k ':
                     move = STILL
                     send(move)

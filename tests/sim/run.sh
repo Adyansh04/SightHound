@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the simulated B2 on a world and drives it through Unitree's sport API (tests/sim/scenario.py),
 # then tears everything down. Results (simulator log, report.json, camera and overview frames) go to
-# data/sim/runs/<world>_<time>/. Works with Docker and with an Apptainer stand-in for docker.
+# data/sim/runs/<world>_<time>/.
 #
 #   tests/sim/run.sh <world> [seconds, default 240] [scenario (default), walk, tour, nav_gate,
 #   posture_gate, ladder_scan, semantic_gate, localize_gate, inspect_gate, patrol_gate,
@@ -40,22 +40,30 @@
 #   since canopy takes a world back only on the map it was built on.
 set -euo pipefail
 
-readonly ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+readonly ROOT
+# The stack runs on the GPU (SAM 3.1, RViz); results are written as the calling user.
+export COMPOSE_FILE="${ROOT}/compose.yaml:${ROOT}/compose.gpu.yaml"
+HOST_UID=${HOST_UID:-$(id -u)}
+HOST_GID=${HOST_GID:-$(id -g)}
+export HOST_UID HOST_GID
 readonly WORLD=${1:-site_flat}
 readonly RUN_S=${2:-240}
 readonly TEST=${3:-scenario}
-readonly NAME="${WORLD}_$(date +%Y%m%d_%H%M%S)"
+NAME="${WORLD}_$(date +%Y%m%d_%H%M%S)"
+readonly NAME
 readonly OUT="data/sim/runs/${NAME}"
 # The semantic costmap layer's workspace, where the image has it (Nav2 loads the plugin from it).
 readonly ROS='source /opt/ros/jazzy/setup.bash && source /opt/unitree_ws/install/setup.bash && \
 { [[ ! -f /opt/semantic_ws/install/setup.bash ]] || source /opt/semantic_ws/install/setup.bash; }'
 # GT_MASKS=true: the simulator saves colour frames with each ladder's true mask in <run>/masks.
-readonly GT_MASKS_DIR=$([[ ${GT_MASKS:-false} == true ]] && echo "${OUT}/masks" || true)
+GT_MASKS_DIR=$([[ ${GT_MASKS:-false} == true ]] && echo "${OUT}/masks" || true)
+readonly GT_MASKS_DIR
 
 usage() {
     echo "usage: tests/sim/run.sh <world> [seconds]" \
         "[scenario|walk|tour|nav_gate|posture_gate|ladder_scan|semantic_gate|localize_gate" \
-        "|inspect_gate|patrol_gate|ladder_dataset|agent_run]" >&2
+        "|inspect_gate|patrol_gate|ladder_dataset|agent_run|recording_kit]" >&2
     exit 2
 }
 
@@ -78,7 +86,12 @@ stop_recording() {
 teardown() {
     # A teardown carries on past failures: each step is best effort.
     docker exec sighthound-sim bash -c "pkill -INT -f '[s]im/sim.py'" >/dev/null 2>&1 || true
-    sleep 5
+    # Isaac Sim saves and closes on SIGINT: give it up to a minute.
+    local -r stop_deadline=$((SECONDS + 60))
+    while docker exec sighthound-sim bash -c "pgrep -f '[s]im/sim.py'" >/dev/null 2>&1 \
+        && ((SECONDS < stop_deadline)); do
+        sleep 1
+    done
     docker compose --profile sim down >/dev/null 2>&1 || true
 }
 
@@ -105,7 +118,7 @@ main() {
     echo "Simulator starting (log ${OUT}/sim.log); waiting for /sportmodestate and the lidar"
     # A cold start compiles shaders for minutes. The lidar renders, so its first cloud can come a
     # minute after the physics' first state: started before it, FAST-LIO has no odometry and Nav2's
-    # bring-up aborts (28 Nov 2026).
+    # bring-up aborts.
     local -r deadline=$((SECONDS + 900))
     local topic
     # The cloud's stamp only: printing a whole cloud takes seconds.

@@ -13,26 +13,27 @@ from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description() -> LaunchDescription:
-    share = FindPackageShare("sighthound_orchestration")
+    """Starts nervros_executor with its parameter file."""
+    share = FindPackageShare('sighthound_orchestration')
 
     # No `name=`: the executable names its node, and a second node of its own beside it.
     executor = Node(
-        package="sighthound_orchestration",
-        executable="nervros_executor",
-        output="screen",
+        package='sighthound_orchestration',
+        executable='nervros_executor',
+        output='screen',
         parameters=[
-            PathJoinSubstitution([share, "config", "nervros_executor.yaml"]),
-            {"use_sim_time": LaunchConfiguration("use_sim_time")},
+            PathJoinSubstitution([share, 'config', 'nervros_executor.yaml']),
+            {'use_sim_time': LaunchConfiguration('use_sim_time')},
         ],
     )
 
     return LaunchDescription(
         [
             DeclareLaunchArgument(
-                "use_sim_time",
-                default_value="true",
-                choices=["true", "false"],
-                description="true against the simulator (/clock), false on the robot.",
+                'use_sim_time',
+                default_value='true',
+                choices=['true', 'false'],
+                description='true against the simulator (/clock), false on the robot.',
             ),
             executor,
         ]

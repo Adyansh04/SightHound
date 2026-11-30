@@ -9,8 +9,8 @@
 #include <charconv>
 #include <cmath>
 #include <istream>
+#include <limits>
 #include <numbers>
-#include <optional>
 #include <ostream>
 #include <string>
 #include <system_error>
@@ -31,12 +31,6 @@ std::string LadderIds::idOf(const std::string & object_id)
     return id;
 }
 
-std::optional<std::string> LadderIds::objectOf(const std::string & id) const
-{
-    const auto known = by_id_.find(id);
-    return known == by_id_.end() ? std::nullopt : std::optional(known->second);
-}
-
 void LadderIds::restore(std::istream & in)
 {
     std::string object_id;
@@ -47,7 +41,8 @@ void LadderIds::restore(std::istream & in)
         const char * digits = id.data() + 1;
         const auto [end, error] = std::from_chars(digits, id.data() + id.size(), number);
         if (id.size() < 2 || id.front() != 'L' || error != std::errc()
-            || end != id.data() + id.size() || number < 1 || by_object_.contains(object_id)
+            || end != id.data() + id.size() || number < 1
+            || number == std::numeric_limits<int>::max() || by_object_.contains(object_id)
             || by_id_.contains(id))
         {
             continue;

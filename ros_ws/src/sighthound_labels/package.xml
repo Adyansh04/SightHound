@@ -12,6 +12,7 @@
   <exec_depend>tesseract-ocr</exec_depend>
   <exec_depend>ament_index_python</exec_depend>
   <test_depend>python3-pytest</test_depend>
+  <test_depend>python3-pil</test_depend>
   <export>
     <build_type>ament_python</build_type>
   </export>

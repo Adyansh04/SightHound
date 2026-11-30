@@ -29,6 +29,35 @@ constexpr std::uint32_t kOffsetRing = 16;
 constexpr std::uint32_t kOffsetTime = 20;
 constexpr std::uint32_t kPointStep = 24;
 
+// Bytes readField() reads at the field's offset; zero for a datatype it does not know.
+std::uint32_t readWidth(const PointField & field)
+{
+    // PointField has no 64-bit integer type: Isaac Sim's nanosecond timestamp comes as two uint32.
+    if (field.count == 2 && field.datatype == PointField::UINT32)
+    {
+        return 8;
+    }
+    switch (field.datatype)
+    {
+        case PointField::INT8:
+        case PointField::UINT8:
+            return 1;
+        case PointField::INT16:
+        case PointField::UINT16:
+            return 2;
+        case PointField::INT32:
+        case PointField::UINT32:
+        case PointField::FLOAT32:
+            return 4;
+        case PointField::FLOAT64:
+            return 8;
+        default:
+            return 0;
+    }
+}
+
+// The field of that name, if every point holds all of it: a layout that puts it past the point's
+// end would read into the next point, or past the buffer for the last one.
 std::optional<PointField> findField(
     const sensor_msgs::msg::PointCloud2 & cloud, const std::string & name)
 {
@@ -40,7 +69,8 @@ std::optional<PointField> findField(
     {
         if (field.name == name)
         {
-            return field;
+            const std::uint64_t end = std::uint64_t{field.offset} + readWidth(field);
+            return end <= cloud.point_step ? std::optional<PointField>(field) : std::nullopt;
         }
     }
     return std::nullopt;
@@ -58,7 +88,6 @@ double readAs(const std::uint8_t * at)
 double readField(const std::uint8_t * point, const PointField & field)
 {
     const std::uint8_t * at = point + field.offset;
-    // PointField has no 64-bit integer type: Isaac Sim's nanosecond timestamp comes as two uint32.
     if (field.count == 2 && field.datatype == PointField::UINT32)
     {
         return readAs<std::uint64_t>(at);
@@ -138,6 +167,9 @@ CloudStats convertCloud(
     out.is_bigendian = false;
     out.is_dense = true;
     out.point_step = kPointStep;
+    out.width = 0;
+    out.row_step = 0;
+    out.data.clear();
     out.fields = {
         makeField("x", kOffsetX, PointField::FLOAT32),
         makeField("y", kOffsetY, PointField::FLOAT32),
@@ -146,14 +178,14 @@ CloudStats convertCloud(
         makeField("ring", kOffsetRing, PointField::UINT16),
         makeField("time", kOffsetTime, PointField::FLOAT32)};
     const std::size_t n = static_cast<std::size_t>(in.width) * in.height;
-    out.data.resize(n * kPointStep);
-    if (!fx || !fy || !fz || in.point_step == 0 || in.data.size() < n * in.point_step)
+    // Checked before anything is allocated: a corrupt width must not size the output. Big-endian
+    // data is not read: the fields are copied as the host's byte order.
+    if (!fx || !fy || !fz || in.point_step == 0 || in.is_bigendian
+        || in.data.size() / in.point_step < n)
     {
-        out.width = 0;
-        out.row_step = 0;
-        out.data.clear();
         return stats;
     }
+    out.data.resize(n * kPointStep);
 
     // Absolute time: the earliest point is the scan start, which FAST-LIO reads as the stamp.
     double scan_start_s = 0.0;
@@ -168,9 +200,11 @@ CloudStats convertCloud(
                 scan_start_s = std::min(scan_start_s, t);
             }
         }
-        if (std::isfinite(scan_start_s))
+        const double whole = std::floor(scan_start_s);
+        // A time outside what the stamp holds (a mis-scaled field) leaves the header's stamp.
+        if (std::isfinite(scan_start_s) && whole >= 0.0
+            && whole <= static_cast<double>(std::numeric_limits<std::int32_t>::max()))
         {
-            const double whole = std::floor(scan_start_s);
             out.header.stamp.sec = static_cast<std::int32_t>(whole);
             out.header.stamp.nanosec = static_cast<std::uint32_t>((scan_start_s - whole) * 1e9);
         }
@@ -219,9 +253,11 @@ CloudStats convertCloud(
         write(to + kOffsetY, static_cast<float>(y));
         write(to + kOffsetZ, static_cast<float>(z));
         write(to + kOffsetIntensity, static_cast<float>(std::isfinite(value) ? value : 0.0));
+        const double ring_index = std::isfinite(ring_value) ? ring_value : 0.0;
         write(
             to + kOffsetRing,
-            static_cast<std::uint16_t>(std::isfinite(ring_value) ? ring_value : 0.0));
+            static_cast<std::uint16_t>(std::clamp(
+                ring_index, 0.0, static_cast<double>(std::numeric_limits<std::uint16_t>::max()))));
         write(to + kOffsetTime, static_cast<float>(t));
         ++kept;
     }

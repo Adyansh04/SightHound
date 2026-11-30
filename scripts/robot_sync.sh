@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Copies what the robot's computer needs to run the stack offline, from the laptop: the source
 # (no build outputs, recordings or caches), the ladder models, the OCR models, SAM 3.1's ONNX
-# graphs and, when it is
-# newer than the robot's copy, the arm64 stack image (data/robot/sighthound-stack-arm64.tar.gz,
-# from `scripts/robot_sync.sh --save-image`). The robot needs no internet.
+# graphs and, when it is newer than the robot's copy, the arm64 stack image
+# (data/robot/sighthound-stack-arm64.tar.gz, from `scripts/robot_sync.sh --save-image`). The robot
+# needs no internet. The source copy deletes what the checkout lacks in dest, so dest must be a
+# folder of its own whose name contains "sighthound".
 #
-#   scripts/robot_sync.sh <user@robot> [dest, default ~/sighthound]
+#   scripts/robot_sync.sh <user@robot> [dest, default sighthound, relative to the robot's home]
 #   scripts/robot_sync.sh --save-image        # write the image tar from sighthound-stack:arm64
-#   scripts/robot_sync.sh --fetch-image       # or download it (laptop or robot): GitHub's arm64 build
-#                                             # (release stack-arm64 of Adyansh04/sighthound-images)
+#   scripts/robot_sync.sh --fetch-image       # or download it (laptop or robot): the arm64 build
+#                                             # of the release at IMAGE_URL (default below)
 #   scripts/robot_sync.sh --pull-runs <user@robot> [dest]
 #       # every 5 s, the robot's data/runs into the laptop's: NervROS reviews the evidence the
 #       # robot records (it takes the newest run folder as the live one); Ctrl-C ends it
@@ -17,11 +18,28 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
 readonly IMAGE_TAR="data/robot/sighthound-stack-arm64.tar.gz"
+readonly IMAGE_URL=${IMAGE_URL:-https://github.com/Adyansh04/sighthound-images/releases/download/stack-arm64}
 
 usage() {
     echo "usage: $0 <user@robot> [dest] | $0 --save-image | $0 --fetch-image |" \
         "$0 --pull-runs <user@robot> [dest]" >&2
-    exit 2
+    exit "${1:-2}"
+}
+
+# Refuses a destination that rsync --delete could empty of more than the checkout: a home or
+# root folder, a parent, or one not named for the project.
+check_dest() {
+    local -r dest=$1
+    case ${dest} in
+        '' | . | .. | '~' | / | */.. | ../* | */../*)
+            echo "refusing dest '${dest}': it must be a folder of its own" >&2
+            exit 2
+            ;;
+    esac
+    if [[ ${dest##*/} != *sighthound* ]]; then
+        echo "refusing dest '${dest}': its name must contain 'sighthound'" >&2
+        exit 2
+    fi
 }
 
 save_image() {
@@ -34,7 +52,7 @@ save_image() {
 
 fetch_image() {
     # The release is public, so curl does it on the laptop and on the robot alike.
-    local -r url=https://github.com/Adyansh04/sighthound-images/releases/download/stack-arm64
+    local -r url=${IMAGE_URL}
     local -r parts="${ROOT}/data/robot/parts"
     rm -rf "${parts:?}" && mkdir -p "${parts}"
     curl -fsSL --retry 3 -o "${parts}/SHA256SUMS" "${url}/SHA256SUMS"
@@ -75,16 +93,18 @@ main() {
         pull_runs "$2" "${3:-sighthound}"
         return
     fi
-    [[ $1 == -h || $1 == --help ]] && usage
+    if [[ $1 == -h || $1 == --help ]]; then
+        usage 0
+    fi
     local -r robot=$1
     local -r dest=${2:-sighthound}
+    check_dest "${dest}"
     # The source: what the stack builds and runs from, nothing the robot makes itself.
     rsync -a --info=progress2 --delete \
         --exclude '/ros_ws/build/' --exclude '/ros_ws/install/' --exclude '/ros_ws/log/' \
         --exclude '/ros_ws/build_*/' --exclude '/ros_ws/install_*/' \
         --exclude '/ros_ws/src/nervros/target/' \
-        --exclude '/data/' --exclude '/.git/' --exclude '/.vscode/' --exclude '/.claude/' \
-        --exclude '/CLAUDE.md' --exclude '/docs/notes/' --exclude '*.mp4' \
+        --exclude '/data/' --exclude '/.git/' --exclude '/.vscode/' --exclude '*.mp4' \
         "${ROOT}/" "${robot}:${dest}/"
     # Data the stack reads: the ladder library (the localizer's shape match) and the OCR models.
     local path

@@ -1,6 +1,6 @@
 """The B2's URDF in Isaac Sim: cleaning it for the importer, frames in it, its cached USD import.
 
-After piper's sim/robot.py. The B2 is a floating base whose joints take torques: the importer's
+The B2 is a floating base whose joints take torques: the importer's
 drives get zero stiffness and damping, and the physics step applies Unitree's motor law itself
 (simulator.py). The URDF helpers need only NumPy and the standard library, so the tests import
 them without Isaac Sim. Lengths in metres, angles in radians.
@@ -53,8 +53,10 @@ def origin_matrix(element: ET.Element) -> np.ndarray:
     """Return the 4 x 4 transform of an element's ``origin`` (identity without one)."""
     origin = element.find('origin')
     attrs = origin.attrib if origin is not None else {}
-    return pose_matrix([float(v) for v in attrs.get('xyz', '0 0 0').split()],
-                       [float(v) for v in attrs.get('rpy', '0 0 0').split()])
+    return pose_matrix(
+        [float(v) for v in attrs.get('xyz', '0 0 0').split()],
+        [float(v) for v in attrs.get('rpy', '0 0 0').split()],
+    )
 
 
 def frame_in_body(xml: str, frame: str) -> tuple[str, np.ndarray]:
@@ -113,8 +115,9 @@ def import_robot(urdf_path: Path, cache: Path, packages: dict[str, str]) -> tupl
     name = ET.fromstring(xml).get('name')
     version = ISAAC_VERSION_FILE.read_text().strip() if ISAAC_VERSION_FILE.is_file() else ''
     key = hashlib.sha1(
-        (clean + repr(IMPORT_SETTINGS) + repr(packages) + version
-         + _mesh_digest(clean, packages)).encode()
+        (
+            clean + repr(IMPORT_SETTINGS) + repr(packages) + version + _mesh_digest(clean, packages)
+        ).encode()
     ).hexdigest()[:12]
     usd, done = cache / key / name / f'{name}.usda', cache / key / 'done'
     if usd.exists() and done.exists():
@@ -126,8 +129,11 @@ def import_robot(urdf_path: Path, cache: Path, packages: dict[str, str]) -> tupl
     import omni.kit.app
 
     manager = omni.kit.app.get_app().get_extension_manager()
-    for ext in ('omni.scene.optimizer.core', 'isaacsim.robot.schema',
-                'isaacsim.asset.importer.urdf'):
+    for ext in (
+        'omni.scene.optimizer.core',
+        'isaacsim.robot.schema',
+        'isaacsim.asset.importer.urdf',
+    ):
         manager.set_extension_enabled_immediate(ext, True)
     from isaacsim.asset.importer.urdf.impl import URDFImporter, URDFImporterConfig
 

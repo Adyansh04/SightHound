@@ -38,8 +38,6 @@ constexpr const char * kWorldModel = "/canopy";
 
 }  // namespace
 
-// --- NextViewpoint --------------------------------------------------------------------------
-
 NextViewpoint::NextViewpoint(
     const std::string & name, const BT::NodeConfig & config, RosContext context)
     : ServiceLeaf(name, config, std::move(context))
@@ -142,8 +140,6 @@ BT::NodeStatus NextViewpoint::call()
     }
 }
 
-// --- ReportViewpoint ------------------------------------------------------------------------
-
 ReportViewpoint::ReportViewpoint(
     const std::string & name, const BT::NodeConfig & config, RosContext context)
     : ServiceLeaf(name, config, std::move(context))
@@ -187,8 +183,6 @@ BT::NodeStatus ReportViewpoint::call()
     }
     return BT::NodeStatus::SUCCESS;
 }
-
-// --- ResolveTarget --------------------------------------------------------------------------
 
 LadderApproach::LadderApproach(
     const std::string & name, const BT::NodeConfig & config, RosContext context)
@@ -330,8 +324,6 @@ BT::NodeStatus ResolveTarget::call()
         pose.position.y);
     return BT::NodeStatus::SUCCESS;
 }
-
-// --- SaveWorld ------------------------------------------------------------------------------
 
 SaveWorld::SaveWorld(const std::string & name, const BT::NodeConfig & config, RosContext context)
     : ServiceLeaf(name, config, std::move(context))

@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace sighthound_localization
 {
@@ -22,18 +23,26 @@ namespace sighthound_localization
 enum class OdometrySource : std::uint8_t
 {
     kGroundTruth,  ///< Exact base state out of the simulator (/sim/ground_truth/odom). Sim-only.
-    kFastLio,      ///< LiDAR-inertial odometry. The only source that runs on the robot.
+    kFastLio,      ///< LiDAR-inertial odometry; runs in the simulator and on the robot.
     kSportMode,    ///< The B2's own leg odometry from sport mode, through the adapter.
 };
 
 /**
  * @brief Parses the `odometry_source` parameter.
  *
- * @param name   Parameter value, expected `ground_truth`, `fast_lio` or `sport_mode`.
- * @param[out] out  Set only when the name is recognised.
- * @return False for an unrecognised name, so configure fails instead of falling back.
+ * @param name  Parameter value, expected `ground_truth`, `fast_lio` or `sport_mode`.
+ * @return The source, or nothing for an unrecognised name, so configure fails instead of falling
+ *         back.
  */
-bool parseOdometrySource(const std::string & name, OdometrySource & out);
+[[nodiscard]] std::optional<OdometrySource> parseOdometrySource(std::string_view name);
+
+/// A quaternion whose squared norm is below this is rejected, not normalised: tf2 turns a
+/// near-zero one into NaN. It admits an unnormalised quaternion but not the all-zero default.
+inline constexpr double kMinQuaternionNorm2 = 0.5;
+
+/// The shortest interval a twist or a jump rate is computed over, seconds: closer stamps are the
+/// same sample read twice.
+inline constexpr double kMinTwistDtS = 0.005;
 
 /**
  * @brief Planar pose of the base frame in the odom frame.
@@ -83,7 +92,7 @@ struct Pose3d
  * Finite translation, and a quaternion far enough from zero to normalise; a diverged scan match
  * reports NaN.
  */
-bool isUsablePose(const Pose3d & pose);
+[[nodiscard]] bool isUsablePose(const Pose3d & pose);
 
 /**
  * @brief The transform you get by applying @p b and then @p a.
@@ -198,12 +207,87 @@ PlanarTwist toBodyTwist(const PlanarTwist & world_twist, double yaw);
 /**
  * @brief Whether the source is too old to keep publishing transforms from.
  *
- * A sample exactly at the timeout is not yet stale.
+ * A sample exactly at the timeout is not yet stale; a NaN elapsed time is.
  *
  * @param elapsed_s    Seconds since the last accepted sample.
- * @param timeout_s    Configured tolerance. Non-positive disables the check.
+ * @param timeout_s    Configured tolerance, positive.
  */
-bool isStale(double elapsed_s, double timeout_s);
+[[nodiscard]] bool isStale(double elapsed_s, double timeout_s);
+
+/**
+ * @brief Watches the odometry source's stamps against two budgets, each on its own clock.
+ *
+ * The source budget runs on the ROS clock (simulated time in the simulator, so a slow simulator
+ * is not stale); the wall budget runs on the steady clock, which still runs when the ROS clock
+ * stops. Either one exceeded makes the source stale. A repeated stamp is not a new sample.
+ */
+class SourceWatchdog
+{
+public:
+    /**
+     * @param source_timeout_s  ROS-clock budget, seconds.
+     * @param wall_timeout_s    Steady-clock budget, seconds.
+     * @throws std::invalid_argument If a budget is not finite and positive.
+     */
+    explicit SourceWatchdog(double source_timeout_s = 0.5, double wall_timeout_s = 2.0);
+
+    /**
+     * @brief Records a sample's stamp; only a stamp that differs from the last restarts the budgets.
+     */
+    void onSample(std::int64_t stamp_ns, double ros_s, double wall_s);
+
+    /// Whether either budget is exceeded, or no sample has arrived.
+    [[nodiscard]] bool stale(double ros_s, double wall_s) const;
+
+    /// Seconds on each clock since the stamp last changed.
+    [[nodiscard]] double rosElapsed(double ros_s) const;
+    [[nodiscard]] double wallElapsed(double wall_s) const;
+
+    /// Whether a stamp has arrived that markPublished() has not yet covered.
+    [[nodiscard]] bool hasNewStamp() const;
+    void markPublished();
+
+    /// Forgets every sample.
+    void reset();
+
+private:
+    double source_timeout_s_;
+    double wall_timeout_s_;
+    bool have_sample_ = false;
+    bool new_stamp_ = false;
+    std::int64_t stamp_ns_ = 0;
+    double advance_ros_s_ = 0.0;
+    double advance_wall_s_ = 0.0;
+};
+
+/**
+ * @brief The planar speed and yaw rate that two poses imply over an interval.
+ */
+struct ImpliedRates
+{
+    double speed_mps = 0.0;
+    double yaw_rate_rps = 0.0;
+};
+
+/**
+ * @brief The rates implied by moving from @p previous to @p next in @p dt_s.
+ * @param dt_s  The interval, seconds; floored at kMinTwistDtS.
+ */
+[[nodiscard]] ImpliedRates impliedRates(
+    const PlanarPose & previous, const PlanarPose & next, double dt_s);
+
+/**
+ * @brief Whether rates are beyond what a gait reaches, so the sample is a diverged match. A NaN
+ *        rate is a jump.
+ */
+[[nodiscard]] bool isJump(
+    const ImpliedRates & rates, double max_speed_mps, double max_yaw_rate_rps);
+
+/**
+ * @brief The reason a parameter is outside [lo, hi] (or NaN), naming it; nothing when it is in.
+ */
+[[nodiscard]] std::optional<std::string> rangeError(
+    std::string_view name, double value, double lo, double hi);
 
 /**
  * @brief Fills a 6x6 row-major covariance with a single value on the diagonal.
@@ -212,7 +296,7 @@ bool isStale(double elapsed_s, double timeout_s);
  *
  * @param value  Written to all six diagonal entries; off-diagonals are zeroed.
  */
-std::array<double, 36> diagonalCovariance(double value);
+[[nodiscard]] std::array<double, 36> diagonalCovariance(double value);
 
 }  // namespace sighthound_localization
 

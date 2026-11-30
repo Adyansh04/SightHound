@@ -108,17 +108,6 @@ TEST(Ports, AStationParsesAsThreeNumbers)
         BT::RuntimeError);
 }
 
-TEST(Ports, APointParsesAsThreeNumbers)
-{
-    const auto point = BT::convertFromString<sighthound_orchestration::Point3>("7.0;4.0;0.78");
-    EXPECT_DOUBLE_EQ(point.x, 7.0);
-    EXPECT_DOUBLE_EQ(point.y, 4.0);
-    EXPECT_DOUBLE_EQ(point.z, 0.78);
-
-    EXPECT_THROW(
-        (void)BT::convertFromString<sighthound_orchestration::Point3>("7.0;4.0"), BT::RuntimeError);
-}
-
 int main(int argc, char ** argv)
 {
     // No other thread exists yet.

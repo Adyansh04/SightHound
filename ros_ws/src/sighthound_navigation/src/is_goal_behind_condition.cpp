@@ -1,6 +1,5 @@
 #include "sighthound_navigation/is_goal_behind_condition.hpp"
 
-#include <cmath>
 #include <memory>
 #include <optional>
 #include <string>
@@ -70,16 +69,15 @@ BT::NodeStatus IsGoalBehindCondition::tick()
 BT::NodeStatus IsGoalNearCondition::tick()
 {
     const auto seen = robotAndGoal();
-    double max_distance_m = 1.0;
-    getInput("max_distance", max_distance_m);
     if (!seen)
     {
         return BT::NodeStatus::FAILURE;
     }
-    const double distance =
-        std::hypot(seen->goal_x_m - seen->robot.x_m, seen->goal_y_m - seen->robot.y_m);
-    return std::isfinite(distance) && distance <= max_distance_m ? BT::NodeStatus::SUCCESS
-                                                                 : BT::NodeStatus::FAILURE;
+    double max_distance_m = kNearDistanceM;
+    getInput("max_distance", max_distance_m);
+    return goalWithin(seen->robot, seen->goal_x_m, seen->goal_y_m, max_distance_m)
+               ? BT::NodeStatus::SUCCESS
+               : BT::NodeStatus::FAILURE;
 }
 
 }  // namespace sighthound_navigation

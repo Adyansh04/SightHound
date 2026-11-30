@@ -12,15 +12,15 @@ model clients are Python).
 
 ## Running
 
-Three providers can answer (`provider` in `config/stance_checker.yaml`):
+Two providers can answer (`provider` in `config/stance_checker.yaml`):
 
 | Provider | Model | Needs |
 |---|---|---|
 | `local` | Qwen3.5-9B on the model server where the GPU is (llama.cpp, `127.0.0.1:18081`, the agent's local model) | the model server |
 | `openai` | a vision model of your OpenAI account (`https://api.openai.com/v1`) | `api_key_file` |
-| `anthropic` | `claude-haiku-5-5`, through the `anthropic` SDK (in the stack image) | `api_key_file`, such as the agent's `~/api_keys/claude_api.key` |
 
-Keys are read from their file and never logged. `max_requests` caps what one run asks. Then:
+Keys are read from their file and never logged. Requests ask the server for JSON that matches the
+answer's schema (`response_format`, strict). `max_requests` caps what one run asks. Then:
 
 ```bash
 ros2 launch sighthound_vlm vlm.launch.py use_sim_time:=true
@@ -45,9 +45,10 @@ where requests are logged.
 
 ## Logs
 
-Every request leaves `<log_dir>/<ladder>-<n>.jpg`, the crop, and `<ladder>-<n>.json`: the server,
-model, prompt, reply, stance, confidence, whether it was taken, any error and how long it took.
-A run's answers can be replayed from these without the network.
+Every request leaves `<log_dir>/<start time>/<ladder>-<n>.jpg`, the crop, and `<ladder>-<n>.json`:
+the camera and stamp of the crop, the server, model, prompt, reply, stance, confidence, whether it
+was taken, any error and how long it took. Each start of the node has its own folder, as ladder
+ids restart at L1 every run. A run's answers can be replayed from these without the network.
 
 ## Tests
 
@@ -55,5 +56,7 @@ A run's answers can be replayed from these without the network.
 colcon test --packages-select sighthound_vlm
 ```
 
-runs `test_vlm_client` (the request, reading replies of every shape, a stub server: the answer,
-the key sent only when given, a failing, slow or absent server).
+runs `test_vlm_client` (the request, reading replies of every shape, which answers count, a stub
+server: the answer, the key sent only when given, a failing, slow or absent server) and
+`test_stance_checker` (a failed request frees its ladder to be asked again; the log goes to a
+folder per run).

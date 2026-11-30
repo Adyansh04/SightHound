@@ -5,9 +5,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
+#include <stdexcept>
 #include <vector>
 
 #include "sighthound_perception/lidar_depth.hpp"
@@ -62,6 +65,30 @@ TEST(LidarDepth, PointsOffTheImageAreClipped)
     // The second lands on u = 99, the last column: its square is cut at the border.
     EXPECT_FLOAT_EQ(at(depth, 99, 40), 1.0F);
     EXPECT_FLOAT_EQ(at(depth, 97, 40), 1.0F);
+}
+
+TEST(LidarDepth, APointWithAnInfiniteCoordinateIsLeftOut)
+{
+    const float inf = std::numeric_limits<float>::infinity();
+    const std::vector<std::array<float, 3>> points{
+        {inf, 0.0F, 2.0F}, {0.0F, -inf, 2.0F}, {1e30F, 0.0F, 2.0F}};
+    const std::vector<float> depth = lidarDepth(points, kCamera, SplatRule{});
+    EXPECT_TRUE(std::ranges::all_of(depth, [](float d) { return std::isnan(d); }));
+}
+
+TEST(LidarDepth, ValidateRefusesDepthsAUint16MillimetreImageCannotHold)
+{
+    EXPECT_NO_THROW(validate(SplatRule{}));
+    SplatRule far;
+    far.max_m = 70.0F;  // 70 000 mm wraps a uint16
+    EXPECT_THROW(validate(far), std::invalid_argument);
+    SplatRule inverted;
+    inverted.min_m = 5.0F;
+    inverted.max_m = 2.0F;
+    EXPECT_THROW(validate(inverted), std::invalid_argument);
+    SplatRule negative;
+    negative.half_px = -1;
+    EXPECT_THROW(validate(negative), std::invalid_argument);
 }
 
 }  // namespace

@@ -5,8 +5,7 @@
   once the robot stops at the goal's position, whatever its heading, for stops whose headings the
   caller turns to itself (canopy's viewpoints): an end alignment there only made the gait swing left
   and right about the goal's heading. Two attempts, not four: a viewpoint the caller can drop is not
-  worth minutes of retries on ground the B2 cannot cross (one cost 4.5 minutes on site_rough, 16
-  Nov).
+  worth minutes of retries on ground the B2 cannot cross (one cost 4.5 minutes on the rough yard).
 -->
 <root main_tree_to_execute="MainTree">
   <BehaviorTree ID="MainTree">

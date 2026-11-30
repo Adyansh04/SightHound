@@ -21,7 +21,7 @@ import world  # noqa: E402
 
 
 def main() -> None:
-    names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+    names = sys.argv[sys.argv.index('--') + 1 :] if '--' in sys.argv else sys.argv[1:]
     found = 0
     for name in names or ['site_flat', 'site_rough']:
         cfg = yaml.safe_load((ROOT / 'sim/config/worlds' / f'{name}.yaml').read_text())

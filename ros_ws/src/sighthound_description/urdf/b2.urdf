@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <!-- The Unitree B2, from unitree_ros (https://github.com/unitreerobotics/unitree_ros,
      robots/b2_description, BSD-3-Clause) as robot_lab ships it (identical joints and masses,
-     checked 15 Nov 2026). Mesh paths point to this package; scripts/fetch_robot.sh fetches
+     checked). Mesh paths point to this package; scripts/fetch_robot.sh fetches
      the meshes. -->
 <robot name="b2_description">
   <link name="base_link">
@@ -43,10 +43,10 @@
     <child link="lidar_link" />
     <axis xyz="0 0 0" />
   </joint>
-  <!-- The RealSense D457 on a 3D-printed mount on top of the lidar, level and facing forward:
+  <!-- The RealSense D455 on a 3D-printed mount on top of the lidar, level and facing forward:
        head_link is realsense2_camera's camera_link (x forward, y left, z up, at the depth origin),
-       which its driver hangs head_color_optical_frame on. Pose from the robot's bag of 28 Nov 2026
-       (floor planes and the depth cloud fitted to the lidar's) until the organisers' URDF.
+       which its driver hangs head_color_optical_frame on. Pose from a bag of the robot
+       (floor planes and the depth cloud fitted to the lidar's) until the vendor's URDF has it.
        A frame only: a body here would block the simulated lidar's beams. -->
   <link name="head_link">
     <inertial>

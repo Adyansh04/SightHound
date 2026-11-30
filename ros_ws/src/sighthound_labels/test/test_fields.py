@@ -3,19 +3,45 @@
 from sighthound_labels.fields import Reading, agree, ean13_valid, parse
 
 # As printed on the euroline plate of ladder_05 and the Layher label of ladder_01 (label-truth.csv).
-EUROLINE = ('Alu-Stufenstehleiter 3257708', 'Stufen 8', 'max. Nutzlast 150 kg',
-            'Leiterlänge 2,05 m', 'max. Standhöhe 1,85 m', 'Serien-Nr. 105502', 'euroline')
-LAYHER = ('Layher', 'Stufen Stehleiter', 'Leiter entspricht der DIN EN 131', '1043.010 1-teilig',
-          'Stufen Anzahl 10')
+EUROLINE = (
+    'Alu-Stufenstehleiter 3257708',
+    'Stufen 8',
+    'max. Nutzlast 150 kg',
+    'Leiterlänge 2,05 m',
+    'max. Standhöhe 1,85 m',
+    'Serien-Nr. 105502',
+    'euroline',
+)
+LAYHER = (
+    'Layher',
+    'Stufen Stehleiter',
+    'Leiter entspricht der DIN EN 131',
+    '1043.010 1-teilig',
+    'Stufen Anzahl 10',
+)
 # Layher's strip on a double rung ladder, as the simulator's plate labels print it.
-LAYHER_DOUBLE = ('Layher', 'Sprossen Doppelleiter', '1041.007 1-teilig', 'Sprossen Anzahl 7',
-                 'Leiterlänge 1,95 m', 'Gewicht 7,8 kg', 'max. Belastung 150 kg', 'Nr. 2')
+LAYHER_DOUBLE = (
+    'Layher',
+    'Sprossen Doppelleiter',
+    '1041.007 1-teilig',
+    'Sprossen Anzahl 7',
+    'Leiterlänge 1,95 m',
+    'Gewicht 7,8 kg',
+    'max. Belastung 150 kg',
+    'Nr. 2',
+)
 
 
 def test_a_euroline_plate_gives_maker_type_material_article_steps_length_and_serial():
     assert parse(EUROLINE) == {
-        'maker': 'euroline', 'type': 'stehleiter', 'material': 'aluminium', 'steps': '8',
-        'length': '2.05 m', 'serial': '105502', 'article': '3257708'}
+        'maker': 'euroline',
+        'type': 'stehleiter',
+        'material': 'aluminium',
+        'steps': '8',
+        'length': '2.05 m',
+        'serial': '105502',
+        'article': '3257708',
+    }
 
 
 def test_a_layher_label_gives_its_dotted_article_number():
@@ -39,9 +65,11 @@ def test_ean13_check_digits_from_the_photos():
 
 
 def test_two_sources_confirm_one_is_single_and_a_disagreement_keeps_both_values():
-    readings = [Reading('rapidocr', ('euroline', 'Stufen 8'), 'L1-003'),
-                Reading('model', ('euroline Alu-Stufenstehleiter',), 'L1-004'),
-                Reading('tesseract', ('Stufen 9',), 'L1-003')]
+    readings = [
+        Reading('rapidocr', ('euroline', 'Stufen 8'), 'L1-003'),
+        Reading('model', ('euroline Alu-Stufenstehleiter',), 'L1-004'),
+        Reading('tesseract', ('Stufen 9',), 'L1-003'),
+    ]
     fields = agree(readings, barcodes=[('4003311325080', 'L1-003'), ('123', 'L1-003')])
     assert fields['maker'].status == 'confirmed'
     assert fields['maker'].sources == ['model', 'rapidocr']
@@ -58,9 +86,11 @@ def test_common_ocr_slips_still_parse():
 
 
 def test_the_model_settles_a_disagreement_only_where_an_ocr_engine_agrees():
-    readings = [Reading('rapidocr', ('Alu-Stufenanlegeleiter 3017813',), 'L6-001'),
-                Reading('tesseract', ('Alu-Stufenanlegeleiter 3017818',), 'L6-001'),
-                Reading('model', ('Alu-Stufenanlegeleiter 3017818',), 'L6-001')]
+    readings = [
+        Reading('rapidocr', ('Alu-Stufenanlegeleiter 3017813',), 'L6-001'),
+        Reading('tesseract', ('Alu-Stufenanlegeleiter 3017818',), 'L6-001'),
+        Reading('model', ('Alu-Stufenanlegeleiter 3017818',), 'L6-001'),
+    ]
     article = agree(readings)['article']
     assert (article.value, article.status, article.others) == ('3017818', 'confirmed', ['3017813'])
     # Without an engine behind it the model is one voice among others.
@@ -70,8 +100,14 @@ def test_the_model_settles_a_disagreement_only_where_an_ocr_engine_agrees():
 
 def test_a_double_ladder_is_a_stepladder_with_its_rungs_length_and_number():
     fields = parse(LAYHER_DOUBLE)
-    assert fields == {'maker': 'Layher', 'type': 'stehleiter', 'article': '1041.007', 'steps': '7',
-                      'length': '1.95 m', 'inventory': '2'}
+    assert fields == {
+        'maker': 'Layher',
+        'type': 'stehleiter',
+        'article': '1041.007',
+        'steps': '7',
+        'length': '1.95 m',
+        'inventory': '2',
+    }
 
 
 def test_a_maker_misread_by_one_letter_still_counts_and_a_different_word_does_not():

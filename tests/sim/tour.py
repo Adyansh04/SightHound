@@ -1,6 +1,7 @@
 """Takes the simulated B2 to each defective ladder of a world (sim-only /sim/teleport) and saves
 its front camera's view from two distances in front of it, level, looking up and looking down,
-and from beside its inspection label: reference images of the defects as the robot sees them. Run like scenario.py, in the stack container while the
+and from beside its inspection label: reference images of the defects as the robot sees them. Run
+like scenario.py, in the stack container while the
 simulator runs:
 
     python3 tests/sim/tour.py data/sim/runs/<name>
@@ -41,8 +42,9 @@ def upright(s: Scenario) -> bool:
     return 1.0 - 2.0 * (q.x * q.x + q.y * q.y) > math.cos(0.6)
 
 
-def take_stop(s: Scenario, teleport, out: Path, name: str, target, facing_deg: float,
-              distance_m: float, views) -> list[str]:
+def take_stop(
+    s: Scenario, teleport, out: Path, name: str, target, facing_deg: float, distance_m: float, views
+) -> list[str]:
     """Stand the B2 facing a point from a side (the bearing from the point towards the robot,
     deg) or near it, take the views there and save them as ``<name>_<view>``; another spot when a
     spot is blocked or the B2 tips over. Returns the frames saved, none if every spot failed."""
@@ -92,14 +94,18 @@ def main() -> None:
         if ladder['expected'] == 'PASS' or ladder.get('face_deg') is None:
             continue
         images = []
-        stops = [(stop, ladder['xyz'], ladder['face_deg'], distance_m, views)
-                 for stop, distance_m, views in STOPS]
+        stops = [
+            (stop, ladder['xyz'], ladder['face_deg'], distance_m, views)
+            for stop, distance_m, views in STOPS
+        ]
         if ladder.get('label_xyz') is not None:
-            stops.append((LABEL_STOP[0], ladder['label_xyz'], ladder['label_facing_deg'],
-                          *LABEL_STOP[1:]))
+            stops.append(
+                (LABEL_STOP[0], ladder['label_xyz'], ladder['label_facing_deg'], *LABEL_STOP[1:])
+            )
         for stop, target, facing_deg, distance_m, views in stops:
-            images += take_stop(s, teleport, out, f'{ladder["id"]}_{stop}', target, facing_deg,
-                                distance_m, views)
+            images += take_stop(
+                s, teleport, out, f'{ladder["id"]}_{stop}', target, facing_deg, distance_m, views
+            )
         print(f'{ladder["id"]} {ladder["type"]}: {ladder["defects"]} label {ladder["label"]}')
         seen.append({**ladder, 'images': images})
     # Each ladder's ground truth with its frames, for captions and later scoring.

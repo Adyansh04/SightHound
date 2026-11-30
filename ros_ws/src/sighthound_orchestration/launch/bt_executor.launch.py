@@ -15,22 +15,23 @@ from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description() -> LaunchDescription:
-    share = FindPackageShare("sighthound_orchestration")
-    trees = PathJoinSubstitution([share, "trees"])
+    """Starts sighthound_bt_executor on the tree the arguments name."""
+    share = FindPackageShare('sighthound_orchestration')
+    trees = PathJoinSubstitution([share, 'trees'])
 
     # No `name=`: it would remap every node in the process, and the leaves' client nodes would all
     # become sighthound_bt_executor. The executable names itself.
     executor = Node(
-        package="sighthound_orchestration",
-        executable="sighthound_bt_executor",
-        output="screen",
+        package='sighthound_orchestration',
+        executable='sighthound_bt_executor',
+        output='screen',
         parameters=[
-            PathJoinSubstitution([share, "config", "sighthound_bt_executor.yaml"]),
+            PathJoinSubstitution([share, 'config', 'sighthound_bt_executor.yaml']),
             {
                 # Built from the arguments, so they have no place in the config file.
-                "tree_file": PathJoinSubstitution([trees, LaunchConfiguration("tree")]),
-                "library_dir": PathJoinSubstitution([trees, "library"]),
-                "use_sim_time": LaunchConfiguration("use_sim_time"),
+                'tree_file': PathJoinSubstitution([trees, LaunchConfiguration('tree')]),
+                'library_dir': PathJoinSubstitution([trees, 'library']),
+                'use_sim_time': LaunchConfiguration('use_sim_time'),
             },
         ],
     )
@@ -38,15 +39,15 @@ def generate_launch_description() -> LaunchDescription:
     return LaunchDescription(
         [
             DeclareLaunchArgument(
-                "tree",
-                default_value="missions/explore_site.xml",
+                'tree',
+                default_value='missions/explore_site.xml',
                 description="Tree to run, relative to the package's trees directory.",
             ),
             DeclareLaunchArgument(
-                "use_sim_time",
-                default_value="true",
-                choices=["true", "false"],
-                description="true against the simulator (/clock), false on the robot.",
+                'use_sim_time',
+                default_value='true',
+                choices=['true', 'false'],
+                description='true against the simulator (/clock), false on the robot.',
             ),
             executor,
         ]

@@ -8,8 +8,9 @@ from __future__ import annotations
 import numpy as np
 
 
-def stereo_depth_mm(z_m: np.ndarray, fx_px: float, noise: dict,
-                    rng: np.random.Generator) -> np.ndarray:
+def stereo_depth_mm(
+    z_m: np.ndarray, fx_px: float, noise: dict, rng: np.random.Generator
+) -> np.ndarray:
     """Return a true depth image as a D435-class stereo camera reports it: 16-bit millimetres.
 
     The error grows with the square of the range (sigma = z^2 * subpixel / (fx * baseline));

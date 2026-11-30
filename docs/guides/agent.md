@@ -86,8 +86,9 @@ Each role tries its models in order and moves on when one is over a limit, refus
 Every role runs on OpenAI: Luna (`gpt-6-luna`) holds the conversation with Terra behind it, both
 without reasoning, since Chat Completions takes tools only then; the ladder review screens with
 Sol (`gpt-6.2-sol`, about 0.35 USD a ladder) and Terra (`gpt-6.1-terra`) confirms. The key is a
-file outside the repository (`~/api_keys/`), named in `models.toml`; without it the agent has no
-model. NervROS stops at 60 USD, counted in `~/.config/nervros/sighthound-openai-spend.json`.
+file outside the repository (`~/.config/sighthound/openai.key`), named in `models.toml`;
+without it the agent has no model. NervROS stops at 60 USD, counted in
+`~/.config/nervros/sighthound-openai-spend.json`.
 `nervros-cli models` lists every role's chain and what each model used today.
 
 ## 5. The ladder review

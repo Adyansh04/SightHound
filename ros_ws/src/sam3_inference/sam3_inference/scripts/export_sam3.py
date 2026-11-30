@@ -6,7 +6,8 @@ Run with the Python of a venv that has torch and Meta's ``sam3`` package (not in
 
 which writes the ``sam3_*.bf16.onnx`` graphs that sam3_inference's default ``precision_suffix``
 loads. Without ``--bf16`` the graphs are fp32 (and unsuffixed unless ``--suffix`` is given).
-With ``--image test.png --prompt cup`` it checks each fp32 graph against PyTorch with ONNX Runtime on
+With ``--image test.png --prompt cup`` it checks each fp32 graph against PyTorch with ONNX Runtime
+on
 the CPU; under ``--bf16`` the check is skipped (bf16 and the CPU reference differ by more than the
 check's sense).
 """
@@ -14,8 +15,6 @@ check's sense).
 from __future__ import annotations
 
 import argparse
-import gzip
-import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -31,7 +30,7 @@ INPUT_SIZE_PX = 1008
 CONTEXT_LENGTH = 32
 # Best queries the decoder hands out (of 200); masks of the rest never leave the GPU.
 TOP_K = 16
-PARTS = ("image", "text", "decoder")
+PARTS = ('image', 'text', 'decoder')
 
 
 def patch_for_export(model: nn.Module) -> None:
@@ -49,7 +48,7 @@ def patch_for_export(model: nn.Module) -> None:
         if isinstance(module, nn.ConvTranspose2d):
             # TensorRT has no bf16 transposed convolution; the neck's upsampling stays in fp32.
             def deconv_forward(x: torch.Tensor, conv: nn.ConvTranspose2d = module) -> torch.Tensor:
-                with torch.autocast("cuda", enabled=False):
+                with torch.autocast('cuda', enabled=False):
                     return nn.ConvTranspose2d.forward(conv, x.float())
 
             module.forward = deconv_forward
@@ -81,8 +80,8 @@ def patch_for_export(model: nn.Module) -> None:
     def encode_prompt(
         backbone_out: dict[str, Any], find_input: Any, geometric_prompt: Any, **kwargs: Any
     ) -> tuple[torch.Tensor, torch.Tensor, dict[str, Any]]:
-        txt_feats = backbone_out["language_features"][:, find_input.text_ids]
-        txt_masks = backbone_out["language_mask"][find_input.text_ids]
+        txt_feats = backbone_out['language_features'][:, find_input.text_ids]
+        txt_masks = backbone_out['language_mask'][find_input.text_ids]
         backbone_out, img_feats, img_pos_embeds, vis_feat_sizes = model._get_img_feats(
             backbone_out, find_input.img_ids
         )
@@ -95,12 +94,12 @@ def patch_for_export(model: nn.Module) -> None:
 
     model._encode_prompt = encode_prompt
     for module in model.modules():
-        if hasattr(module, "use_fa3"):
+        if hasattr(module, 'use_fa3'):
             module.use_fa3 = False
         if isinstance(module, vitdet.Attention) and module.use_rope and not module.use_ve_rope:
             if not module.use_rope_real:
-                module.register_buffer("freqs_cis_real", module.freqs_cis.real.contiguous())
-                module.register_buffer("freqs_cis_imag", module.freqs_cis.imag.contiguous())
+                module.register_buffer('freqs_cis_real', module.freqs_cis.real.contiguous())
+                module.register_buffer('freqs_cis_imag', module.freqs_cis.imag.contiguous())
                 module.use_rope_real = True
 
 
@@ -119,7 +118,7 @@ class ImageEncoder(nn.Module):
         """Return the FPN levels fpn0 to fpn2 and the position encoding pos2."""
         out = self.backbone.forward_image(image)
         # The decoder reads the three FPN levels and only the coarsest position encoding.
-        return (*out["backbone_fpn"], out["vision_pos_enc"][2])
+        return (*out['backbone_fpn'], out['vision_pos_enc'][2])
 
 
 class TextEncoder(nn.Module):
@@ -152,8 +151,8 @@ class Decoder(nn.Module):
         super().__init__()
         self.model = model
         self.find_stage = FindStage(
-            img_ids=torch.tensor([0], device="cuda", dtype=torch.long),
-            text_ids=torch.tensor([0], device="cuda", dtype=torch.long),
+            img_ids=torch.tensor([0], device='cuda', dtype=torch.long),
+            text_ids=torch.tensor([0], device='cuda', dtype=torch.long),
             input_boxes=None,
             input_boxes_mask=None,
             input_boxes_label=None,
@@ -174,13 +173,13 @@ class Decoder(nn.Module):
         """Return the TOP_K scores, their boxes and their mask logits, best first."""
         # Only the coarsest level's position encoding is read; the finer slots never are.
         backbone_out = {
-            "vision_features": fpn2,
-            "vision_pos_enc": [pos2, pos2, pos2],
-            "backbone_fpn": [fpn0, fpn1, fpn2],
-            "sam2_backbone_out": None,
-            "language_features": language_features,
-            "language_mask": language_mask,
-            "language_embeds": language_embeds,
+            'vision_features': fpn2,
+            'vision_pos_enc': [pos2, pos2, pos2],
+            'backbone_fpn': [fpn0, fpn1, fpn2],
+            'sam2_backbone_out': None,
+            'language_features': language_features,
+            'language_mask': language_mask,
+            'language_embeds': language_embeds,
         }
         out = self.model.forward_grounding(
             backbone_out=backbone_out,
@@ -188,10 +187,10 @@ class Decoder(nn.Module):
             geometric_prompt=self.model._get_dummy_prompt(),
             find_target=None,
         )
-        scores = out["pred_logits"].sigmoid().squeeze(-1) * out["presence_logit_dec"].sigmoid()
+        scores = out['pred_logits'].sigmoid().squeeze(-1) * out['presence_logit_dec'].sigmoid()
         top_scores, top = torch.topk(scores, TOP_K, dim=1)
-        boxes = out["pred_boxes"].gather(1, top.unsqueeze(-1).expand(-1, -1, 4))
-        masks = out["pred_masks"][0, top[0]].unsqueeze(0)
+        boxes = out['pred_boxes'].gather(1, top.unsqueeze(-1).expand(-1, -1, 4))
+        masks = out['pred_masks'][0, top[0]].unsqueeze(0)
         return top_scores, boxes, masks
 
 
@@ -206,7 +205,7 @@ def preprocess(path: Path) -> torch.Tensor:
     from PIL import Image
     from torchvision.transforms import v2
 
-    image = v2.functional.to_image(Image.open(path).convert("RGB"))
+    image = v2.functional.to_image(Image.open(path).convert('RGB'))
     transform = v2.Compose(
         [
             v2.ToDtype(torch.uint8, scale=True),
@@ -242,7 +241,7 @@ def export(
         dynamo=False,
         external_data=True,
     )
-    print(f"exported {path.name} in {time.perf_counter() - t0:.0f} s", flush=True)
+    print(f'exported {path.name} in {time.perf_counter() - t0:.0f} s', flush=True)
 
 
 def compare(name: str, onnx_path: Path, feeds: dict[str, np.ndarray], reference: tuple) -> list:
@@ -260,17 +259,17 @@ def compare(name: str, onnx_path: Path, feeds: dict[str, np.ndarray], reference:
     # Only the --image check needs ONNX Runtime.
     import onnxruntime as ort
 
-    session = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    session = ort.InferenceSession(str(onnx_path), providers=['CPUExecutionProvider'])
     used = [i.name for i in session.get_inputs()]
-    print(f"{name}: inputs {used}")
+    print(f'{name}: inputs {used}')
     t0 = time.perf_counter()
     results = session.run(None, {k: v for k, v in feeds.items() if k in used})
-    print(f"{name}: ORT CPU {time.perf_counter() - t0:.1f} s")
+    print(f'{name}: ORT CPU {time.perf_counter() - t0:.1f} s')
     for out, ref, meta in zip(results, reference, session.get_outputs()):
         ref = ref.detach().float().cpu().numpy() if torch.is_tensor(ref) else ref
         err = np.abs(out.astype(np.float32) - ref.astype(np.float32))
         scale = np.abs(ref).max() + 1e-9
-        print(f"  {meta.name} {out.shape}: max abs {err.max():.3e}, rel {err.max() / scale:.3e}")
+        print(f'  {meta.name} {out.shape}: max abs {err.max():.3e}, rel {err.max() / scale:.3e}')
     return results
 
 
@@ -279,82 +278,79 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--image", type=Path)
-    parser.add_argument("--prompt", default="cup")
-    parser.add_argument("--parts", nargs="+", choices=PARTS, default=list(PARTS))
+    parser.add_argument('--checkpoint', type=Path, required=True)
+    parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--image', type=Path)
+    parser.add_argument('--prompt', default='cup')
+    parser.add_argument('--parts', nargs='+', choices=PARTS, default=list(PARTS))
     parser.add_argument(
-        "--bf16", action="store_true", help="trace under bf16 autocast (as Meta runs it)"
+        '--bf16', action='store_true', help='trace under bf16 autocast (as Meta runs it)'
     )
     parser.add_argument(
-        "--suffix", default=None, help='file name tag; default ".bf16" with --bf16, else none'
+        '--suffix', default=None, help='file name tag; default ".bf16" with --bf16, else none'
     )
     args = parser.parse_args()
-    suffix = args.suffix if args.suffix is not None else (".bf16" if args.bf16 else "")
+    suffix = args.suffix if args.suffix is not None else ('.bf16' if args.bf16 else '')
     args.out.mkdir(parents=True, exist_ok=True)
 
     model = build_sam3_image_model(checkpoint_path=str(args.checkpoint), load_from_HF=False)
     model = model.float().eval()
     patch_for_export(model)
 
-    bpe = Path(sys.modules["sam3"].__file__).parent / "assets" / "bpe_simple_vocab_16e6.txt.gz"
-    (args.out / "bpe_simple_vocab_16e6.txt").write_bytes(gzip.decompress(bpe.read_bytes()))
-
     image = (
         preprocess(args.image).cuda()
         if args.image
-        else torch.zeros(1, 3, INPUT_SIZE_PX, INPUT_SIZE_PX, device="cuda")
+        else torch.zeros(1, 3, INPUT_SIZE_PX, INPUT_SIZE_PX, device='cuda')
     )
     tokens = tokenize(model, args.prompt).cuda()
-    print("tokens", tokens.tolist())
+    print('tokens', tokens.tolist())
     image_encoder, text_encoder, decoder = ImageEncoder(model), TextEncoder(model), Decoder(model)
 
     def precision() -> Any:
-        return torch.autocast("cuda", torch.bfloat16) if args.bf16 else torch.no_grad()
+        return torch.autocast('cuda', torch.bfloat16) if args.bf16 else torch.no_grad()
 
     with torch.inference_mode(), precision():
         image_out = image_encoder(image)
         text_out = text_encoder(tokens)
         decoder_out = decoder(*image_out, *text_out)
-        print("top scores torch", decoder_out[0][0, :5].float().tolist())
-    fpn_names = ["fpn0", "fpn1", "fpn2", "pos2"]
-    text_names = ["language_mask", "language_features", "language_embeds"]
-    decoder_names = ["scores", "boxes", "mask_logits"]
+        print('top scores torch', decoder_out[0][0, :5].float().tolist())
+    fpn_names = ['fpn0', 'fpn1', 'fpn2', 'pos2']
+    text_names = ['language_mask', 'language_features', 'language_embeds']
+    decoder_names = ['scores', 'boxes', 'mask_logits']
     paths = {
-        part: args.out / f"sam3_{part}{suffix}.onnx"
-        for part in ("image_encoder", "text_encoder", "decoder")
+        part: args.out / f'sam3_{part}{suffix}.onnx'
+        for part in ('image_encoder', 'text_encoder', 'decoder')
     }
     with torch.no_grad(), precision():
-        if "image" in args.parts:
-            export(image_encoder, (image,), paths["image_encoder"], ["image"], fpn_names)
-        if "text" in args.parts:
-            export(text_encoder, (tokens,), paths["text_encoder"], ["tokens"], text_names)
-        if "decoder" in args.parts:
+        if 'image' in args.parts:
+            export(image_encoder, (image,), paths['image_encoder'], ['image'], fpn_names)
+        if 'text' in args.parts:
+            export(text_encoder, (tokens,), paths['text_encoder'], ['tokens'], text_names)
+        if 'decoder' in args.parts:
             export(
                 decoder,
                 (*image_out, *text_out),
-                paths["decoder"],
+                paths['decoder'],
                 fpn_names + text_names,
                 decoder_names,
             )
     if not args.image:
         return
     if args.bf16:
-        print("check skipped under --bf16")
+        print('check skipped under --bf16')
         return
     np_image = image.cpu().numpy()
-    if "image" in args.parts:
-        compare("image encoder", paths["image_encoder"], {"image": np_image}, image_out)
-    if "text" in args.parts:
-        compare("text encoder", paths["text_encoder"], {"tokens": tokens.cpu().numpy()}, text_out)
-    if "decoder" in args.parts:
+    if 'image' in args.parts:
+        compare('image encoder', paths['image_encoder'], {'image': np_image}, image_out)
+    if 'text' in args.parts:
+        compare('text encoder', paths['text_encoder'], {'tokens': tokens.cpu().numpy()}, text_out)
+    if 'decoder' in args.parts:
         feeds = {
             n: t.cpu().numpy() for n, t in zip(fpn_names + text_names, (*image_out, *text_out))
         }
-        out = compare("decoder", paths["decoder"], feeds, decoder_out)
-        print("top scores onnx", out[0][0, :5].tolist())
+        out = compare('decoder', paths['decoder'], feeds, decoder_out)
+        print('top scores onnx', out[0][0, :5].tolist())
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

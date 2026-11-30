@@ -5,14 +5,17 @@
   <version>0.1.0</version>
   <description>
     A vision-language model's say where geometry cannot tell: the stance of a ladder whose shape
-    left it unknown, asked of an OpenAI-compatible model server (a local Qwen) on the localizer's
-    crops, every request and reply logged.
+    left it unknown, asked of OpenAI or another OpenAI-compatible model server (a local Qwen) on
+    the localizer's crops, every request and reply logged.
   </description>
   <maintainer email="gupta.adyansh@gmail.com">Adyansh</maintainer>
-  <license>BSD-3-Clause</license>
+  <license>Apache-2.0</license>
 
+  <exec_depend>ament_index_python</exec_depend>
   <exec_depend>cv_bridge</exec_depend>
   <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>sighthound_msgs</exec_depend>
 

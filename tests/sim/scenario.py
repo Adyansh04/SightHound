@@ -26,34 +26,56 @@ from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from rosgraph_msgs.msg import Clock
-from sensor_msgs_py import point_cloud2
 from sensor_msgs.msg import Image, PointCloud2
+from sensor_msgs_py import point_cloud2
 from std_msgs.msg import String
 from unitree_api.msg import Request, Response
 from unitree_go.msg import LowState, SportModeState
 
 # The sensors' topics come from the sensor profile (sim.yaml), as the stack's will.
-SENSORS = yaml.safe_load((Path(__file__).resolve().parents[2] / 'ros_ws/src/sighthound_description'
-                           '/config/sensors.yaml').read_text())['sensors']
+SENSORS = yaml.safe_load(
+    (
+        Path(__file__).resolve().parents[2] / 'ros_ws/src/sighthound_description'
+        '/config/sensors.yaml'
+    ).read_text()
+)['sensors']
 LIDAR_TOPIC = SENSORS['lidar']['topic']
-CAMERA_TOPICS = [f'{c["namespace"]}/{stream}' for c in SENSORS['cameras']
-                 for stream in ('color/image_raw', 'aligned_depth_to_color/image_raw')
-                 if stream.startswith('color') or c['depth']]
-#: The B2's own topics and types (Unitree's B2 docs and unitree_ros2), the sensors' from the profile.
-MANIFEST = {'/lowstate': 'unitree_go/msg/LowState', '/sportmodestate': 'unitree_go/msg/SportModeState',
-            '/lf/sportmodestate': 'unitree_go/msg/SportModeState',
-            '/api/sport/request': 'unitree_api/msg/Request',
-            '/api/sport/response': 'unitree_api/msg/Response',
-            SENSORS['lidar']['topic']: 'sensor_msgs/msg/PointCloud2',
-            **{topic: 'sensor_msgs/msg/Image' for topic in [
-                f'{c["namespace"]}/{s}' for c in SENSORS['cameras']
-                for s in ('color/image_raw', 'aligned_depth_to_color/image_raw')
-                if s.startswith('color') or c['depth']]},
-            **{f'{c["namespace"]}/color/camera_info': 'sensor_msgs/msg/CameraInfo'
-               for c in SENSORS['cameras']}}
-RATE_TOPICS = {'/lowstate': LowState, '/sportmodestate': SportModeState,
-               '/lf/sportmodestate': SportModeState, LIDAR_TOPIC: PointCloud2,
-               **{topic: Image for topic in CAMERA_TOPICS}}
+CAMERA_TOPICS = [
+    f'{c["namespace"]}/{stream}'
+    for c in SENSORS['cameras']
+    for stream in ('color/image_raw', 'aligned_depth_to_color/image_raw')
+    if stream.startswith('color') or c['depth']
+]
+#: The B2's own topics and types (Unitree's B2 docs and unitree_ros2), the sensors' from the
+#: profile.
+MANIFEST = {
+    '/lowstate': 'unitree_go/msg/LowState',
+    '/sportmodestate': 'unitree_go/msg/SportModeState',
+    '/lf/sportmodestate': 'unitree_go/msg/SportModeState',
+    '/api/sport/request': 'unitree_api/msg/Request',
+    '/api/sport/response': 'unitree_api/msg/Response',
+    SENSORS['lidar']['topic']: 'sensor_msgs/msg/PointCloud2',
+    **{
+        topic: 'sensor_msgs/msg/Image'
+        for topic in [
+            f'{c["namespace"]}/{s}'
+            for c in SENSORS['cameras']
+            for s in ('color/image_raw', 'aligned_depth_to_color/image_raw')
+            if s.startswith('color') or c['depth']
+        ]
+    },
+    **{
+        f'{c["namespace"]}/color/camera_info': 'sensor_msgs/msg/CameraInfo'
+        for c in SENSORS['cameras']
+    },
+}
+RATE_TOPICS = {
+    '/lowstate': LowState,
+    '/sportmodestate': SportModeState,
+    '/lf/sportmodestate': SportModeState,
+    LIDAR_TOPIC: PointCloud2,
+    **{topic: Image for topic in CAMERA_TOPICS},
+}
 
 
 def save_bev(msg: PointCloud2, path: Path, half_m: float = 15.0, px_per_m: int = 20) -> dict:
@@ -74,12 +96,16 @@ def save_ppm(msg: Image, path: Path) -> dict:
     """Write an image message as PPM (colour) or a normalised PGM (depth); return its stats."""
     if msg.encoding in ('rgb8', 'bgr8', 'rgba8', 'bgra8'):
         channels = 4 if msg.encoding.endswith('a8') else 3
-        pixels = np.frombuffer(msg.data, dtype=np.uint8).reshape(msg.height, msg.step // 1)[
-            :, :msg.width * channels].reshape(msg.height, msg.width, channels)[..., :3]
+        pixels = (
+            np.frombuffer(msg.data, dtype=np.uint8)
+            .reshape(msg.height, msg.step // 1)[:, : msg.width * channels]
+            .reshape(msg.height, msg.width, channels)[..., :3]
+        )
         if msg.encoding.startswith('bgr'):
             pixels = pixels[..., ::-1]
         path.with_suffix('.ppm').write_bytes(
-            f'P6 {msg.width} {msg.height} 255\n'.encode() + pixels.tobytes())
+            f'P6 {msg.width} {msg.height} 255\n'.encode() + pixels.tobytes()
+        )
         return {'encoding': msg.encoding, 'mean': float(pixels.mean())}
     if msg.encoding == '16UC1':  # millimetres, 0 for no data, as realsense2_camera sends
         depth = np.frombuffer(msg.data, dtype=np.uint16).reshape(msg.height, msg.width) / 1000.0
@@ -88,10 +114,14 @@ def save_ppm(msg: Image, path: Path) -> dict:
         depth = np.frombuffer(msg.data, dtype=np.float32).reshape(msg.height, msg.width)
     finite = depth[np.isfinite(depth) & (depth > 0)]
     scaled = np.clip(np.nan_to_num(depth, nan=0.0) / 6.0 * 255.0, 0, 255).astype(np.uint8)
-    path.with_suffix('.pgm').write_bytes(f'P5 {msg.width} {msg.height} 255\n'.encode()
-                                         + scaled.tobytes())
-    return {'encoding': msg.encoding, 'valid': float(finite.size / depth.size),
-            'median_m': float(np.median(finite)) if finite.size else None}
+    path.with_suffix('.pgm').write_bytes(
+        f'P5 {msg.width} {msg.height} 255\n'.encode() + scaled.tobytes()
+    )
+    return {
+        'encoding': msg.encoding,
+        'valid': float(finite.size / depth.size),
+        'median_m': float(np.median(finite)) if finite.size else None,
+    }
 
 
 class Scenario(Node):
@@ -110,12 +140,20 @@ class Scenario(Node):
         self.create_subscription(Response, '/api/sport/response', self.on_response, reliable)
         self.create_subscription(Clock, '/clock', self.on_clock, 10)
         self.create_subscription(Odometry, '/sim/ground_truth/odom', self.on_odom, 10)
-        self.create_subscription(String, '/sim/ladders', self.on_ladders, QoSProfile(
-            depth=1, reliability=ReliabilityPolicy.RELIABLE,
-            durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self.create_subscription(
+            String,
+            '/sim/ladders',
+            self.on_ladders,
+            QoSProfile(
+                depth=1,
+                reliability=ReliabilityPolicy.RELIABLE,
+                durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            ),
+        )
         for topic, msg_type in RATE_TOPICS.items():
-            self.create_subscription(msg_type, topic, lambda m, t=topic: self.on_any(t, m),
-                                     qos_profile_sensor_data)
+            self.create_subscription(
+                msg_type, topic, lambda m, t=topic: self.on_any(t, m), qos_profile_sensor_data
+            )
         self.next_id = 1
 
     def on_clock(self, msg: Clock) -> None:
@@ -134,7 +172,7 @@ class Scenario(Node):
         self.counts.setdefault(topic, []).append(self.sim_s if self.sim_s is not None else 0.0)
         if topic == '/sportmodestate':
             self.state = msg
-        if isinstance(msg, (Image, PointCloud2)):
+        if isinstance(msg, Image | PointCloud2):
             self.images[topic] = msg
 
     def spin_for(self, sim_seconds: float, wall_limit_s: float = 600.0) -> None:
@@ -169,8 +207,9 @@ class Scenario(Node):
         """Subscribe to the world's overview cameras (/sim/showcase/<name>/color/image_raw)."""
         for topic, _ in self.get_topic_names_and_types():
             if topic.startswith('/sim/showcase/') and topic.endswith('/color/image_raw'):
-                self.create_subscription(Image, topic, lambda m, t=topic: self.on_any(t, m),
-                                         qos_profile_sensor_data)
+                self.create_subscription(
+                    Image, topic, lambda m, t=topic: self.on_any(t, m), qos_profile_sensor_data
+                )
 
     def snapshot(self, tag: str) -> dict:
         # The overview cameras publish once a second.
@@ -240,7 +279,8 @@ def main() -> None:
         s.spin_for(0.1)
     _, yaw_b = s.pose()
     report['checks']['turn_rate_rad_s'] = float(
-        math.atan2(math.sin(yaw_b - yaw_a), math.cos(yaw_b - yaw_a)) / 3.0)
+        math.atan2(math.sin(yaw_b - yaw_a), math.cos(yaw_b - yaw_a)) / 3.0
+    )
     s.call(1003)
     s.spin_for(2.0)
     report['checks']['stand_down'] = s.call(1005)
@@ -262,7 +302,7 @@ def main() -> None:
     report['manifest'] = {topic: (want in graph.get(topic, [])) for topic, want in MANIFEST.items()}
     report['snap_end'] = s.snapshot('end')
     c = report['checks']
-    # The Phase 1 gate: speeds within 15 %, pitch within 0.03 rad.
+    # Speeds within 15 %, pitch within 0.03 rad.
     report['pass'] = {
         'balance_stand': c['balance_stand'] == 0,
         'walks_0.5mps_within_15pct': abs(c['walk_speed_mps'] - 0.5) <= 0.075,

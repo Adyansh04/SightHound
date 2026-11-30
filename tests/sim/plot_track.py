@@ -62,10 +62,10 @@ def read_map(path: Path) -> tuple[np.ndarray, list[float]] | None:
     raw = (path.parent / meta['image']).read_bytes()
     tokens, i = [], 0
     while len(tokens) < 4:  # P5, width, height, maxval, then one whitespace byte
-        while raw[i:i + 1].isspace():
+        while raw[i : i + 1].isspace():
             i += 1
         j = i
-        while not raw[j:j + 1].isspace():
+        while not raw[j : j + 1].isspace():
             j += 1
         tokens.append(raw[i:j])
         i = j
@@ -113,22 +113,27 @@ def summarise(goals, t, x, y, yaw, vx, vy, end_t, tilt=None) -> list[dict]:
         # Walking backwards: within the diagonal angle of straight back.
         backward = moving & (slip >= 180.0 - DIAGONAL_DEG)
         last = np.flatnonzero(m)[-1]
-        rows.append({
-            'goal': n + 1,
-            'time_s': round(float(until - g['t']), 1),
-            'path_m': round(float(np.sum(np.hypot(np.diff(x[m]), np.diff(y[m])))), 2),
-            'moving_share': round(float(moving.mean()), 2),
-            'diagonal_share': round(float(diagonal.sum() / max(moving.sum(), 1)), 2),
-            'sideways_share': round(float(sideways.sum() / max(moving.sum(), 1)), 2),
-            'backward_share': round(float(backward.sum() / max(moving.sum(), 1)), 2),
-            'end_error_m': round(math.dist((x[last], y[last]), g['xy']), 3),
-            'end_yaw_error_deg': round(math.degrees(abs(math.remainder(yaw[last] - g['yaw'],
-                                                                       math.tau))), 1),
-        })
+        rows.append(
+            {
+                'goal': n + 1,
+                'time_s': round(float(until - g['t']), 1),
+                'path_m': round(float(np.sum(np.hypot(np.diff(x[m]), np.diff(y[m])))), 2),
+                'moving_share': round(float(moving.mean()), 2),
+                'diagonal_share': round(float(diagonal.sum() / max(moving.sum(), 1)), 2),
+                'sideways_share': round(float(sideways.sum() / max(moving.sum(), 1)), 2),
+                'backward_share': round(float(backward.sum() / max(moving.sum(), 1)), 2),
+                'end_error_m': round(math.dist((x[last], y[last]), g['xy']), 3),
+                'end_yaw_error_deg': round(
+                    math.degrees(abs(math.remainder(yaw[last] - g['yaw'], math.tau))), 1
+                ),
+            }
+        )
         if tilt is not None:
             # The trunk's sway while walking: how steady the gait is on this leg.
-            rows[-1]['tilt_rms_deg'] = round(float(np.degrees(np.sqrt(np.mean(
-                tilt[m][moving] ** 2)))) if moving.any() else 0.0, 2)
+            rows[-1]['tilt_rms_deg'] = round(
+                float(np.degrees(np.sqrt(np.mean(tilt[m][moving] ** 2)))) if moving.any() else 0.0,
+                2,
+            )
     return rows
 
 
@@ -141,8 +146,9 @@ def main() -> None:
     args = parser.parse_args()
     kinds = load(args.run / 'track.jsonl')
     keep = lambda rows: [r for r in rows if args.t0 <= r['t'] <= args.t1]  # noqa: E731
-    tt, tx, ty, tyaw, tvx, tvy, twz = columns(keep(kinds['truth']), 'x', 'y', 'yaw', 'vx', 'vy',
-                                              'wz')
+    tt, tx, ty, tyaw, tvx, tvy, twz = columns(
+        keep(kinds['truth']), 'x', 'y', 'yaw', 'vx', 'vy', 'wz'
+    )
     truth = {'t': tt, 'x': tx, 'y': ty, 'yaw': tyaw}
     mt, mx, my, myaw = columns(keep(kinds.get('map', [])), 'x', 'y', 'yaw')
     mapped = {'t': mt, 'x': mx, 'y': my, 'yaw': myaw}
@@ -168,8 +174,15 @@ def main() -> None:
     ax.add_collection(line)
     fig.colorbar(line, ax=ax, shrink=0.5, label='simulated s')
     every = max(1, int(round(ARROW_EVERY_S / max(np.median(np.diff(tt)), 1e-3))))
-    ax.quiver(x[::every], y[::every], np.cos(yaw[::every]), np.sin(yaw[::every]),
-              color='black', width=0.003, scale=35)
+    ax.quiver(
+        x[::every],
+        y[::every],
+        np.cos(yaw[::every]),
+        np.sin(yaw[::every]),
+        color='black',
+        width=0.003,
+        scale=35,
+    )
     if len(mt):
         ax.plot(mx, my, 'r--', lw=0.8, label='stack (map pose)')
     for n, g in enumerate(goals):
@@ -211,16 +224,21 @@ def main() -> None:
             a.axvline(g['t'], color='tab:red', lw=0.5, alpha=0.5)
 
     truth_rows = keep(kinds['truth'])
-    tilt = (np.hypot([r['roll'] for r in truth_rows], [r['pitch'] for r in truth_rows])
-            if truth_rows and 'roll' in truth_rows[0] else None)
+    tilt = (
+        np.hypot([r['roll'] for r in truth_rows], [r['pitch'] for r in truth_rows])
+        if truth_rows and 'roll' in truth_rows[0]
+        else None
+    )
     rows = summarise(goals, tt, x, y, yaw, tvx, tvy, tt[-1], tilt)
     _, pct, hz = columns(kinds.get('cpu', []), 'controller_pct', 'command_hz')
     cpu = {}
     if len(pct):
-        cpu = {'controller_cpu_mean_pct': round(float(pct.mean()), 1),
-               'controller_cpu_p95_pct': round(float(np.percentile(pct, 95)), 1),
-               'controller_cpu_max_pct': round(float(pct.max()), 1),
-               'command_hz_mean': round(float(hz.mean()), 1)}
+        cpu = {
+            'controller_cpu_mean_pct': round(float(pct.mean()), 1),
+            'controller_cpu_p95_pct': round(float(np.percentile(pct, 95)), 1),
+            'controller_cpu_max_pct': round(float(pct.max()), 1),
+            'command_hz_mean': round(float(hz.mean()), 1),
+        }
     fig.suptitle(' '.join(f'{k} {v}' for k, v in cpu.items()) or 'no CPU samples')
     fig.savefig(args.run / 'track.png', dpi=110)
     (args.run / 'track_summary.json').write_text(json.dumps({'goals': rows, **cpu}, indent=1))

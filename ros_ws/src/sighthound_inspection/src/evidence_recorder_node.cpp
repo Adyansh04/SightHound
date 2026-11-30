@@ -53,7 +53,10 @@
 #include <vector>
 
 #include "sighthound_inspection/evidence.hpp"
+#include "sighthound_inspection/frame_evidence.hpp"
 #include "sighthound_inspection/image_index.hpp"
+#include "sighthound_inspection/index_keeper.hpp"
+#include "sighthound_inspection/ladder_box.hpp"
 #include "sighthound_inspection/markers.hpp"
 
 namespace sighthound_inspection
@@ -84,114 +87,13 @@ std::string startTime()
 }
 
 /// Depth in metres from a 16UC1 (millimetres) or 32FC1 (metres) image; empty otherwise.
-cv::Mat depthMetres(const Image::ConstSharedPtr & depth)
+cv::Mat depthOf(const Image::ConstSharedPtr & depth)
 {
-    cv::Mat metres;
-    if (depth->encoding == "32FC1")
+    if (depth->encoding != "32FC1" && depth->encoding != "16UC1")
     {
-        metres = cv_bridge::toCvShare(depth)->image;
+        return {};
     }
-    else if (depth->encoding == "16UC1")
-    {
-        cv_bridge::toCvShare(depth)->image.convertTo(metres, CV_32FC1, 0.001);
-    }
-    return metres;
-}
-
-/// A point in front of a camera in the map, when both the camera's pose and the point are known.
-std::optional<tf2::Vector3> inMap(
-    const std::optional<tf2::Transform> & map_from_camera,
-    const std::optional<std::array<double, 3>> & point)
-{
-    if (!map_from_camera || !point)
-    {
-        return std::nullopt;
-    }
-    return *map_from_camera * tf2::Vector3((*point)[0], (*point)[1], (*point)[2]);
-}
-
-/// A ladder's box and the review's flags for it, from its /ladders entry.
-LadderBox ladderBox(const Ladder & ladder)
-{
-    const auto & q = ladder.pose.orientation;
-    LadderBox box{
-        .centre_m = {ladder.pose.position.x, ladder.pose.position.y, ladder.pose.position.z},
-        .yaw_rad = std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - (2.0 * (q.y * q.y + q.z * q.z))),
-        .size_m = {ladder.size.x, ladder.size.y, ladder.size.z},
-        .flags = {},
-        .gaps = {},
-        .model = std::nullopt};
-    if (!ladder.model.empty())
-    {
-        const auto & p = ladder.model_pose.position;
-        const auto & o = ladder.model_pose.orientation;
-        box.model = MatchedModel{
-            .name = ladder.model,
-            .error_m = ladder.model_error,
-            .margin_m = ladder.model_margin,
-            .position_m = {p.x, p.y, p.z},
-            .orientation_xyzw = {o.x, o.y, o.z, o.w}};
-    }
-    if (ladder.stance == Ladder::STANCE_LYING)
-    {
-        box.flags.emplace_back("lying");
-    }
-    if ((ladder.local_flags & Ladder::FLAG_NOT_CONFIRMED) != 0)
-    {
-        box.flags.emplace_back("not_confirmed");
-    }
-    if ((ladder.local_flags & Ladder::FLAG_POSSIBLY_TWO) != 0)
-    {
-        box.flags.emplace_back("possibly_two");
-    }
-    if (!ladder.converged)
-    {
-        box.flags.emplace_back("fit_not_converged");
-    }
-    if (ladder.height_is_lower_bound)
-    {
-        box.flags.emplace_back("height_lower_bound");
-    }
-    // Every station at one spot: the views are not independent, so the review cannot pass it.
-    if (ladder.one_viewpoint)
-    {
-        box.flags.emplace_back("one_viewpoint");
-    }
-    for (const auto & gap : ladder.gaps)
-    {
-        box.gaps.push_back(
-            {.side = gap.side, .top_in_view = gap.top_in_view, .reason = gap.reason});
-    }
-    return box;
-}
-
-/// Depth in metres as a 16-bit PNG in millimetres; holes, and depth beyond 65 m, are 0.
-std::vector<std::uint8_t> depthPng(const cv::Mat & depth_m)
-{
-    cv::Mat metres = depth_m.clone();
-    cv::patchNaNs(metres, 0.0);
-    // Beyond 65 m (infinity too) does not fit in 16 bits of millimetres.
-    metres.setTo(0.0F, (metres > 65.0F) | (metres < 0.0F));
-    cv::Mat millimetres;
-    metres.convertTo(millimetres, CV_16UC1, 1000.0);
-    std::vector<std::uint8_t> png;
-    if (!cv::imencode(".png", millimetres, png))
-    {
-        png.clear();
-    }
-    return png;
-}
-
-nlohmann::json poseJson(const std::optional<tf2::Transform> & pose)
-{
-    if (!pose)
-    {
-        return nullptr;
-    }
-    const tf2::Vector3 & p = pose->getOrigin();
-    const tf2::Quaternion q = pose->getRotation();
-    return {
-        {"position", {p.x(), p.y(), p.z()}}, {"orientation_xyzw", {q.x(), q.y(), q.z(), q.w()}}};
+    return depthMetres(cv_bridge::toCvShare(depth)->image, depth->encoding);
 }
 
 }  // namespace
@@ -235,13 +137,22 @@ public:
         jpeg_quality_ = static_cast<int>(declare_parameter<int>("jpeg_quality", 90));
         label_depth_half_px_ = static_cast<int>(declare_parameter<int>("label_depth_half_px", 3));
         map_frame_ = declare_parameter<std::string>("map_frame", "map");
-        index_rule_.bottom_m = declare_parameter<double>("index_bottom_m", index_rule_.bottom_m);
-        index_rule_.top_m = declare_parameter<double>("index_top_m", index_rule_.top_m);
-        index_rule_.min_box_share =
-            declare_parameter<double>("index_min_box_share", index_rule_.min_box_share);
+        IndexRule index_rule;
+        index_rule.bottom_m = declare_parameter<double>("index_bottom_m", index_rule.bottom_m);
+        index_rule.top_m = declare_parameter<double>("index_top_m", index_rule.top_m);
+        index_rule.min_box_share =
+            declare_parameter<double>("index_min_box_share", index_rule.min_box_share);
+        index_rule.near_plane_m =
+            declare_parameter<double>("index_near_plane_m", index_rule.near_plane_m);
+        index_rule.code_box_margin_m =
+            declare_parameter<double>("index_code_box_margin_m", index_rule.code_box_margin_m);
+        index_rule.code_px_margin =
+            declare_parameter<double>("index_code_px_margin", index_rule.code_px_margin);
+        index_rule.overview_camera =
+            declare_parameter<std::string>("index_overview_camera", index_rule.overview_camera);
         code_frames_ = static_cast<std::size_t>(declare_parameter<int>("code_frames", 3));
-        index_refresh_m_ = declare_parameter<double>("index_refresh_m", index_refresh_m_);
-        index_refresh_rad_ = declare_parameter<double>("index_refresh_rad", index_refresh_rad_);
+        const double index_refresh_m = declare_parameter<double>("index_refresh_m", 0.05);
+        const double index_refresh_rad = declare_parameter<double>("index_refresh_rad", 0.05);
         if (burst_frames_ == 0 || code_frames_ == 0 || frame_timeout_s_ <= 0.0 || jpeg_quality_ < 1
             || jpeg_quality_ > 100)
         {
@@ -249,11 +160,15 @@ public:
                 "evidence_recorder: burst_frames and frame_timeout_s must be positive, "
                 "jpeg_quality 1 to 100");
         }
+        keeper_ = std::make_unique<IndexKeeper>(
+            store_.root(), index_rule, index_refresh_m, index_refresh_rad);
         frames_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
         action_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+        // File writes of the ladder list stay off the frames' thread.
+        ladders_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
         subscribeCameras();
         rclcpp::SubscriptionOptions ladder_options;
-        ladder_options.callback_group = frames_group_;
+        ladder_options.callback_group = ladders_group_;
         ladders_sub_ = create_subscription<LadderArray>(
             declare_parameter<std::string>("ladders_topic", "/ladders"),
             // Latched: the newest list, even when it was published before this node started.
@@ -263,8 +178,7 @@ public:
                     const std::lock_guard<std::mutex> lock(ladders_mutex_);
                     ladders_ = ladders;
                 }
-                writeFound(*ladders);
-                refreshIndexes(*ladders);
+                onLadders(*ladders);
             },
             ladder_options);
         events_pub_ = create_publisher<InspectionEvent>(
@@ -400,7 +314,7 @@ private:
 
     void handleAccepted(const std::shared_ptr<GoalHandle> & handle)
     {
-        // The previous capture has sent its result; its thread is at most finishing its log line.
+        // The previous capture's thread is at most sending its result and finishing its log line.
         if (worker_.joinable())
         {
             worker_.join();
@@ -422,19 +336,29 @@ private:
         }
         const std::string id = handle->get_goal()->ladder_id;
         busy_.store(false, std::memory_order_release);
-        if (handle->is_canceling())
+        try
         {
-            result->success = false;
-            result->message = "cancelled";
-            handle->canceled(result);
+            if (handle->is_canceling())
+            {
+                result->success = false;
+                result->message = "cancelled";
+                handle->canceled(result);
+            }
+            else if (result->success)
+            {
+                handle->succeed(result);
+            }
+            else
+            {
+                handle->abort(result);
+            }
         }
-        else if (result->success)
+        catch (const std::exception & error)
         {
-            handle->succeed(result);
-        }
-        else
-        {
-            handle->abort(result);
+            // A cancel accepted between the check and the call leaves the goal canceling; an
+            // exception out of this thread would end the process.
+            RCLCPP_ERROR(
+                get_logger(), "CaptureEvidence %s: result not sent: %s", id.c_str(), error.what());
         }
         RCLCPP_INFO(get_logger(), "CaptureEvidence %s: %s", id.c_str(), result->message.c_str());
     }
@@ -482,7 +406,15 @@ private:
         feedback(handle, "saving");
         if (std::optional<std::string> error = writeIndex(goal.ladder_id))
         {
-            failure = std::move(*error);
+            failure += (failure.empty() ? "" : "; ") + *error;
+        }
+        std::string missing;
+        for (std::size_t i = 0; i < cameras_.size(); ++i)
+        {
+            if (std::ranges::none_of(bursts, [i](const Burst & b) { return b.camera == i; }))
+            {
+                missing += (missing.empty() ? "" : ", ") + cameras_[i].name;
+            }
         }
         event.header.stamp = now();
         event.header.frame_id = map_frame_;
@@ -507,6 +439,10 @@ private:
             goal.purpose,
             best ? std::format(", label {} {} readable", result.code.type, result.code.id) : "",
             goal.log_only ? ", logged without inspection" : "");
+        if (!missing.empty())
+        {
+            event.message += "; no frames or camera_info from " + missing;
+        }
         events_pub_->publish(event);
         result.success = failure.empty();
         result.message = failure.empty() ? event.message : event.message + "; " + failure;
@@ -555,107 +491,56 @@ private:
         return bursts;
     }
 
-    /// Rewrites a ladder's index.json from its sidecars and its newest /ladders entry; returns
-    /// why it could not, which fails the capture (the review reads only the index).
-    std::optional<std::string> writeIndex(const std::string & ladder_id)
+    /// A ladder's box from the newest /ladders list; none when it is not on it.
+    std::optional<LadderBox> newestBox(const std::string & ladder_id)
     {
+        const std::lock_guard<std::mutex> lock(ladders_mutex_);
         std::optional<LadderBox> ladder;
+        if (ladders_ != nullptr)
         {
-            const std::lock_guard<std::mutex> lock(ladders_mutex_);
-            if (ladders_ != nullptr)
+            for (const Ladder & entry : ladders_->ladders)
             {
-                for (const Ladder & entry : ladders_->ladders)
+                if (entry.id == ladder_id)
                 {
-                    if (entry.id == ladder_id)
-                    {
-                        ladder = ladderBox(entry);
-                    }
+                    ladder = ladderBox(entry);
                 }
             }
         }
-        if (!ladder)
-        {
-            return std::format("{} is not on /ladders: its image index is not written", ladder_id);
-        }
-        const std::filesystem::path folder = store_.root() / ladder_id;
-        const std::lock_guard<std::mutex> lock(index_mutex_);
-        try
-        {
-            writeImageIndex(folder, imageIndex(folder, ladder_id, *ladder, index_rule_));
-        }
-        catch (const std::exception & error)
-        {
-            return std::format("{}'s image index not written: {}", ladder_id, error.what());
-        }
-        indexed_[ladder_id] = *ladder;
-        return std::nullopt;
+        return ladder;
     }
 
-    /// Writes found.json, every ladder on /ladders with its box, so the protocol has a row for one
-    /// the patrol never reached; only when the list changed.
-    void writeFound(const LadderArray & ladders)
+    std::optional<std::string> writeIndex(const std::string & ladder_id)
     {
-        nlohmann::json objects = nlohmann::json::array();
-        for (const Ladder & entry : ladders.ladders)
-        {
-            const LadderBox box = ladderBox(entry);
-            objects.push_back(
-                {{"id", entry.id},
-                 {"pose", {box.centre_m[0], box.centre_m[1], box.centre_m[2], box.yaw_rad}},
-                 {"size", box.size_m},
-                 {"gaps", gapsJson(box.gaps)}});
-        }
-        const std::string text = nlohmann::json{{"objects", objects}}.dump(2);
-        if (text == found_written_)
-        {
-            return;
-        }
-        const std::filesystem::path path = store_.root() / "found.json";
-        const std::filesystem::path temporary = store_.root() / "found.json.tmp";
-        std::error_code made;
-        std::filesystem::create_directories(store_.root(), made);
-        std::ofstream out(temporary, std::ios::trunc);
-        out << text;
-        out.close();
-        std::error_code error;
-        if (out)
-        {
-            std::filesystem::rename(temporary, path, error);
-        }
-        if (!out || error)
-        {
-            RCLCPP_WARN(get_logger(), "%s not written", path.string().c_str());
-            return;
-        }
-        found_written_ = text;
+        return keeper_->writeIndex(
+            ladder_id, [this](const std::string & id) { return newestBox(id); });
     }
 
-    /// Rewrites the index of every ladder whose box moved since its index was written: the
-    /// projected boxes and bands follow the refined fit, not the one the views were taken with.
-    void refreshIndexes(const LadderArray & ladders)
+    /// Writes found.json and rewrites the index of every ladder whose state moved.
+    void onLadders(const LadderArray & ladders)
     {
+        std::vector<LadderEntry> entries;
+        entries.reserve(ladders.ladders.size());
         for (const Ladder & entry : ladders.ladders)
         {
-            bool moved = false;
+            entries.push_back({.id = entry.id, .box = ladderBox(entry)});
+        }
+        if (const std::optional<std::string> error = keeper_->writeFound(entries))
+        {
+            RCLCPP_WARN(get_logger(), "%s", error->c_str());
+        }
+        for (const RefreshResult & result : keeper_->refreshIndexes(
+                 entries, [this](const std::string & id) { return newestBox(id); }))
+        {
+            if (result.error)
             {
-                const std::lock_guard<std::mutex> lock(index_mutex_);
-                const auto it = indexed_.find(entry.id);
-                moved =
-                    it != indexed_.end()
-                    && boxMoved(it->second, ladderBox(entry), index_refresh_m_, index_refresh_rad_);
-            }
-            if (!moved)
-            {
-                continue;
-            }
-            if (const std::optional<std::string> error = writeIndex(entry.id))
-            {
-                RCLCPP_WARN(get_logger(), "%s", error->c_str());
+                RCLCPP_WARN(get_logger(), "%s", result.error->c_str());
             }
             else
             {
                 RCLCPP_INFO(
-                    get_logger(), "%s's image index follows its refined box", entry.id.c_str());
+                    get_logger(),
+                    "%s's image index follows its newest fit",
+                    result.ladder_id.c_str());
             }
         }
     }
@@ -669,21 +554,18 @@ private:
         std::vector<std::size_t> & hit_sighting)
     {
         const RecorderCamera & camera = cameras_[burst.camera];
-        // The burst's frames, sharpest first.
-        std::vector<std::tuple<double, cv::Mat, Image::ConstSharedPtr>> ranked;
-        ranked.reserve(burst.frames.size());
+        std::vector<cv::Mat> bgr_frames;
+        bgr_frames.reserve(burst.frames.size());
         for (const auto & frame : burst.frames)
         {
-            const cv::Mat bgr = cv_bridge::toCvShare(frame, "bgr8")->image;
-            cv::Mat grey;
-            cv::cvtColor(bgr, grey, cv::COLOR_BGR2GRAY);
-            ranked.emplace_back(sharpness(grey, {}), bgr, frame);
+            bgr_frames.push_back(cv_bridge::toCvShare(frame, "bgr8")->image);
         }
-        std::ranges::stable_sort(
-            ranked, [](const auto & a, const auto & b) { return std::get<0>(a) > std::get<0>(b); });
-        const cv::Mat best = std::get<1>(ranked.front());
-        const Image::ConstSharedPtr best_frame = std::get<2>(ranked.front());
-        const double best_sharpness = std::get<0>(ranked.front());
+        const std::vector<RankedFrame> ranked = rankBySharpness(bgr_frames);
+        const CodeSearch search = searchCodes(detector_, ranked, code_frames_);
+        const RankedFrame & chosen = ranked.at(search.chosen);
+        const cv::Mat best = chosen.bgr;
+        const Image::ConstSharedPtr best_frame = burst.frames.at(chosen.source);
+        const double best_sharpness = chosen.sharpness;
         std::optional<tf2::Transform> map_from_camera;
         try
         {
@@ -714,28 +596,17 @@ private:
                             .seconds())
                    <= max_depth_age_s_)
         {
-            depth = depthMetres(burst.depth);
+            depth = depthOf(burst.depth);
         }
         const CameraInfo & info = *burst.info;
-        // A label the sharpest frame shows unreadable (a reflection, a gait sway) may read in the
-        // next sharpest: the robot stands still, so its corners hold for the saved frame too.
-        std::vector<CodeHit> found = detector_.detect(best);
-        const auto any_readable = [](const std::vector<CodeHit> & hits) {
-            return std::ranges::any_of(hits, [](const CodeHit & h) { return h.readable; });
-        };
-        for (std::size_t k = 1; k < std::min(code_frames_, ranked.size()) && !any_readable(found);
-             ++k)
-        {
-            std::vector<CodeHit> more = detector_.detect(std::get<1>(ranked[k]));
-            if (any_readable(more))
-            {
-                found = std::move(more);
-            }
-        }
+        const Pinhole pinhole{.fx = info.k[0], .fy = info.k[4], .cx = info.k[2], .cy = info.k[5]};
+        const std::vector<PlacedCode> placed = placeCodes(
+            search.hits, depth, best.size(), pinhole, map_from_camera, label_depth_half_px_);
         nlohmann::json codes = nlohmann::json::array();
         std::vector<CodeSighting> sightings;
-        for (const CodeHit & hit : found)
+        for (const PlacedCode & code : placed)
         {
+            const CodeHit & hit = code.hit;
             CodeSighting sighting;
             sighting.type = std::string(nameOf(hit.type));
             sighting.id = hit.id;
@@ -743,48 +614,14 @@ private:
             sighting.px_per_cell = static_cast<float>(hit.px_per_cell);
             sighting.skew_deg = static_cast<float>(hit.skew_deg);
             sighting.readable = hit.readable;
-            cv::Point2f centre;
-            for (const cv::Point2f & corner : hit.corners)
-            {
-                centre += corner / 4.0F;
-            }
-            // The colour intrinsics place a depth pixel only when the two images align.
-            const bool aligned = !depth.empty() && depth.size() == best.size();
-            const auto point = !aligned || !map_from_camera ? std::nullopt
-                                                            : pointAt(
-                                                                  depth,
-                                                                  info.k[0],
-                                                                  info.k[4],
-                                                                  info.k[2],
-                                                                  info.k[5],
-                                                                  centre,
-                                                                  label_depth_half_px_);
-            if (const auto in_map = inMap(map_from_camera, point))
+            if (code.position_map)
             {
                 sighting.has_position = true;
-                sighting.position.x = in_map->x();
-                sighting.position.y = in_map->y();
-                sighting.position.z = in_map->z();
+                sighting.position.x = (*code.position_map)[0];
+                sighting.position.y = (*code.position_map)[1];
+                sighting.position.z = (*code.position_map)[2];
             }
-            nlohmann::json corners = nlohmann::json::array();
-            for (const cv::Point2f & corner : hit.corners)
-            {
-                corners.push_back({corner.x, corner.y});
-            }
-            codes.push_back(
-                {{"type", sighting.type},
-                 {"id", hit.id},
-                 {"payload", hit.payload},
-                 {"corners_px", corners},
-                 {"px_per_cell", hit.px_per_cell},
-                 {"skew_deg", hit.skew_deg},
-                 {"sharpness", hit.sharpness},
-                 {"readable", hit.readable},
-                 {"position_map",
-                  sighting.has_position
-                      ? nlohmann::
-                            json{sighting.position.x, sighting.position.y, sighting.position.z}
-                      : nlohmann::json(nullptr)}});
+            codes.push_back(code.json);
             sightings.push_back(std::move(sighting));
         }
         std::vector<std::uint8_t> jpeg;
@@ -793,42 +630,34 @@ private:
             throw std::runtime_error(std::format("could not encode {}'s frame", camera.name));
         }
         // Only depth aligned pixel for pixel with the frame is of use beside it.
-        const std::vector<std::uint8_t> depth_png = depth.empty() || depth.size() != best.size()
-                                                        ? std::vector<std::uint8_t>{}
-                                                        : depthPng(depth);
+        const std::vector<std::uint8_t> depth_png = alignedDepthPng(depth, best.size());
         const std::string id = store_.save(
             goal.ladder_id,
             jpeg,
-            {{"ladder_id", goal.ladder_id},
-             {"camera", camera.name},
-             {"frame_id", best_frame->header.frame_id},
-             {"stamp",
-              {{"sec", best_frame->header.stamp.sec},
-               {"nanosec", best_frame->header.stamp.nanosec}}},
-             {"station", goal.station},
-             {"posture", goal.posture},
-             {"purpose", goal.purpose},
-             {"log_only", goal.log_only},
-             {"burst_frames", burst.frames.size()},
-             {"sharpness", best_sharpness},
-             {"size_px", {best.cols, best.rows}},
-             {"intrinsics",
-              {{"fx", info.k[0]},
-               {"fy", info.k[4]},
-               {"cx", info.k[2]},
-               {"cy", info.k[5]},
-               {"width", best.cols},
-               {"height", best.rows}}},
-             {"camera_pose_map", poseJson(map_from_camera)},
-             {"codes", codes}},
+            sidecarJson(
+                {.ladder_id = goal.ladder_id,
+                 .camera = camera.name,
+                 .frame_id = best_frame->header.frame_id,
+                 .stamp_sec = best_frame->header.stamp.sec,
+                 .stamp_nanosec = best_frame->header.stamp.nanosec,
+                 .station = goal.station,
+                 .posture = goal.posture,
+                 .purpose = goal.purpose,
+                 .log_only = goal.log_only,
+                 .burst_frames = burst.frames.size(),
+                 .sharpness = best_sharpness,
+                 .size_px = best.size(),
+                 .pinhole = pinhole,
+                 .map_from_camera = map_from_camera},
+                codes),
             depth_png);
         event.evidence_ids.push_back(id);
-        for (std::size_t k = 0; k < found.size(); ++k)
+        for (std::size_t k = 0; k < search.hits.size(); ++k)
         {
             sightings[k].evidence_id = id;
             hit_sighting.push_back(event.codes.size());
             event.codes.push_back(std::move(sightings[k]));
-            hits.push_back(found[k]);
+            hits.push_back(search.hits[k]);
         }
     }
 
@@ -836,22 +665,19 @@ private:
     EvidenceStore store_;
     tf2_ros::Buffer tf_buffer_;
     tf2_ros::TransformListener tf_listener_;
-    std::size_t burst_frames_ = 5;     // Frames per camera per capture.
-    double frame_timeout_s_ = 3.0;     // Wait for them, s.
-    double max_depth_age_s_ = 1.0;     // Depth this far from the frame still places a code, s.
-    double tf_timeout_s_ = 0.3;        // Wait for a camera's pose, s.
-    int jpeg_quality_ = 90;            // 1 to 100.
-    int label_depth_half_px_ = 3;      // The depth window round a code's centre, px.
-    IndexRule index_rule_;             // The image index's bands and the box share a frame needs.
-    std::size_t code_frames_ = 3;      // A burst's sharpest frames searched for a label, at most.
-    double index_refresh_m_ = 0.05;    // A box moved this far rewrites its index, m.
-    double index_refresh_rad_ = 0.05;  // Or turned this far, rad.
-    std::mutex index_mutex_;           // Guards writing the indexes and indexed_.
-    std::map<std::string, LadderBox> indexed_;  // The box each ladder's index was written with.
-    std::string found_written_;                 // found.json as last written.
+    std::size_t burst_frames_ = 5;  // Frames per camera per capture.
+    double frame_timeout_s_ = 3.0;  // Wait for them, s.
+    double max_depth_age_s_ = 1.0;  // Depth this far from the frame still places a code, s.
+    double tf_timeout_s_ = 0.3;     // Wait for a camera's pose, s.
+    int jpeg_quality_ = 90;         // 1 to 100.
+    int label_depth_half_px_ = 3;   // The depth window round a code's centre, px.
+    std::size_t code_frames_ = 3;   // A burst's sharpest frames searched for a label, at most.
+    std::unique_ptr<IndexKeeper>
+        keeper_;  // The indexes and found.json; made once the parameters are read.
     std::string map_frame_;
     rclcpp::CallbackGroup::SharedPtr frames_group_;
     rclcpp::CallbackGroup::SharedPtr action_group_;
+    rclcpp::CallbackGroup::SharedPtr ladders_group_;
     std::mutex frames_mutex_;  // Guards cameras_' frames.
     std::vector<RecorderCamera> cameras_;
     std::vector<rclcpp::SubscriptionBase::SharedPtr> subscriptions_;
@@ -873,8 +699,8 @@ int main(int argc, char ** argv)
     int status = 0;
     try
     {
-        // Frames and the goal each have a callback group: two threads.
-        rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions(), 2);
+        // Frames, the goal and the ladder list each have a callback group: three threads.
+        rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions(), 3);
         auto node = std::make_shared<sighthound_inspection::EvidenceRecorderNode>();
         executor.add_node(node);
         executor.spin();

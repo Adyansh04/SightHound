@@ -1,4 +1,5 @@
-"""Writes the review's register (review/register.toml) for a simulated site: every ladder whose label
+"""Writes the review's register (review/register.toml) for a simulated site: every ladder whose
+label
 carries a code, under the key the evidence recorder reads it as, with its type, dates and model
 (the ladder's type, when the model library data/assets/ladders/models has it).
 
@@ -22,7 +23,6 @@ import sys
 from pathlib import Path
 
 import yaml
-
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,8 +32,14 @@ sys.path.insert(0, str(ROOT / 'assets/markers'))
 import make  # noqa: E402
 
 #: The world's ladder types to the checklist's type ids.
-TYPES = {'step': 'stehleiter', 'multi': 'mehrzweckleiter', 'extension': 'schiebeleiter',
-         'single': 'anlegeleiter', 'lean': 'anlegeleiter', 'platform': 'podestleiter'}
+TYPES = {
+    'step': 'stehleiter',
+    'multi': 'mehrzweckleiter',
+    'extension': 'schiebeleiter',
+    'single': 'anlegeleiter',
+    'lean': 'anlegeleiter',
+    'platform': 'podestleiter',
+}
 
 
 def due(month_year: str) -> str:
@@ -56,9 +62,12 @@ def ladders(path: Path) -> list[dict]:
 
 def main() -> None:
     truth = [lad for arg in sys.argv[1:-1] for lad in ladders(Path(arg))]
-    lines =['# The site register NervROS\'s review looks dates up in ([review] register), written by',
-             '# tests/eval/register_from_world.py from the simulator\'s truth: one entry per',
-             '# ladder whose label carries a code, keyed as the evidence recorder reads it.', '']
+    lines = [
+        "# The site register NervROS's review looks dates up in ([review] register), written by",
+        "# tests/eval/register_from_world.py from the simulator's truth: one entry per",
+        '# ladder whose label carries a code, keyed as the evidence recorder reads it.',
+        '',
+    ]
     for lad in truth:
         marker, state = lad.get('marker', 'none'), lad.get('label', 'missing')
         if marker == 'none' or state not in make.DATES:
@@ -70,8 +79,13 @@ def main() -> None:
             print(f"{lad['id']}: no code read from {texture.name}; left out")
             continue
         code = f'{marker}:{read}'
-        lines +=['[[entry]]', f'code = {json.dumps(code)}', f"id = \"{lad['id']}\"",
-                  f"type = \"{checklist_type(lad['type'])}\"", f'next_inspection = "{due(date)}"']
+        lines += [
+            '[[entry]]',
+            f'code = {json.dumps(code)}',
+            f"id = \"{lad['id']}\"",
+            f"type = \"{checklist_type(lad['type'])}\"",
+            f'next_inspection = "{due(date)}"',
+        ]
         # The model the 3D view draws once the code is read: the ladder's own type in the library.
         if (MODELS / f"{lad['type']}.json").exists():
             lines.append(f"model = \"{lad['type']}\"")

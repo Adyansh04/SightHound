@@ -34,24 +34,38 @@ def main() -> None:
     args = parser.parse_args()
     cam = json.loads(first(args.view, ('camera.json', 'realsense_camera.json')).read_text())
     rgb = cv2.imread(str(first(args.view, ('rgb.jpg', 'realsense_rgb.jpg'))))[:, :, ::-1]
-    depth = cv2.imread(str(first(args.view, ('depth.png', 'lidar_depth.png',
-                                             'realsense_depth.png'))), cv2.IMREAD_UNCHANGED)
+    depth = cv2.imread(
+        str(first(args.view, ('depth.png', 'lidar_depth.png', 'realsense_depth.png'))),
+        cv2.IMREAD_UNCHANGED,
+    )
     keep = depth > 0
     if args.mask:
         keep &= cv2.imread(str(first(args.view, ('mask.png', 'realsense_mask.png'))), 0) > 0
     v, u = np.nonzero(keep)
     z = depth[v, u].astype(np.float64) / 1000.0
-    cam_points = np.c_[(u - cam['cx']) * z / cam['fx'], (v - cam['cy']) * z / cam['fy'], z,
-                       np.ones_like(z)]
+    cam_points = np.c_[
+        (u - cam['cx']) * z / cam['fx'], (v - cam['cy']) * z / cam['fy'], z, np.ones_like(z)
+    ]
     world = (np.array(cam['world_from_camera']) @ cam_points.T).T[:, :3]
     colour = rgb[v, u]
-    data = np.empty(len(world), dtype=[('x', '<f4'), ('y', '<f4'), ('z', '<f4'),
-                                       ('red', 'u1'), ('green', 'u1'), ('blue', 'u1')])
+    data = np.empty(
+        len(world),
+        dtype=[
+            ('x', '<f4'),
+            ('y', '<f4'),
+            ('z', '<f4'),
+            ('red', 'u1'),
+            ('green', 'u1'),
+            ('blue', 'u1'),
+        ],
+    )
     data['x'], data['y'], data['z'] = world.T
     data['red'], data['green'], data['blue'] = colour.T
-    header = (f'ply\nformat binary_little_endian 1.0\nelement vertex {len(world)}\n'
-              'property float x\nproperty float y\nproperty float z\nproperty uchar red\n'
-              'property uchar green\nproperty uchar blue\nend_header\n')
+    header = (
+        f'ply\nformat binary_little_endian 1.0\nelement vertex {len(world)}\n'
+        'property float x\nproperty float y\nproperty float z\nproperty uchar red\n'
+        'property uchar green\nproperty uchar blue\nend_header\n'
+    )
     args.out.write_bytes(header.encode() + data.tobytes())
     print(f'{len(world)} points -> {args.out}')
 

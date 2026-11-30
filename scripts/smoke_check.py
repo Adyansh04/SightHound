@@ -3,7 +3,7 @@ sensor profile publishes at its rate, TF links map, odom, base_footprint, base_l
 sensor frame, and each camera's info matches the profile. It sends nothing to the robot.
 
 Run in the stack container beside the running stack (the motion checks are by hand, with the
-e-stop holder: docs/guides/on-site-checks.md):
+e-stop holder: docs/guides/robot.md):
 
     python3 scripts/smoke_check.py
     python3 scripts/smoke_check.py --seconds 10 --min-share 0.8
@@ -23,10 +23,10 @@ from pathlib import Path
 import yaml
 
 PROFILE = Path(__file__).resolve().parents[1] / (
-    "ros_ws/src/sighthound_description/config/sensors.yaml"
+    'ros_ws/src/sighthound_description/config/sensors.yaml'
 )
 # The interface contract's frames, robot side: map -> odom -> base_footprint -> base_link.
-CHAIN = [("map", "odom"), ("odom", "base_footprint"), ("base_footprint", "base_link")]
+CHAIN = [('map', 'odom'), ('odom', 'base_footprint'), ('base_footprint', 'base_link')]
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,19 +54,19 @@ def streams(profile: dict) -> list[Stream]:
         The lidar's cloud, each camera's colour image and info, and each depth camera's aligned
         depth, with their rates.
     """
-    sensors = profile["sensors"]
+    sensors = profile['sensors']
     out = []
-    lidar = sensors.get("lidar", {})
-    if lidar.get("enabled", False):
-        out.append(Stream(lidar["topic"], float(lidar["rate_hz"]), "lidar"))
-    for camera in sensors.get("cameras", []):
-        ns, rate = camera["namespace"], float(camera["rate_hz"])
-        out.append(Stream(f"{ns}/color/image_raw", rate, f"{camera['name']} colour"))
-        out.append(Stream(f"{ns}/color/camera_info", rate, f"{camera['name']} info"))
-        if camera.get("depth"):
+    lidar = sensors.get('lidar', {})
+    if lidar.get('enabled', False):
+        out.append(Stream(lidar['topic'], float(lidar['rate_hz']), 'lidar'))
+    for camera in sensors.get('cameras', []):
+        ns, rate = camera['namespace'], float(camera['rate_hz'])
+        out.append(Stream(f'{ns}/color/image_raw', rate, f"{camera['name']} colour"))
+        out.append(Stream(f'{ns}/color/camera_info', rate, f"{camera['name']} info"))
+        if camera.get('depth'):
             out.append(
                 Stream(
-                    f"{ns}/aligned_depth_to_color/image_raw",
+                    f'{ns}/aligned_depth_to_color/image_raw',
                     rate,
                     f"{camera['name']} depth",
                 )
@@ -74,9 +74,7 @@ def streams(profile: dict) -> list[Stream]:
     return out
 
 
-def rate_ok(
-    *, count: int, seconds: float, expected_hz: float, min_share: float
-) -> bool:
+def rate_ok(*, count: int, seconds: float, expected_hz: float, min_share: float) -> bool:
     """Return whether messages heard over a time reach a share of the expected rate.
 
     Args:
@@ -103,13 +101,13 @@ def info_problems(info: object, camera: dict) -> list[str]:
         when it matches.
     """
     problems = []
-    if (info.width, info.height) != (camera["width_px"], camera["height_px"]):
+    if (info.width, info.height) != (camera['width_px'], camera['height_px']):
         problems.append(
             f'size {info.width}x{info.height}, profile '
             f"{camera['width_px']}x{camera['height_px']}"
         )
     fx = info.k[0]
-    if not math.isfinite(fx) or abs(fx - camera["fx_px"]) > 0.1 * camera["fx_px"]:
+    if not math.isfinite(fx) or abs(fx - camera['fx_px']) > 0.1 * camera['fx_px']:
         problems.append(f"fx {fx:.1f} px, profile {camera['fx_px']} px")
     return problems
 
@@ -121,18 +119,14 @@ def main() -> int:
         The exit status: 1 when a check failed, else 0.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--seconds', type=float, default=10.0, help='how long to count, s')
     parser.add_argument(
-        "--seconds", type=float, default=10.0, help="how long to count, s"
-    )
-    parser.add_argument(
-        "--min-share",
+        '--min-share',
         type=float,
         default=0.8,
-        help="the share of its rate a topic must reach",
+        help='the share of its rate a topic must reach',
     )
-    parser.add_argument(
-        "--profile", type=Path, default=PROFILE, help="the sensor profile"
-    )
+    parser.add_argument('--profile', type=Path, default=PROFILE, help='the sensor profile')
     args = parser.parse_args()
     profile = yaml.safe_load(args.profile.read_text())
 
@@ -144,7 +138,7 @@ def main() -> int:
     from tf2_ros import Buffer, TransformException, TransformListener
 
     rclpy.init()
-    node = rclpy.create_node("smoke_check")
+    node = rclpy.create_node('smoke_check')
     buffer = Buffer()
     TransformListener(buffer, node)
     time.sleep(1.0)  # discovery before the graph is asked for its topics
@@ -184,40 +178,34 @@ def main() -> int:
             min_share=args.min_share,
         )
         failed += not ok
-        why = (
-            "not on the graph"
-            if s.topic not in types
-            else f"{hz:.1f} of {s.rate_hz:.0f} Hz"
-        )
+        why = 'not on the graph' if s.topic not in types else f'{hz:.1f} of {s.rate_hz:.0f} Hz'
         print(f"{'PASS' if ok else 'FAIL'}  {s.what:<22} {s.topic}: {why}")
-    for camera in profile["sensors"].get("cameras", []):
+    for camera in profile['sensors'].get('cameras', []):
         topic = f"{camera['namespace']}/color/camera_info"
-        problems = (
-            info_problems(infos[topic], camera) if topic in infos else ["no info heard"]
-        )
+        problems = info_problems(infos[topic], camera) if topic in infos else ['no info heard']
         failed += bool(problems)
         print(
             f"{'FAIL' if problems else 'PASS'}  {camera['name']} info: "
             f"{'; '.join(problems) or 'matches the profile'}"
         )
-    frames = [profile["sensors"]["lidar"]["frame"]] + [
-        c["frame"] for c in profile["sensors"].get("cameras", [])
+    frames = [profile['sensors']['lidar']['frame']] + [
+        c['frame'] for c in profile['sensors'].get('cameras', [])
     ]
-    for parent, child in CHAIN + [("base_link", f) for f in frames]:
+    for parent, child in CHAIN + [('base_link', f) for f in frames]:
         try:
             t = buffer.lookup_transform(parent, child, rclpy.time.Time()).transform
             print(
-                f"PASS  tf {parent} -> {child}: x {t.translation.x:.3f} y {t.translation.y:.3f} "
-                f"z {t.translation.z:.3f} m"
+                f'PASS  tf {parent} -> {child}: x {t.translation.x:.3f} y {t.translation.y:.3f} '
+                f'z {t.translation.z:.3f} m'
             )
         except TransformException as error:
             failed += 1
-            print(f"FAIL  tf {parent} -> {child}: {error}")
+            print(f'FAIL  tf {parent} -> {child}: {error}')
     node.destroy_node()
     rclpy.shutdown()
-    print(f"{failed} check(s) failed" if failed else "all checks passed")
+    print(f'{failed} check(s) failed' if failed else 'all checks passed')
     return 1 if failed else 0
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     sys.exit(main())

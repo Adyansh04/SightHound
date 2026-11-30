@@ -26,9 +26,9 @@ using Point3f = std::array<float, 3>;
 /// Where the floor is looked for, and what counts as an obstacle on it.
 struct FloorRule
 {
-    int stride_px = 4;          ///< Every n-th pixel of every n-th row.
-    double min_range_m = 0.28;  ///< Nearer readings are dropped, m.
-    double max_range_m = 3.0;   ///< And farther ones, m.
+    int stride_px = 4;         ///< Every n-th pixel of every n-th row.
+    double min_range_m = 0.4;  ///< Nearer readings are dropped, m.
+    double max_range_m = 3.5;  ///< And farther ones, m.
     std::array<double, 2>
         body_m{};  ///< Half the robot's footprint (x, y), whose points are its own, m.
     double floor_band_m = 0.12;     ///< Floor candidates lie this near the frame's z = 0, m.
@@ -40,6 +40,13 @@ struct FloorRule
     double min_height_m = 0.05;     ///< Above the floor, an obstacle from this height, m.
     double max_height_m = 0.6;      ///< To this height; above, the lidar sees it, m.
 };
+
+/**
+ * @brief Checks the rule once, where it is loaded.
+ * @param[in] rule The rule.
+ * @throws std::invalid_argument Naming the first value out of its range, and the value.
+ */
+void validate(const FloorRule & rule);
 
 /// A plane, normal of unit length pointing up: normal . p + offset = 0.
 struct Plane
@@ -111,12 +118,14 @@ public:
      * @param[in] voxel_m    The voxels' edge, m.
      * @param[in] window     How many of the last images count.
      * @param[in] min_images In how many of them a voxel must hold an obstacle point.
+     * @throws std::invalid_argument For a voxel edge that is not positive and finite.
      */
     Persistence(double voxel_m, std::size_t window, std::size_t min_images);
 
     /**
      * @brief Adds one image's obstacle points, in a frame fixed to the world (odom).
-     * @param[in] points The points, m.
+     * @param[in] points The points, m; one whose voxel lies outside voxel_key.hpp's range is left
+     *                   out.
      */
     void add(std::span<const Point3f> points);
 

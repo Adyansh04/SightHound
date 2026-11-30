@@ -12,7 +12,6 @@ import tempfile
 from pathlib import Path
 
 import yaml
-
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchContext, LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
@@ -21,9 +20,11 @@ from launch_ros.actions import Node
 
 # Unitree's stream (B2 Multimedia Service Interface: RTP, payload 96, H.264) decoded to raw video;
 # gscam appends its own RGB sink.
-PIPELINE = ('udpsrc address={address} port={port} multicast-iface={nic} '
-            '! application/x-rtp,media=video,clock-rate=90000,encoding-name=H264,payload=96 '
-            '! rtph264depay ! h264parse ! avdec_h264 ! videoconvert')
+PIPELINE = (
+    'udpsrc address={address} port={port} multicast-iface={nic} '
+    '! application/x-rtp,media=video,clock-rate=90000,encoding-name=H264,payload=96 '
+    '! rtph264depay ! h264parse ! avdec_h264 ! videoconvert'
+)
 
 
 def optical_frame(camera: dict) -> str:
@@ -52,14 +53,22 @@ def write_camera_info(camera: dict, folder: Path) -> str:
     model = cal.get('model', 'plumb_bob')
     d = [float(v) for v in cal.get('d', [0.0] * 5)]
     calibration = {
-        'image_width': width, 'image_height': height, 'camera_name': camera['name'],
+        'image_width': width,
+        'image_height': height,
+        'camera_name': camera['name'],
         'camera_matrix': {'rows': 3, 'cols': 3, 'data': [fx, 0.0, cx, 0.0, fy, cy, 0.0, 0.0, 1.0]},
         'distortion_model': model,
         'distortion_coefficients': {'rows': 1, 'cols': len(d), 'data': d},
-        'rectification_matrix': {'rows': 3, 'cols': 3,
-                                 'data': [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]},
-        'projection_matrix': {'rows': 3, 'cols': 4,
-                              'data': [fx, 0.0, cx, 0.0, 0.0, fy, cy, 0.0, 0.0, 0.0, 1.0, 0.0]},
+        'rectification_matrix': {
+            'rows': 3,
+            'cols': 3,
+            'data': [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+        },
+        'projection_matrix': {
+            'rows': 3,
+            'cols': 4,
+            'data': [fx, 0.0, cx, 0.0, 0.0, fy, cy, 0.0, 0.0, 0.0, 1.0, 0.0],
+        },
     }
     path = folder / f'{camera["name"]}.yaml'
     path.write_text(yaml.safe_dump(calibration))
@@ -80,28 +89,51 @@ def drivers(context: LaunchContext) -> list[Node]:
         namespace = camera['namespace'].strip('/')
         if robot == 'realsense':
             parent, _, name = namespace.rpartition('/')
-            nodes.append(Node(
-                package='realsense2_camera', executable='realsense2_camera_node',
-                namespace=parent, name=name, output='screen',
-                parameters=[cameras, {
-                    'camera_name': name,
-                    'rgb_camera.color_profile':
-                        f'{camera["width_px"]},{camera["height_px"]},{int(camera["rate_hz"])}',
-                }]))
+            nodes.append(
+                Node(
+                    package='realsense2_camera',
+                    executable='realsense2_camera_node',
+                    namespace=parent,
+                    name=name,
+                    output='screen',
+                    parameters=[
+                        cameras,
+                        {
+                            'camera_name': name,
+                            'rgb_camera.color_profile': (
+                                f'{camera["width_px"]},{camera["height_px"]},'
+                                f'{int(camera["rate_hz"])}'
+                            ),
+                        },
+                    ],
+                )
+            )
         elif isinstance(robot, dict):
             stream = robot['b2_stream']
-            nodes.append(Node(
-                package='gscam', executable='gscam_node', namespace=namespace, name='stream',
-                output='screen',
-                parameters=[cameras, {
-                    'gscam_config': PIPELINE.format(address=stream['address'],
-                                                    port=stream['port'], nic=nic),
-                    'camera_name': camera['name'],
-                    'camera_info_url': write_camera_info(camera, folder),
-                    'frame_id': optical_frame(camera),
-                }],
-                remappings=[('camera/image_raw', 'color/image_raw'),
-                            ('camera/camera_info', 'color/camera_info')]))
+            nodes.append(
+                Node(
+                    package='gscam',
+                    executable='gscam_node',
+                    namespace=namespace,
+                    name='stream',
+                    output='screen',
+                    parameters=[
+                        cameras,
+                        {
+                            'gscam_config': PIPELINE.format(
+                                address=stream['address'], port=stream['port'], nic=nic
+                            ),
+                            'camera_name': camera['name'],
+                            'camera_info_url': write_camera_info(camera, folder),
+                            'frame_id': optical_frame(camera),
+                        },
+                    ],
+                    remappings=[
+                        ('camera/image_raw', 'color/image_raw'),
+                        ('camera/camera_info', 'color/camera_info'),
+                    ],
+                )
+            )
     # The real lidar stamps its URDF frame: the mount offset is the simulator's alone.
     lidar = yaml.safe_load((config / 'rslidar.yaml').read_text())
     for entry in lidar['lidar']:
@@ -109,16 +141,27 @@ def drivers(context: LaunchContext) -> list[Node]:
         entry['ros']['ros_send_point_cloud_topic'] = sensors['lidar']['topic']
     rslidar = folder / 'rslidar.yaml'
     rslidar.write_text(yaml.safe_dump(lidar))
-    nodes.append(Node(package='rslidar_sdk', executable='rslidar_sdk_node', name='rslidar',
-                      output='screen', parameters=[{'config_path': str(rslidar)}]))
+    nodes.append(
+        Node(
+            package='rslidar_sdk',
+            executable='rslidar_sdk_node',
+            name='rslidar',
+            output='screen',
+            parameters=[{'config_path': str(rslidar)}],
+        )
+    )
     return nodes
 
 
 def generate_launch_description() -> LaunchDescription:
-    return LaunchDescription([
-        DeclareLaunchArgument('nic',
-                              default_value=EnvironmentVariable('ROBOT_NIC', default_value='eno1'),
-                              description="The interface on the robot's network, which Unitree's "
-                                          'camera multicast arrives on (the Orin: eno1)'),
-        OpaqueFunction(function=drivers),
-    ])
+    return LaunchDescription(
+        [
+            DeclareLaunchArgument(
+                'nic',
+                default_value=EnvironmentVariable('ROBOT_NIC', default_value='eno1'),
+                description="The interface on the robot's network, which Unitree's "
+                'camera multicast arrives on (the Orin: eno1)',
+            ),
+            OpaqueFunction(function=drivers),
+        ]
+    )

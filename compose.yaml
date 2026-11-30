@@ -2,6 +2,9 @@
 # target's env file: .env.sim (the simulator on this machine's loopback) or .env.robot (the B2 over
 # Ethernet); those two files are the only difference between simulation and the robot.
 #   docker compose --env-file .env.sim --profile sim up -d
+# The stack service reserves no GPU, so colcon and the unit tests run on any machine; add
+# compose.gpu.yaml (-f compose.yaml -f compose.gpu.yaml, or COMPOSE_FILE) for SAM 3.1 and RViz
+# on the GPU, as tests/sim/run.sh does. The sim service always takes the GPU.
 name: sighthound
 
 x-gpu: &gpu
@@ -15,7 +18,6 @@ x-gpu: &gpu
 
 services:
   stack:
-    <<: *gpu
     image: sighthound-stack:local
     build:
       context: docker/stack

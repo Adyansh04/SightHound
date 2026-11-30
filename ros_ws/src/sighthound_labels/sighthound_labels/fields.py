@@ -13,33 +13,62 @@ import re
 from dataclasses import dataclass, field
 
 #: Ladder makers whose names appear on labels, as printed: matched case-insensitively.
-MAKERS = ('Layher', 'euroline', 'Hymer', 'Zarges', 'Krause', 'Günzburger', 'Hailo', 'Werner',
-          'Little Giant', 'Svelt', 'Facal', 'Altrex')
+MAKERS = (
+    'Layher',
+    'euroline',
+    'Hymer',
+    'Zarges',
+    'Krause',
+    'Günzburger',
+    'Hailo',
+    'Werner',
+    'Little Giant',
+    'Svelt',
+    'Facal',
+    'Altrex',
+)
 
 #: How alike an OCR'd word and a maker's name must be to count as it (difflib's ratio): one slip
 #: in six letters ("Lavher") passes at 0.83, a different word of five ("Hallo", "Hailo") does not.
 MAKER_LIKENESS = 0.83
 
 #: Words of a ladder's type on a label, longest first, to the form's type ids (form.toml).
-TYPES = (('stufenstehleiter', 'stehleiter'), ('stufenanlegeleiter', 'anlegeleiter'),
-         ('sprossenstehleiter', 'stehleiter'), ('sprossenanlegeleiter', 'anlegeleiter'),
-         ('mehrzweckleiter', 'mehrzweckleiter'), ('doppelleiter', 'stehleiter'),
-         ('schiebeleiter', 'schiebeleiter'),
-         ('seilzugleiter', 'seilzugleiter'), ('podestleiter', 'podestleiter'),
-         ('steckleiter', 'steckleiter'), ('stehleiter', 'stehleiter'),
-         ('anlegeleiter', 'anlegeleiter'), ('tritt', 'tritt'))
+TYPES = (
+    ('stufenstehleiter', 'stehleiter'),
+    ('stufenanlegeleiter', 'anlegeleiter'),
+    ('sprossenstehleiter', 'stehleiter'),
+    ('sprossenanlegeleiter', 'anlegeleiter'),
+    ('mehrzweckleiter', 'mehrzweckleiter'),
+    ('doppelleiter', 'stehleiter'),
+    ('schiebeleiter', 'schiebeleiter'),
+    ('seilzugleiter', 'seilzugleiter'),
+    ('podestleiter', 'podestleiter'),
+    ('steckleiter', 'steckleiter'),
+    ('stehleiter', 'stehleiter'),
+    ('anlegeleiter', 'anlegeleiter'),
+    ('tritt', 'tritt'),
+)
 
 #: Material words to the form's material ids.
-MATERIALS = (('alu', 'aluminium'), ('aluminium', 'aluminium'), ('gfk', 'kunststoff'),
-             ('kunststoff', 'kunststoff'), ('fiberglas', 'kunststoff'), ('edelstahl', 'edelstahl'),
-             ('stahl', 'stahl'), ('holz', 'holz'))
+MATERIALS = (
+    ('alu', 'aluminium'),
+    ('aluminium', 'aluminium'),
+    ('gfk', 'kunststoff'),
+    ('kunststoff', 'kunststoff'),
+    ('fiberglas', 'kunststoff'),
+    ('edelstahl', 'edelstahl'),
+    ('stahl', 'stahl'),
+    ('holz', 'holz'),
+)
 
 # "Stufen 8", "Stufen Anzahl 10" (Layher's table), "Anzahl der Sprossen: 12", "8 Stufen".
-_STEPS = re.compile(r'(?:anzahl\s*(?:der\s*)?)?(?:stufen|sprossen)(?:\s*anzahl)?\s*:?\s*(\d{1,2})\b'
-                    r'|\b(\d{1,2})\s*(?:stufen|sprossen)\b', re.IGNORECASE)
+_STEPS = re.compile(
+    r'(?:anzahl\s*(?:der\s*)?)?(?:stufen|sprossen)(?:\s*anzahl)?\s*:?\s*(\d{1,2})\b'
+    r'|\b(\d{1,2})\s*(?:stufen|sprossen)\b',
+    re.IGNORECASE,
+)
 # OCR often drops the umlaut: "Leiternlange 2,65 m".
-_LENGTH = re.compile(r'l(?:ä|ae|a)nge\D{0,12}(\d{1,2}[.,]\d{1,2})\s*m',
-                     re.IGNORECASE)
+_LENGTH = re.compile(r'l(?:ä|ae|a)nge\D{0,12}(\d{1,2}[.,]\d{1,2})\s*m', re.IGNORECASE)
 _SERIAL = re.compile(r'serien\s*-?\s*nr\.?\s*:?\s*(\d{4,10})', re.IGNORECASE)
 # A handwritten "Nr. 1" often reads "Nt. 1".
 _INVENTORY = re.compile(r'\bn[rt]\.?\s*(\d{1,4})\b', re.IGNORECASE)
@@ -136,15 +165,16 @@ def parse(lines: tuple[str, ...] | list[str]) -> dict[str, str]:
         found['bought'] = m.group(1)
     # A site's own number: "Nr. 1" written on the rail; not the serial's "Serien-Nr.".
     for m in _INVENTORY.finditer(text):
-        before = low[max(0, m.start() - 8):m.start()]
+        before = low[max(0, m.start() - 8) : m.start()]
         if 'serien' not in before:
             found['inventory'] = m.group(1)
             break
     return found
 
 
-def agree(readings: list[Reading], barcodes: list[tuple[str, str]] | None = None
-          ) -> dict[str, FieldValue]:
+def agree(
+    readings: list[Reading], barcodes: list[tuple[str, str]] | None = None
+) -> dict[str, FieldValue]:
     """Return each field's value and status over every source's readings.
 
     A field is confirmed when two different sources give the same value, single when one source
@@ -175,20 +205,35 @@ def agree(readings: list[Reading], barcodes: list[tuple[str, str]] | None = None
     for name, values in votes.items():
         ranked = sorted(values.items(), key=lambda kv: (-len(kv[1][0]), -len(kv[1][1]), kv[0]))
         top_sources = ranked[0][1][0]
-        settled = (len(ranked) > 1 and 'model' in top_sources and len(top_sources) > 1
-                   and all(len(srcs) == 1 for _, (srcs, _) in ranked[1:]))
+        settled = (
+            len(ranked) > 1
+            and 'model' in top_sources
+            and len(top_sources) > 1
+            and all(len(srcs) == 1 for _, (srcs, _) in ranked[1:])
+        )
         if settled:
             value, (sources, frames) = ranked[0]
-            out[name] = FieldValue(value=value, status='confirmed', sources=sorted(sources),
-                                   evidence=frames, others=[v for v, _ in ranked[1:]])
+            out[name] = FieldValue(
+                value=value,
+                status='confirmed',
+                sources=sorted(sources),
+                evidence=frames,
+                others=[v for v, _ in ranked[1:]],
+            )
             continue
         if len(ranked) > 1:
             out[name] = FieldValue(
-                value=' / '.join(v for v, _ in ranked), status='conflict',
+                value=' / '.join(v for v, _ in ranked),
+                status='conflict',
                 sources=sorted({s for _, (srcs, _) in ranked for s in srcs}),
-                evidence=[f for _, (_, frames) in ranked for f in frames])
+                evidence=[f for _, (_, frames) in ranked for f in frames],
+            )
             continue
         value, (sources, frames) = ranked[0]
-        out[name] = FieldValue(value=value, status='confirmed' if len(sources) > 1 else 'single',
-                               sources=sorted(sources), evidence=frames)
+        out[name] = FieldValue(
+            value=value,
+            status='confirmed' if len(sources) > 1 else 'single',
+            sources=sorted(sources),
+            evidence=frames,
+        )
     return out

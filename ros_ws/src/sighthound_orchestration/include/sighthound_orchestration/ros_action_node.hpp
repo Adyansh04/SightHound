@@ -70,6 +70,9 @@ private:
     std::string finishing_;
 };
 
+/// The default of every action leaf's `server_timeout_s`: how long to wait for the server, in s.
+inline constexpr double kServerTimeoutS = 10.0;
+
 /**
  * @brief What every leaf here needs from the tree.
  */
@@ -156,7 +159,9 @@ public:
     static BT::PortsList providedBasicPorts(BT::PortsList extra)
     {
         extra.insert(BT::InputPort<double>(
-            "server_timeout_s", 10.0, "How long to wait for the action server to appear."));
+            "server_timeout_s",
+            kServerTimeoutS,
+            "How long to wait for the action server to appear."));
         return extra;
     }
 
@@ -244,7 +249,6 @@ private:
     BT::NodeStatus onStart() override
     {
         setFailureText({});
-        setGoalSent(false);
         setServerMissing(false);
         if (windingDown(stop_))
         {
@@ -265,7 +269,7 @@ private:
         {
             return BT::NodeStatus::SUCCESS;
         }
-        const double timeout = getInput<double>("server_timeout_s").value_or(10.0);
+        const double timeout = getInput<double>("server_timeout_s").value_or(kServerTimeoutS);
         if (!waitForServer(timeout))
         {
             if (windingDown(stop_))
@@ -361,7 +365,6 @@ private:
         };
 
         goal_future_ = client_->async_send_goal(goal, options);
-        setGoalSent(true);
         RCLCPP_INFO(
             node_->get_logger(), "[%s] sent goal to %s", name().c_str(), action_name_.c_str());
         return BT::NodeStatus::RUNNING;

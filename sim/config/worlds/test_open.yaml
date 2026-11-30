@@ -1,5 +1,5 @@
-# test_open: a bare 60 x 20 m concrete slab under the yard's sky, for long walks (the plan's
-# 20 m at 0.6 m/s) and policy probes: nothing to walk into. Lengths in metres, angles in degrees.
+# test_open: a bare 60 x 20 m concrete slab under the yard's sky, for long walks (20 m at
+# 0.6 m/s) and policy probes: nothing to walk into. Lengths in metres, angles in degrees.
 name: test_open
 
 materials:

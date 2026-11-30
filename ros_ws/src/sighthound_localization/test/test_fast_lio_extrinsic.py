@@ -25,8 +25,9 @@ def joint_xyz(urdf: ET.Element, child: str) -> np.ndarray:
 def test_extrinsic_is_the_lidar_emitter_in_the_imu_frame():
     urdf = ET.parse(DESCRIPTION / 'urdf' / 'b2.urdf').getroot()
     sensors = yaml.safe_load((DESCRIPTION / 'config' / 'sensors.yaml').read_text())['sensors']
-    lio = yaml.safe_load((SRC / 'sighthound_localization' / 'config' / 'fast_lio_helios.yaml')
-                         .read_text())['/**']['ros__parameters']['mapping']
+    lio = yaml.safe_load(
+        (SRC / 'sighthound_localization' / 'config' / 'fast_lio_helios.yaml').read_text()
+    )['/**']['ros__parameters']['mapping']
     emitter = joint_xyz(urdf, sensors['lidar']['frame']) + sensors['lidar']['mount_offset_m']
     imu = joint_xyz(urdf, sensors['imu']['frame'])
     np.testing.assert_allclose(lio['extrinsic_T'], emitter - imu, atol=1e-5)  # 0.01 mm

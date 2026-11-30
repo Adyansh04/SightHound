@@ -207,5 +207,61 @@ TEST(ConvertCloud, AnEmptyOrMalformedCloudGivesAnEmptyOne)
     EXPECT_EQ(convertCloud(truncated, CloudLayout{}, BodyBox{}, 0.1, 0.0, out).kept, 0U);
 }
 
+TEST(ConvertCloud, AFieldPastThePointsEndIsMissingNotReadOutOfBounds)
+{
+    auto in = rslidarCloud({{5.0F, 1.0F, 0.0F, 40.0F, 7, 100.05}});
+    in.point_step = 28;  // the timestamp (offset 24, 8 bytes) now ends past the point
+    in.data.resize(28);
+    in.row_step = 28;
+    sensor_msgs::msg::PointCloud2 out;
+    const CloudStats stats = convertCloud(in, CloudLayout{}, BodyBox{}, 0.1, 0.0, out);
+    EXPECT_FALSE(stats.have_time);
+    EXPECT_EQ(stats.kept, 1U);
+}
+
+TEST(ConvertCloud, AWidthBeyondTheDataGivesAnEmptyCloudWithoutAllocatingIt)
+{
+    auto in = rslidarCloud({{5.0F, 1.0F, 0.0F, 40.0F, 7, 100.05}});
+    in.width = 0xFFFFFFFFU;
+    sensor_msgs::msg::PointCloud2 out;
+    const CloudStats stats = convertCloud(in, CloudLayout{}, BodyBox{}, 0.1, 0.0, out);
+    EXPECT_EQ(stats.kept, 0U);
+    EXPECT_EQ(out.width, 0U);
+    EXPECT_TRUE(out.data.empty());
+    EXPECT_EQ(out.data.capacity(), 0U);
+}
+
+TEST(ConvertCloud, BigEndianInputIsNotRead)
+{
+    auto in = rslidarCloud({{5.0F, 1.0F, 0.0F, 40.0F, 7, 100.05}});
+    in.is_bigendian = true;
+    sensor_msgs::msg::PointCloud2 out;
+    EXPECT_EQ(convertCloud(in, CloudLayout{}, BodyBox{}, 0.1, 0.0, out).kept, 0U);
+}
+
+TEST(ConvertCloud, ARingOutsideUint16IsClampedNotUndefined)
+{
+    auto in = rslidarCloud({{5.0F, 1.0F, 0.0F, 40.0F, 7, 100.05}});
+    in.fields[4] = field("ring", 16, PointField::FLOAT32);
+    const float negative = -3.0F;
+    std::memcpy(&in.data[16], &negative, 4);
+    sensor_msgs::msg::PointCloud2 out;
+    ASSERT_EQ(convertCloud(in, CloudLayout{}, BodyBox{}, 0.1, 0.0, out).kept, 1U);
+    EXPECT_EQ(readOut<std::uint16_t>(out, 0, "ring"), 0);
+    const float huge = 1.0e9F;
+    std::memcpy(&in.data[16], &huge, 4);
+    ASSERT_EQ(convertCloud(in, CloudLayout{}, BodyBox{}, 0.1, 0.0, out).kept, 1U);
+    EXPECT_EQ(readOut<std::uint16_t>(out, 0, "ring"), 65535);
+}
+
+TEST(ConvertCloud, ATimeBeyondTheStampKeepsTheHeadersStamp)
+{
+    auto in = rslidarCloud({{5.0F, 1.0F, 0.0F, 40.0F, 7, 1.0e15}});
+    in.header.stamp.sec = 12;
+    sensor_msgs::msg::PointCloud2 out;
+    ASSERT_EQ(convertCloud(in, CloudLayout{}, BodyBox{}, 0.1, 0.0, out).kept, 1U);
+    EXPECT_EQ(out.header.stamp.sec, 12);
+}
+
 }  // namespace
 }  // namespace sighthound_localization

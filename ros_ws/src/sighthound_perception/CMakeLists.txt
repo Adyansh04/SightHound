@@ -5,6 +5,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/sighthound_common.cmake)
 
 find_package(ament_cmake REQUIRED)
 find_package(canopy_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(nlohmann_json 3 REQUIRED)
 find_package(OpenCV REQUIRED COMPONENTS core imgproc)
@@ -18,18 +19,35 @@ find_package(tf2_geometry_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(vision_msgs REQUIRED)
 
-# Ladder ids, the standoff and stance rules, the lidar's depth image, masked depth, the local fit
-# and the shape match against the asset library, free of ROS so they test alone.
+# Ladder ids, the standoff and stance rules, the lidar's depth image, masked depth, the local fit and
+# the shape match against the asset library, free of ROS so they test alone.
 add_library(perception_core
-  src/floor_obstacles.cpp src/keepout.cpp src/ladder_fit.cpp src/ladder_index.cpp src/lidar_depth.cpp
-  src/masked_view.cpp src/model_match.cpp src/semantic_mask.cpp src/stance.cpp src/viewpoints.cpp)
+  src/cost_grid.cpp src/floor_obstacles.cpp src/footprint.cpp src/icp.cpp src/image_view.cpp src/keepout.cpp
+  src/ladder_fit.cpp src/ladder_index.cpp src/lidar_depth.cpp src/masked_view.cpp
+  src/match_params.cpp src/model_library.cpp src/model_match.cpp src/reach.cpp src/semantic_mask.cpp
+  src/stance.cpp src/viewpoints.cpp src/voxel_grid.cpp)
 sighthound_target_defaults(perception_core)
 target_link_libraries(perception_core PUBLIC opencv_core opencv_imgproc PRIVATE nlohmann_json::nlohmann_json)
+
+# What touches messages but not nodes: the ladder entries, the book behind /ladders, the plan of
+# stations and the index node's parameters.
+add_library(perception_ros
+  src/ladder_book.cpp src/ladder_index_params.cpp src/ladder_msgs.cpp src/viewpoint_plan.cpp)
+sighthound_target_defaults(perception_ros)
+target_link_libraries(perception_ros PUBLIC
+  perception_core
+  rclcpp::rclcpp
+  tf2::tf2
+  tf2_geometry_msgs::tf2_geometry_msgs
+  ${canopy_msgs_TARGETS}
+  ${geometry_msgs_TARGETS}
+  ${sighthound_msgs_TARGETS}
+)
 
 add_executable(ladder_index src/ladder_index_node.cpp)
 sighthound_target_defaults(ladder_index)
 target_link_libraries(ladder_index PUBLIC
-  perception_core
+  perception_ros
   rclcpp::rclcpp
   tf2::tf2
   tf2_geometry_msgs::tf2_geometry_msgs
@@ -43,7 +61,7 @@ target_link_libraries(ladder_index PUBLIC
 add_executable(ladder_localizer src/ladder_localizer_node.cpp)
 sighthound_target_defaults(ladder_localizer)
 target_link_libraries(ladder_localizer PUBLIC
-  perception_core
+  perception_ros
   rclcpp::rclcpp
   rclcpp_action::rclcpp_action
   tf2::tf2
@@ -65,9 +83,6 @@ target_link_libraries(lidar_depth PUBLIC
   ${sensor_msgs_TARGETS}
 )
 
-install(DIRECTORY include/ DESTINATION include)
-install(DIRECTORY config launch rviz DESTINATION share/${PROJECT_NAME})
-install(TARGETS perception_core EXPORT export_${PROJECT_NAME} DESTINATION lib)
 add_executable(floor_obstacles src/floor_obstacles_node.cpp)
 sighthound_target_defaults(floor_obstacles)
 target_link_libraries(floor_obstacles PUBLIC
@@ -91,11 +106,24 @@ target_link_libraries(semantic_masks PUBLIC
 
 install(TARGETS ladder_index ladder_localizer lidar_depth floor_obstacles semantic_masks
   DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY config launch rviz DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_ladder_index test/test_ladder_index.cpp)
   target_link_libraries(test_ladder_index perception_core)
+  ament_add_gtest(test_support test/test_support.cpp)
+  target_link_libraries(test_support perception_core)
+  ament_add_gtest(test_footprint test/test_footprint.cpp)
+  target_link_libraries(test_footprint perception_core)
+  ament_add_gtest(test_icp test/test_icp.cpp)
+  target_link_libraries(test_icp perception_core)
+  ament_add_gtest(test_model_library test/test_model_library.cpp)
+  target_link_libraries(test_model_library perception_core)
+  ament_add_gtest(test_ladder_book test/test_ladder_book.cpp)
+  target_link_libraries(test_ladder_book perception_ros)
+  ament_add_gtest(test_viewpoint_plan test/test_viewpoint_plan.cpp)
+  target_link_libraries(test_viewpoint_plan perception_ros)
   ament_add_gtest(test_lidar_depth test/test_lidar_depth.cpp)
   ament_add_gtest(test_stance test/test_stance.cpp)
   ament_add_gtest(test_ladder_fit test/test_ladder_fit.cpp)
@@ -121,6 +149,4 @@ if(BUILD_TESTING)
   sighthound_add_lint_tests()
 endif()
 
-ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
-ament_export_dependencies(OpenCV nlohmann_json)
 ament_package()

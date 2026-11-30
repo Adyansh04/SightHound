@@ -33,6 +33,8 @@ find_package(yaml-cpp REQUIRED)
 add_library(sighthound_mission_validation
   src/catalog.cpp
   src/macro_library.cpp
+  src/mission_args.cpp
+  src/mission_checker.cpp
   src/mission_validator.cpp
   src/sha256.cpp
   src/xml_canonical.cpp
@@ -80,6 +82,7 @@ target_link_libraries(sighthound_bt_nodes PUBLIC
 add_library(sighthound_mission_executor
   src/mission_observer.cpp
   src/nervros_executor.cpp
+  src/nervros_mission.cpp
   src/server_fleet.cpp
 )
 sighthound_target_defaults(sighthound_mission_executor)

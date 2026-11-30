@@ -70,7 +70,7 @@ def load(dirs: list[Path]) -> list[dict]:
             predicted[entry['frame']] = entry
         # Whole lines only: the simulator may be writing the next one.
         text = (root / 'frames.jsonl').read_text()
-        for line in text[:text.rfind('\n') + 1].splitlines():
+        for line in text[: text.rfind('\n') + 1].splitlines():
             frame = json.loads(line)
             entry = predicted.get(frame['frame'])
             if entry is None:
@@ -83,29 +83,54 @@ def load(dirs: list[Path]) -> list[dict]:
             preds = []
             for s in entry['segments']:
                 x, y, w, h = s['roi']
-                crop = decode(s['rle'], h, w)[:ids.shape[0] - y, :ids.shape[1] - x]
+                crop = decode(s['rle'], h, w)[: ids.shape[0] - y, : ids.shape[1] - x]
                 area = int(crop.sum())
                 if area == 0:
                     continue
-                sub = ids[y:y + crop.shape[0], x:x + crop.shape[1]]
+                sub = ids[y : y + crop.shape[0], x : x + crop.shape[1]]
                 stats = []
                 for lid, seen in frame['ladders'].items():
                     inter = int((crop & (sub == order.index(lid) + 1)).sum())
                     u0, v0, u1, v1 = seen['box']
-                    in_box = int(crop[max(v0 - y, 0):max(v1 - y + 1, 0),
-                                      max(u0 - x, 0):max(u1 - x + 1, 0)].sum())
-                    stats.append((lid, inter / seen['px'], in_box / area,
-                                  inter / (area + seen['px'] - inter)))
-                preds.append({'prompt': s['prompt'], 'score': s['score'], 'roi': s['roi'],
-                              'rle': s['rle'], 'stats': stats,
-                              'on_robot': int((crop & (sub == ROBOT_VALUE)).sum()) / area})
+                    in_box = int(
+                        crop[
+                            max(v0 - y, 0) : max(v1 - y + 1, 0), max(u0 - x, 0) : max(u1 - x + 1, 0)
+                        ].sum()
+                    )
+                    stats.append(
+                        (
+                            lid,
+                            inter / seen['px'],
+                            in_box / area,
+                            inter / (area + seen['px'] - inter),
+                        )
+                    )
+                preds.append(
+                    {
+                        'prompt': s['prompt'],
+                        'score': s['score'],
+                        'roi': s['roi'],
+                        'rle': s['rle'],
+                        'stats': stats,
+                        'on_robot': int((crop & (sub == ROBOT_VALUE)).sum()) / area,
+                    }
+                )
             # The optical axis' elevation: the tilt a posture gives the camera.
             pitch_deg = float(np.degrees(np.arcsin(-frame['T_world_optical'][2][2])))
-            frames.append({'key': f'{root.parent.name}/{frame["frame"]}', 'root': root,
-                           'stem': frame['frame'], 'camera': frame['camera'],
-                           'pitch_deg': pitch_deg,
-                           'ladders': frame['ladders'], 'truth': truth, 'preds': preds,
-                           'latency_s': entry['latency_s'], 'prompts': entry['prompts']})
+            frames.append(
+                {
+                    'key': f'{root.parent.name}/{frame["frame"]}',
+                    'root': root,
+                    'stem': frame['frame'],
+                    'camera': frame['camera'],
+                    'pitch_deg': pitch_deg,
+                    'ladders': frame['ladders'],
+                    'truth': truth,
+                    'preds': preds,
+                    'latency_s': entry['latency_s'],
+                    'prompts': entry['prompts'],
+                }
+            )
     return frames
 
 
@@ -113,13 +138,17 @@ def evaluate(frames: list[dict], prompts: set[str], threshold: float) -> dict:
     """Match one setting's masks to the true ladders, frame by frame, best score first."""
     views, false, parts, duplicates = [], [], 0, 0
     for frame in frames:
-        preds = sorted((p for p in frame['preds']
-                        if p['prompt'] in prompts and p['score'] >= threshold),
-                       key=lambda p: -p['score'])
+        preds = sorted(
+            (p for p in frame['preds'] if p['prompt'] in prompts and p['score'] >= threshold),
+            key=lambda p: -p['score'],
+        )
         matched: dict[str, float] = {}
         for p in preds:
-            fits = [(iou, lid) for lid, cover, inside, iou in p['stats']
-                    if cover >= COVER and inside >= INSIDE]
+            fits = [
+                (iou, lid)
+                for lid, cover, inside, iou in p['stats']
+                if cover >= COVER and inside >= INSIDE
+            ]
             free = [fit for fit in fits if fit[1] not in matched]
             if free:
                 iou, lid = max(free)
@@ -132,9 +161,17 @@ def evaluate(frames: list[dict], prompts: set[str], threshold: float) -> dict:
                 parts += 1
         for lid, seen in frame['ladders'].items():
             if seen['px'] >= MIN_PX:
-                views.append({'frame': frame, 'ladder': lid, 'camera': frame['camera'],
-                              'distance_m': seen['distance_m'], 'clipped': seen['clipped'],
-                              'found': lid in matched, 'iou': matched.get(lid)})
+                views.append(
+                    {
+                        'frame': frame,
+                        'ladder': lid,
+                        'camera': frame['camera'],
+                        'distance_m': seen['distance_m'],
+                        'clipped': seen['clipped'],
+                        'found': lid in matched,
+                        'iou': matched.get(lid),
+                    }
+                )
     return {'views': views, 'false': false, 'parts': parts, 'duplicates': duplicates}
 
 
@@ -152,14 +189,16 @@ def summary(result: dict, n_frames: int) -> dict:
     near = [v for v in views if v['distance_m'] < NEAR_M]
     ious = [v['iou'] for v in views if v['found']]
     whole = [v for v in near if not v['clipped']]
-    return {'found': sum(v['found'] for v in views) / max(len(views), 1),
-            'found_near': sum(v['found'] for v in near) / max(len(near), 1),
-            'found_whole_near': sum(v['found'] for v in whole) / max(len(whole), 1),
-            'false_per_frame': len(result['false']) / max(n_frames, 1),
-            'on_robot_per_frame': sum(p['on_robot'] >= 0.5 for _, p in result['false'])
-            / max(n_frames, 1),
-            'parts_per_frame': result['parts'] / max(n_frames, 1),
-            'mean_iou': float(np.mean(ious)) if ious else 0.0}
+    return {
+        'found': sum(v['found'] for v in views) / max(len(views), 1),
+        'found_near': sum(v['found'] for v in near) / max(len(near), 1),
+        'found_whole_near': sum(v['found'] for v in whole) / max(len(whole), 1),
+        'false_per_frame': len(result['false']) / max(n_frames, 1),
+        'on_robot_per_frame': sum(p['on_robot'] >= 0.5 for _, p in result['false'])
+        / max(n_frames, 1),
+        'parts_per_frame': result['parts'] / max(n_frames, 1),
+        'mean_iou': float(np.mean(ious)) if ious else 0.0,
+    }
 
 
 def greedy(frames: list[dict], prompts: list[str], threshold: float) -> list[str]:
@@ -190,26 +229,38 @@ def thumbnail(frame: dict, preds: list[dict], ladder: str | None, caption: str) 
     overlay = image.copy()
     for p in preds:
         x, y, w, h = p['roi']
-        crop = decode(p['rle'], h, w)[:image.shape[0] - y, :image.shape[1] - x]
-        region = overlay[y:y + crop.shape[0], x:x + crop.shape[1]]
+        crop = decode(p['rle'], h, w)[: image.shape[0] - y, : image.shape[1] - x]
+        region = overlay[y : y + crop.shape[0], x : x + crop.shape[1]]
         region[crop] = (0, 0, 255)
     image = cv2.addWeighted(overlay, 0.45, image, 0.55, 0)
     for p in preds:
         x, y, w, h = p['roi']
         cv2.rectangle(image, (x, y), (x + w, y + h), (0, 0, 255), 3)
-        cv2.putText(image, f'{p["prompt"]} {p["score"]:.2f}', (x + 4, y + 22),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
+        cv2.putText(
+            image,
+            f'{p["prompt"]} {p["score"]:.2f}',
+            (x + 4, y + 22),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.8,
+            (255, 255, 255),
+            2,
+            cv2.LINE_AA,
+        )
     if ladder is not None:
         order = list(frame['truth'])
         ids = cv2.imread(str(frame['root'] / f'{frame["stem"]}_ids.png'), cv2.IMREAD_UNCHANGED)
-        contours, _ = cv2.findContours((ids == order.index(ladder) + 1).astype(np.uint8),
-                                       cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        contours, _ = cv2.findContours(
+            (ids == order.index(ladder) + 1).astype(np.uint8),
+            cv2.RETR_EXTERNAL,
+            cv2.CHAIN_APPROX_SIMPLE,
+        )
         cv2.drawContours(image, contours, -1, (0, 255, 0), 2)
     scale = 424 / image.shape[1]
     image = cv2.resize(image, (424, int(image.shape[0] * scale)), interpolation=cv2.INTER_AREA)
     cv2.rectangle(image, (0, 0), (424, 18), (0, 0, 0), -1)
-    cv2.putText(image, caption, (4, 13), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 255, 255), 1,
-                cv2.LINE_AA)
+    cv2.putText(
+        image, caption, (4, 13), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 255, 255), 1, cv2.LINE_AA
+    )
     return image
 
 
@@ -218,10 +269,11 @@ def sheet(path: Path, tiles: list[np.ndarray], columns: int = 4) -> None:
     if not tiles:
         return
     height = max(t.shape[0] for t in tiles)
-    tiles = [cv2.copyMakeBorder(t, 0, height - t.shape[0], 0, 0, cv2.BORDER_CONSTANT)
-             for t in tiles]
+    tiles = [
+        cv2.copyMakeBorder(t, 0, height - t.shape[0], 0, 0, cv2.BORDER_CONSTANT) for t in tiles
+    ]
     tiles += [np.zeros_like(tiles[0])] * (-len(tiles) % columns)
-    rows = [np.hstack(tiles[i:i + columns]) for i in range(0, len(tiles), columns)]
+    rows = [np.hstack(tiles[i : i + columns]) for i in range(0, len(tiles), columns)]
     cv2.imwrite(str(path), np.vstack(rows), [cv2.IMWRITE_JPEG_QUALITY, 85])
 
 
@@ -242,87 +294,136 @@ def main() -> None:
         results[(name, threshold)] = (set(chosen), result)
         rows.append({'prompt': name, 'threshold': threshold, **summary(result, len(frames))})
     clean = [r for r in rows if r['false_per_frame'] <= MAX_FALSE_PER_FRAME]
-    best = (max(clean, key=lambda r: (r['found_near'], r['found'])) if clean
-            else min(rows, key=lambda r: r['false_per_frame']))
+    best = (
+        max(clean, key=lambda r: (r['found_near'], r['found']))
+        if clean
+        else min(rows, key=lambda r: r['false_per_frame'])
+    )
     chosen, result = results[(best['prompt'], best['threshold'])]
     views = result['views']
     latency = np.array([f['latency_s'] for f in frames]) * 1000
     cameras = sorted({f['camera'] for f in frames})
     per_camera = ', '.join(f'{c} {sum(f["camera"] == c for f in frames)}' for c in cameras)
     lines = [
-        '# SAM 3.1 on the simulated ladders', '',
+        '# SAM 3.1 on the simulated ladders',
+        '',
         f'{len(frames)} frames ({per_camera}), '
         f'{len(views)} ladder views of at least {MIN_PX} px. One request per frame with '
         f'{len(prompts)} prompts: {np.median(latency):.0f} ms median, '
-        f'{np.percentile(latency, 95):.0f} ms 95th percentile.', '',
-        f'Found: a mask covers {COVER:.0%} of the ladder\'s pixels with {INSIDE:.0%} of it in the '
-        f'ladder\'s box. False: under {FALSE_INSIDE:.0%} of the mask in any ladder\'s box (on the '
-        f'robot: half of it on the B2\'s own body). Near: under {NEAR_M} m. Whole: the ladder\'s '
+        f'{np.percentile(latency, 95):.0f} ms 95th percentile.',
+        '',
+        f"Found: a mask covers {COVER:.0%} of the ladder's pixels with {INSIDE:.0%} of it in the "
+        f"ladder's box. False: under {FALSE_INSIDE:.0%} of the mask in any ladder's box (on the "
+        f"robot: half of it on the B2's own body). Near: under {NEAR_M} m. Whole: the ladder's "
         f'box does not touch the image border. Greedy sets: prompts added while each finds '
         f'{MIN_GAIN:.0%} more near ladders and false ones stay at most {MAX_FALSE_PER_FRAME} a '
-        f'frame.', '',
-        '## Prompts and thresholds', '',
+        f'frame.',
+        '',
+        '## Prompts and thresholds',
+        '',
         '| prompts | threshold | found | found near | found near, whole | false / frame | '
         'false on the robot / frame | parts / frame | IoU |',
-        '|---|---|---|---|---|---|---|---|---|']
+        '|---|---|---|---|---|---|---|---|---|',
+    ]
     for r in rows:
-        lines.append(f'| {r["prompt"]} | {r["threshold"]} | {r["found"]:.0%} | '
-                     f'{r["found_near"]:.0%} | {r["found_whole_near"]:.0%} | '
-                     f'{r["false_per_frame"]:.3f} | {r["on_robot_per_frame"]:.3f} | '
-                     f'{r["parts_per_frame"]:.3f} | {r["mean_iou"]:.2f} |')
-    lines += ['', f'## Best: "{best["prompt"]}" at {best["threshold"]}', '',
-              f'Most found near with at most {MAX_FALSE_PER_FRAME} false ladders a frame.', '',
-              '| run | ladder | type | placement | found near | found |',
-              '|---|---|---|---|---|---|']
+        lines.append(
+            f'| {r["prompt"]} | {r["threshold"]} | {r["found"]:.0%} | '
+            f'{r["found_near"]:.0%} | {r["found_whole_near"]:.0%} | '
+            f'{r["false_per_frame"]:.3f} | {r["on_robot_per_frame"]:.3f} | '
+            f'{r["parts_per_frame"]:.3f} | {r["mean_iou"]:.2f} |'
+        )
+    lines += [
+        '',
+        f'## Best: "{best["prompt"]}" at {best["threshold"]}',
+        '',
+        f'Most found near with at most {MAX_FALSE_PER_FRAME} false ladders a frame.',
+        '',
+        '| run | ladder | type | placement | found near | found |',
+        '|---|---|---|---|---|---|',
+    ]
     runs = {f['root']: f['truth'] for f in frames}
     for root, truth in runs.items():
         for lid, lad in truth.items():
             mine = [v for v in views if v['ladder'] == lid and v['frame']['root'] == root]
             near = [v for v in mine if v['distance_m'] < NEAR_M]
-            lines.append(f'| {root.parent.name} | {lid} | {lad["type"]} | {lad["placement"]} | '
-                         f'{share(near)} | {share(mine)} |')
+            lines.append(
+                f'| {root.parent.name} | {lid} | {lad["type"]} | {lad["placement"]} | '
+                f'{share(near)} | {share(mine)} |'
+            )
     lines += ['', '| camera | found near | found near, whole | found |', '|---|---|---|---|']
     for camera in cameras:
         mine = [v for v in views if v['camera'] == camera]
         near = [v for v in mine if v['distance_m'] < NEAR_M]
-        lines.append(f'| {camera} | {share(near)} | '
-                     f'{share([v for v in near if not v["clipped"]])} | {share(mine)} |')
+        lines.append(
+            f'| {camera} | {share(near)} | '
+            f'{share([v for v in near if not v["clipped"]])} | {share(mine)} |'
+        )
     lines += ['', '| camera | looking down by | found near | found |', '|---|---|---|---|']
     for camera in cameras:
         for lo, hi in PITCH_BINS:
-            mine = [v for v in views if v['camera'] == camera
-                    and lo <= v['frame']['pitch_deg'] < hi]
+            mine = [
+                v for v in views if v['camera'] == camera and lo <= v['frame']['pitch_deg'] < hi
+            ]
             if mine:
                 near = [v for v in mine if v['distance_m'] < NEAR_M]
-                lines.append(f'| {camera} | {lo:.0f} to {hi:.0f} deg | {share(near)} | '
-                             f'{share(mine)} |')
+                lines.append(
+                    f'| {camera} | {lo:.0f} to {hi:.0f} deg | {share(near)} | ' f'{share(mine)} |'
+                )
     lines += ['', '| distance | found |', '|---|---|']
     for lo, hi in BINS:
-        lines.append(f'| {lo:.0f} to {hi:.0f} m | '
-                     f'{share([v for v in views if lo <= v["distance_m"] < hi])} |')
+        lines.append(
+            f'| {lo:.0f} to {hi:.0f} m | '
+            f'{share([v for v in views if lo <= v["distance_m"] < hi])} |'
+        )
 
     def shown(frame: dict) -> list[dict]:
-        return [p for p in frame['preds']
-                if p['prompt'] in chosen and p['score'] >= best['threshold']]
+        return [
+            p for p in frame['preds'] if p['prompt'] in chosen and p['score'] >= best['threshold']
+        ]
 
-    misses = sorted((v for v in views if not v['found'] and v['distance_m'] < NEAR_M),
-                    key=lambda v: v['distance_m'])
-    sheet(out / 'sheets' / 'misses_near.jpg',
-          [thumbnail(v['frame'], shown(v['frame']), v['ladder'],
-                     f'{v["frame"]["key"]} {v["ladder"]} {v["distance_m"]} m missed'
-                     f'{" (cut off)" if v["clipped"] else ""}')
-           for v in misses[:24]])
-    sheet(out / 'sheets' / 'false.jpg',
-          [thumbnail(frame, [p], None, f'{frame["key"]} false {p["prompt"]} {p["score"]:.2f}')
-           for frame, p in result['false'][:24]])
+    misses = sorted(
+        (v for v in views if not v['found'] and v['distance_m'] < NEAR_M),
+        key=lambda v: v['distance_m'],
+    )
+    sheet(
+        out / 'sheets' / 'misses_near.jpg',
+        [
+            thumbnail(
+                v['frame'],
+                shown(v['frame']),
+                v['ladder'],
+                f'{v["frame"]["key"]} {v["ladder"]} {v["distance_m"]} m missed'
+                f'{" (cut off)" if v["clipped"] else ""}',
+            )
+            for v in misses[:24]
+        ],
+    )
+    sheet(
+        out / 'sheets' / 'false.jpg',
+        [
+            thumbnail(frame, [p], None, f'{frame["key"]} false {p["prompt"]} {p["score"]:.2f}')
+            for frame, p in result['false'][:24]
+        ],
+    )
     hits = [v for v in views if v['found']]
     sample = [hits[i] for i in np.linspace(0, len(hits) - 1, min(len(hits), 16)).astype(int)]
-    sheet(out / 'sheets' / 'found.jpg',
-          [thumbnail(v['frame'], shown(v['frame']), v['ladder'],
-                     f'{v["frame"]["key"]} {v["ladder"]} {v["distance_m"]} m')
-           for v in sample])
-    lines += ['', 'Sheets: `sheets/misses_near.jpg` (near ladders missed, nearest first; green: '
-              'the ladder, red: the masks), `sheets/false.jpg`, `sheets/found.jpg`.']
+    sheet(
+        out / 'sheets' / 'found.jpg',
+        [
+            thumbnail(
+                v['frame'],
+                shown(v['frame']),
+                v['ladder'],
+                f'{v["frame"]["key"]} {v["ladder"]} {v["distance_m"]} m',
+            )
+            for v in sample
+        ],
+    )
+    lines += [
+        '',
+        'Sheets: `sheets/misses_near.jpg` (near ladders missed, nearest first; green: '
+        'the ladder, red: the masks), `sheets/false.jpg`, `sheets/found.jpg`.',
+    ]
     (out / 'report.md').write_text('\n'.join(lines) + '\n')
     (out / 'scores.json').write_text(json.dumps({'settings': rows, 'best': best}, indent=1))
     print('\n'.join(lines))

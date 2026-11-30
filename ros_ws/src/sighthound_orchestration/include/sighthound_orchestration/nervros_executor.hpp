@@ -127,7 +127,6 @@ private:
         std::chrono::steady_clock::duration redone{};
     };
 
-    // --- ROS surface -------------------------------------------------------------------------
     static rclcpp_action::GoalResponse handleGoal(
         const rclcpp_action::GoalUUID & uuid,
         const std::shared_ptr<const ExecuteMission::Goal> & goal);
@@ -159,7 +158,6 @@ private:
     /// Stops the running mission once its agent has been silent past its heartbeat timeout.
     void deadman();
 
-    // --- one mission -------------------------------------------------------------------------
     void run(const std::shared_ptr<GoalHandle> & handle);
     Outcome execute(const ExecuteMission::Goal & goal, const std::shared_ptr<GoalHandle> & handle);
     static Outcome rejected(const std::vector<Diagnostic> & diagnostics);
@@ -220,7 +218,6 @@ private:
 
     void pushState();
 
-    // --- parameters and parts ----------------------------------------------------------------
     double tick_rate_hz_;
     double max_duration_cap_s_;
     int groot2_port_;
@@ -269,7 +266,6 @@ private:
     const std::string boot_id_ =
         std::format("{:x}", std::chrono::system_clock::now().time_since_epoch().count());
 
-    // --- shared between the mission thread, StopAll and the state publisher ------------------
     std::mutex live_mutex_;
     std::string mission_id_;
     std::string mission_step_;

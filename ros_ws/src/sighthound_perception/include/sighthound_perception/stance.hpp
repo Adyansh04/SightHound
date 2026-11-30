@@ -5,9 +5,7 @@
 
 #pragma once
 
-#include <array>
 #include <cstdint>
-#include <vector>
 
 namespace sighthound_perception
 {
@@ -22,7 +20,7 @@ enum class Stance : std::uint8_t
 
 /**
  * @brief The shape rule: the box's height against its longest floor side, r = h / max(l, w).
- * @details What the rule cannot tell stays unknown; the thresholds come from ladder_index.yaml.
+ * @details What the rule cannot tell stays unknown; the thresholds come from stance.yaml.
  */
 struct StanceRule
 {
@@ -62,26 +60,5 @@ void validate(const StanceRule & rule);
     double height_m,
     std::uint32_t observations,
     const StanceRule & rule);
-
-/**
- * @brief Points on a grid covering a rotated rectangle on the floor, raised to a height.
- * @details Fed to a costmap source, they mark a footprint too low for the costmaps' own marking
- *          band, such as a lying ladder's.
- *
- * @param[in] centre    The footprint's centre in the map, m.
- * @param[in] yaw_rad   Its long side's heading, rad.
- * @param[in] length_m  Its long side, m.
- * @param[in] width_m   Its short side, m.
- * @param[in] spacing_m Grid spacing, m; must be positive.
- * @param[in] z_m       Height to put the points at, m.
- * @return Points on a grid over the footprint, its edges included.
- */
-[[nodiscard]] std::vector<std::array<float, 3>> footprintPoints(
-    const std::array<double, 2> & centre,
-    double yaw_rad,
-    double length_m,
-    double width_m,
-    double spacing_m,
-    double z_m);
 
 }  // namespace sighthound_perception

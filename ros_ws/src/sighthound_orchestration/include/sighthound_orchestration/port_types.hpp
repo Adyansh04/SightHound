@@ -3,7 +3,7 @@
 
 /**
  * @file port_types.hpp
- * @brief Custom port types a tree can write as a string, and their parsers.
+ * @brief The custom port type a tree can write as a string, and its parser.
  */
 
 #include <behaviortree_cpp/basic_types.h>
@@ -21,16 +21,6 @@ struct Station
     double yaw = 0.0;
 };
 
-/**
- * @brief A point written into the tree XML as "x;y;z", in metres.
- */
-struct Point3
-{
-    double x = 0.0;
-    double y = 0.0;
-    double z = 0.0;
-};
-
 }  // namespace sighthound_orchestration
 
 // BT looks up convertFromString specialisations in its own namespace.
@@ -41,12 +31,6 @@ namespace BT
  */
 template <>
 sighthound_orchestration::Station convertFromString(StringView str);
-
-/**
- * @brief Parses "x;y;z" into a Point3.
- */
-template <>
-sighthound_orchestration::Point3 convertFromString(StringView str);
 }  // namespace BT
 
 #endif  // SIGHTHOUND_ORCHESTRATION_PORT_TYPES_HPP

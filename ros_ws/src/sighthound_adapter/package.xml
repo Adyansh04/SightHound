@@ -9,7 +9,7 @@
     /joint_states and sport-mode odometry. The same on the robot and against the simulator.
   </description>
   <maintainer email="gupta.adyansh@gmail.com">Adyansh</maintainer>
-  <license>BSD-3-Clause</license>
+  <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
@@ -24,7 +24,12 @@
   <depend>unitree_api</depend>
   <depend>unitree_go</depend>
 
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
   <test_depend>ament_cmake_gmock</test_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>python3-yaml</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

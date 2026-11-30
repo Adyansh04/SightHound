@@ -9,9 +9,9 @@ integer) and RUN_S (seconds) override app.headless, app.livestream.enabled, app.
 world.name, world.seed and app.run_s. REAL_TIME_FACTOR (app.real_time_factor) slows the frames
 against the wall clock, every frame rendered as at full speed, for a GPU that cannot keep up;
 SIM_CAMERAS (sensor profile names, comma separated, sim_cameras included) keeps only those
-cameras (over the world's `cameras`). KIT_ARGS adds Kit arguments, space separated, such as --/plugins/carb.tasking.plugin/threadCount=8 (fewer worker
+cameras (over the world's `cameras`). KIT_ARGS adds Kit arguments, space separated, such as
+--/plugins/carb.tasking.plugin/threadCount=8 (fewer worker
 threads, for a machine with little memory). Python because Isaac Sim's scripting API is Python.
-After piper's sim/sim.py.
 """
 
 from __future__ import annotations
@@ -64,13 +64,18 @@ def load_config(path: str) -> dict:
         cfg['robot']['start_yaw'] = math.radians(float(start['yaw_deg']))
     cameras = cfg['sensors']['cameras']
     available = cameras + cfg['sensors'].get('sim_cameras', [])
-    keep = os.getenv('SIM_CAMERAS', '').split(',') if os.getenv('SIM_CAMERAS') \
+    keep = (
+        os.getenv('SIM_CAMERAS', '').split(',')
+        if os.getenv('SIM_CAMERAS')
         else world_cfg.get('cameras')
+    )
     if keep:
         unknown = set(keep) - {c['name'] for c in available}
         if unknown:
-            raise ValueError(f'SIM_CAMERAS or the world names no camera of the sensor profile: '
-                             f'{sorted(unknown)}')
+            raise ValueError(
+                f'SIM_CAMERAS or the world names no camera of the sensor profile: '
+                f'{sorted(unknown)}'
+            )
         cameras = [c for c in available if c['name'] in keep]
     cfg['sensors']['cameras'] = cameras
     if os.getenv('FOLLOW_SIZE'):
@@ -123,15 +128,20 @@ def main() -> None:
     from isaacsim import SimulationApp
 
     stream = cfg['app']['livestream']
-    app = SimulationApp({
-        'width': 1920, 'height': 1080,
-        'headless': cfg['app']['headless'],
-        'hide_ui': not stream['enabled'],
-        'renderer': 'RayTracedLighting',
-        'extra_args': ['--/exts/isaacsim.core.simulation_manager/default_engine=physx',
-                       '--/exts/isaacsim.physics.newton/auto_switch_on_startup=false',
-                       *os.getenv('KIT_ARGS', '').split()],
-    })
+    app = SimulationApp(
+        {
+            'width': 1920,
+            'height': 1080,
+            'headless': cfg['app']['headless'],
+            'hide_ui': not stream['enabled'],
+            'renderer': 'RayTracedLighting',
+            'extra_args': [
+                '--/exts/isaacsim.core.simulation_manager/default_engine=physx',
+                '--/exts/isaacsim.physics.newton/auto_switch_on_startup=false',
+                *os.getenv('KIT_ARGS', '').split(),
+            ],
+        }
+    )
     app.set_setting('/rtx/post/dlss/execMode', int(cfg['app']['dlss_exec_mode']))
     exit_code = 0
     try:
@@ -139,15 +149,18 @@ def main() -> None:
 
         if stream['enabled']:
             start_livestream(app, stream)
-            root_log.info('Livestream on: WebRTC signalling %s/tcp, media %s/udp',
-                          stream['signal_port'], stream['stream_port'])
+            root_log.info(
+                'Livestream on: WebRTC signalling %s/tcp, media %s/udp',
+                stream['signal_port'],
+                stream['stream_port'],
+            )
         for ext in EXTENSIONS:
             app_utils.enable_extension(ext)
         app.update()
         import simulator
 
         simulator.run(app, cfg, stop)
-    except Exception:
+    except Exception:  # noqa: BLE001 - a top-level boundary: logged, then exit code 1
         # Kit's fast shutdown ends the process in close(): the traceback must be logged first.
         root_log.exception('The simulator failed')
         exit_code = 1

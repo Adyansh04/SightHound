@@ -1,5 +1,5 @@
 """Walks the simulated B2 straight for over 20 m at 0.6 m/s through Unitree's sport API only, and
-checks its speed and how straight it went (the plan's long-walk check). Run like scenario.py, in
+checks its speed and how straight it went (a long-walk check). Run like scenario.py, in
 the stack container while the simulator runs:
 
     python3 tests/sim/walk.py data/sim/runs/<name>

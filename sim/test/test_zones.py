@@ -3,15 +3,16 @@
 from pathlib import Path
 
 import yaml
-
 import zones
 
 WORLDS = Path(__file__).resolve().parents[1] / 'config/worlds'
 
 
 def test_the_start_is_the_origin_and_its_heading_the_x_axis():
-    cfg = {'robot_start': {'xy': [8.0, 5.75], 'yaw_deg': 180.0},
-           'keepout': [{'name': 'z', 'polygon': [[8.0, 5.75], [7.0, 5.75], [8.0, 6.75]]}]}
+    cfg = {
+        'robot_start': {'xy': [8.0, 5.75], 'yaw_deg': 180.0},
+        'keepout': [{'name': 'z', 'polygon': [[8.0, 5.75], [7.0, 5.75], [8.0, 6.75]]}],
+    }
     assert zones.map_frame_zones(cfg)[0]['polygon'] == [[0.0, 0.0], [1.0, 0.0], [0.0, -1.0]]
 
 

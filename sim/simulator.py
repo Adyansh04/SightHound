@@ -5,7 +5,7 @@ physics step (``app.physics_hz``) reads the B2's joints and trunk, answers the s
 that came in, asks the sport mode for motor commands, applies Unitree's motor law
 (tau = tau_ff + kp (q* - q) + kd (dq* - dq), clipped to the motors' limits) as joint torques, and
 publishes /lowstate, /sportmodestate, /lf/sportmodestate and /clock. Ground truth goes to /sim/...
-After piper's sim/simulator.py. Sim-only, so Python.
+Sim-only, so Python.
 """
 
 from __future__ import annotations
@@ -42,8 +42,9 @@ from rosgraph_msgs.msg import Clock
 from std_msgs.msg import String
 
 QOS_CLOCK = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
-QOS_TRUTH = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
-                       durability=DurabilityPolicy.TRANSIENT_LOCAL)
+QOS_TRUTH = QoSProfile(
+    depth=1, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL
+)
 GRAVITY = np.array([0.0, 0.0, -9.81])
 ROBOT_PRIM = '/World/B2'
 #: Height added at spawn, so the straight-legged USD pose clears the ground, m.
@@ -60,11 +61,13 @@ TONEMAP_ACES = 6
 def quat_matrix(quat_wxyz: np.ndarray) -> np.ndarray:
     """Return the rotation matrix of a quaternion (w, x, y, z)."""
     w, x, y, z = quat_wxyz
-    return np.array([
-        [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
-        [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
-        [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
-    ])
+    return np.array(
+        [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+            [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+            [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+        ]
+    )
 
 
 def find_articulation_root(stage, under: str) -> str:
@@ -86,8 +89,11 @@ def find_body(stage, under: str, name: str) -> str:
         RuntimeError: If there is none.
     """
     for prim in stage.Traverse():
-        if (str(prim.GetPath()).startswith(under) and prim.GetName() == name
-                and prim.HasAPI(UsdPhysics.RigidBodyAPI)):
+        if (
+            str(prim.GetPath()).startswith(under)
+            and prim.GetName() == name
+            and prim.HasAPI(UsdPhysics.RigidBodyAPI)
+        ):
             return str(prim.GetPath())
     raise RuntimeError(f'No rigid body {name} below {under}')
 
@@ -127,16 +133,20 @@ class B2:
         self.limits = np.asarray(cfg['robot']['torque_limits'], dtype=float)
         pcfg = cfg['policy']
         self.default_q = np.asarray(pcfg['default_q'], dtype=float)
-        self.sport = sm.SportMode(cfg['sport_mode'], WalkPolicy(pcfg), self.default_q,
-                                  pcfg['decimation'])
+        self.sport = sm.SportMode(
+            cfg['sport_mode'], WalkPolicy(pcfg), self.default_q, pcfg['decimation']
+        )
         self.io = unitree_io.UnitreeIO(node)
-        #: The trunk's latest position and quaternion (w, x, y, z) in the world, from the physics step.
+        #: The trunk's latest position and quaternion (w, x, y, z) in the world, from the physics
+        #: step.
         self.trunk_pose: tuple[np.ndarray, np.ndarray] | None = None
         #: A sim-only placement asked for on /sim/teleport (x, y, yaw), applied in the physics step.
         self.teleport = None
         from geometry_msgs.msg import Pose2D
-        node.create_subscription(Pose2D, '/sim/teleport',
-                                 lambda m: setattr(self, 'teleport', (m.x, m.y, m.theta)), 10)
+
+        node.create_subscription(
+            Pose2D, '/sim/teleport', lambda m: setattr(self, 'teleport', (m.x, m.y, m.theta)), 10
+        )
         self.pub_odom = node.create_publisher(Odometry, '/sim/ground_truth/odom', QOS_CLOCK)
         self.view = None
         self.sim_view = None
@@ -164,7 +174,8 @@ class B2:
         import omni.physics.tensors as tensors
 
         self.sim_view = tensors.create_simulation_view(
-            'numpy', stage_id=omni.usd.get_context().get_stage_id(), backend='physx')
+            'numpy', stage_id=omni.usd.get_context().get_stage_id(), backend='physx'
+        )
         self.sim_view.set_subspace_roots('/')
         view = self.sim_view.create_articulation_view(self.root)
         names = list(view.shared_metatype.dof_names)
@@ -185,8 +196,20 @@ class B2:
         feet just above the ground height ground_m (m)."""
         r = self.cfg['robot']
         yaw = float(r['start_yaw']) if yaw is None else yaw
-        pose = np.array([[xy[0], xy[1], ground_m + float(r['start_height']),
-                          0.0, 0.0, np.sin(yaw / 2.0), np.cos(yaw / 2.0)]], dtype=np.float32)
+        pose = np.array(
+            [
+                [
+                    xy[0],
+                    xy[1],
+                    ground_m + float(r['start_height']),
+                    0.0,
+                    0.0,
+                    np.sin(yaw / 2.0),
+                    np.cos(yaw / 2.0),
+                ]
+            ],
+            dtype=np.float32,
+        )
         q = np.zeros((1, self.num_dofs), dtype=np.float32)
         q[0, self.index] = self.default_q
         self.view.set_root_transforms(pose, self.indices)
@@ -209,9 +232,12 @@ class B2:
             hits = []
             # From below the lowest ceiling down to well under the lowest ground; the B2 itself
             # does not count.
-            query.raycast_all(carb.Float3(x + c * fx - s * fy, y + s * fx + c * fy, 2.5),
-                              carb.Float3(0.0, 0.0, -1.0), 5.0,
-                              lambda h: hits.append((h.distance, h.collision, h.position[2])) or True)
+            query.raycast_all(
+                carb.Float3(x + c * fx - s * fy, y + s * fx + c * fy, 2.5),
+                carb.Float3(0.0, 0.0, -1.0),
+                5.0,
+                lambda h: hits.append((h.distance, h.collision, h.position[2])) or True,
+            )
             hits = sorted(h for h in hits if not h[1].startswith(robot_prefix))
             if not hits or hits[0][1] != GROUND_PRIM:
                 return None
@@ -227,8 +253,13 @@ class B2:
             return True
 
         # The trunk and legs, 0.1 to 0.7 m above the ground, with 10 cm to spare around them.
-        query.overlap_box(carb.Float3(0.65, 0.35, 0.3), carb.Float3(x, y, ground_m + 0.4),
-                          carb.Float4(0.0, 0.0, np.sin(yaw / 2.0), np.cos(yaw / 2.0)), report, False)
+        query.overlap_box(
+            carb.Float3(0.65, 0.35, 0.3),
+            carb.Float3(x, y, ground_m + 0.4),
+            carb.Float4(0.0, 0.0, np.sin(yaw / 2.0), np.cos(yaw / 2.0)),
+            report,
+            False,
+        )
         return None if blocking else float(ground_m)
 
     def step(self, t_s: float) -> None:
@@ -282,7 +313,7 @@ class B2:
             return
 
         command = self.sport.step(sm.State(t_s=t_s, q=q, dq=dq, quat_wxyz=quat, gyro_body=gyro))
-        tau = (command.tau_ff + command.kp * (command.q - q) + command.kd * (command.dq - dq))
+        tau = command.tau_ff + command.kp * (command.q - q) + command.kd * (command.dq - dq)
         self.tau = np.clip(tau, -self.limits, self.limits)
         forces = np.zeros((1, self.num_dofs), dtype=np.float32)
         if command.implicit:
@@ -301,21 +332,38 @@ class B2:
         # IMU reads like the robot's.
         gyro = gyro + self.gyro_bias + self.rng.normal(0.0, float(self.imu['gyro_noise_rad_s']), 3)
         accel = accel + self.rng.normal(0.0, float(self.imu['accel_noise_m_s2']), 3)
-        self.io.publish_low(dt_s=self.physics_dt_s, q=q, dq=dq, tau=self.tau, quat_wxyz=quat,
-                            gyro_body=gyro, accel_body=accel)
+        self.io.publish_low(
+            dt_s=self.physics_dt_s,
+            q=q,
+            dq=dq,
+            tau=self.tau,
+            quat_wxyz=quat,
+            gyro_body=gyro,
+            accel_body=accel,
+        )
         self._odometry(position, lin, quat)
         feet = legs.feet_in_base(q)
         feet_speed = (feet - self.prev_feet) / self.physics_dt_s
         self.prev_feet = feet
-        if (t_s >= self.next_state_s - 0.5 * self.physics_dt_s
-                or t_s >= self.next_lf_s - 0.5 * self.physics_dt_s):
+        if (
+            t_s >= self.next_state_s - 0.5 * self.physics_dt_s
+            or t_s >= self.next_lf_s - 0.5 * self.physics_dt_s
+        ):
             body_height = float(-(feet @ rotation.T)[:, 2].mean() + legs.FOOT_RADIUS_M)
             fields = dict(
-                t_s=t_s, error_code=self.sport.error_code, mode=self.sport.mode,
-                walking=self.sport.phase == sm.Phase.WALKING, quat_wxyz=quat, gyro_body=gyro,
-                accel_body=accel, position=self.odom_position,
-                velocity=lin * (1.0 + self.drift_scale), body_height=body_height,
-                feet_body=feet, feet_speed_body=feet_speed)
+                t_s=t_s,
+                error_code=self.sport.error_code,
+                mode=self.sport.mode,
+                walking=self.sport.phase == sm.Phase.WALKING,
+                quat_wxyz=quat,
+                gyro_body=gyro,
+                accel_body=accel,
+                position=self.odom_position,
+                velocity=lin * (1.0 + self.drift_scale),
+                body_height=body_height,
+                feet_body=feet,
+                feet_speed_body=feet_speed,
+            )
             # Half a physics step of slack: float time must not skip a due message.
             if t_s >= self.next_state_s - 0.5 * self.physics_dt_s:
                 self.io.publish_sport(low_frequency=False, **fields)
@@ -335,8 +383,11 @@ class B2:
 
     def _set_gains(self, kp: np.ndarray, kd: np.ndarray) -> None:
         """Set the implicit drives' stiffness and damping, only when they change."""
-        if self.gains is not None and np.array_equal(self.gains[0], kp) and np.array_equal(
-                self.gains[1], kd):
+        if (
+            self.gains is not None
+            and np.array_equal(self.gains[0], kp)
+            and np.array_equal(self.gains[1], kd)
+        ):
             return
         self.view.set_dof_stiffnesses(self._sim_order(kp), self.indices)
         self.view.set_dof_dampings(self._sim_order(kd), self.indices)
@@ -344,8 +395,11 @@ class B2:
 
     def _odometry(self, position: np.ndarray, lin: np.ndarray, quat: np.ndarray) -> None:
         """Integrate odometry like leg odometry: ground truth with a scale and yaw drift."""
-        yaw = float(np.arctan2(2 * (quat[0] * quat[3] + quat[1] * quat[2]),
-                               1 - 2 * (quat[2] ** 2 + quat[3] ** 2)))
+        yaw = float(
+            np.arctan2(
+                2 * (quat[0] * quat[3] + quat[1] * quat[2]), 1 - 2 * (quat[2] ** 2 + quat[3] ** 2)
+            )
+        )
         if self.prev_true is not None:
             step = position - self.prev_true[0]
             d_yaw = np.arctan2(np.sin(yaw - self.prev_true[1]), np.cos(yaw - self.prev_true[1]))
@@ -392,15 +446,32 @@ class FollowCamera:
 
     def __init__(self, stage, cfg: dict, render_hz: float, frames: Path | None = None) -> None:
         from omni.physx import get_physx_scene_query_interface
+
         self.stage, self.cfg = stage, cfg
         self.query = get_physx_scene_query_interface()
-        product = sensors.add_camera(stage, self.PATH, np.eye(4), {
-            'name': 'follow', 'namespace': '/sim/follow', 'depth': False,
-            'width_px': cfg['width_px'], 'height_px': cfg['height_px'], 'fx_px': cfg['fx_px'],
-            'near_m': 0.05, 'far_m': 200.0, 'rate_hz': cfg['rate_hz']}, render_hz)
+        product = sensors.add_camera(
+            stage,
+            self.PATH,
+            np.eye(4),
+            {
+                'name': 'follow',
+                'namespace': '/sim/follow',
+                'depth': False,
+                'width_px': cfg['width_px'],
+                'height_px': cfg['height_px'],
+                'fx_px': cfg['fx_px'],
+                'near_m': 0.05,
+                'far_m': 200.0,
+                'rate_hz': cfg['rate_hz'],
+            },
+            render_hz,
+        )
         #: Saves the frames to disk when a folder is given.
-        self.frames = (sensors.FrameSaver(product, frames, float(cfg['rate_hz']))
-                       if frames is not None else None)
+        self.frames = (
+            sensors.FrameSaver(product, frames, float(cfg['rate_hz']))
+            if frames is not None
+            else None
+        )
         #: The low-passed trunk: simulation time (s), position (m) and heading (rad).
         self.state: tuple[float, np.ndarray, float] | None = None
 
@@ -428,12 +499,20 @@ class FollowCamera:
         target = p + float(self.cfg['look_ahead_m']) * heading
         # The arm starts above the trunk, so its ray leaves the robot's own colliders behind.
         pivot = p + np.array([0.0, 0.0, 0.4])
-        eye = p - float(self.cfg['behind_m']) * heading + np.array([0.0, 0.0, float(self.cfg['above_m'])])
+        eye = (
+            p
+            - float(self.cfg['behind_m']) * heading
+            + np.array([0.0, 0.0, float(self.cfg['above_m'])])
+        )
         arm = eye - pivot
         reach = float(np.linalg.norm(arm))
         hits = []
-        self.query.raycast_all(carb.Float3(*pivot), carb.Float3(*(arm / reach)), reach,
-                               lambda hit: hits.append(hit) or True)
+        self.query.raycast_all(
+            carb.Float3(*pivot),
+            carb.Float3(*(arm / reach)),
+            reach,
+            lambda hit: hits.append(hit) or True,
+        )
         walls = [hit.distance for hit in hits if not hit.collision.startswith(ROBOT_PRIM)]
         if walls:
             eye = pivot + arm / reach * max(min(walls) - 0.3, 0.5)
@@ -451,8 +530,16 @@ def trunk_matrix(b2: B2) -> np.ndarray | None:
     return T
 
 
-def simulate(app, cfg: dict, b2: B2, stats: StepStats, log, stop: threading.Event,
-             per_frame: list, follow: FollowCamera | None = None) -> None:
+def simulate(
+    app,
+    cfg: dict,
+    b2: B2,
+    stats: StepStats,
+    log,
+    stop: threading.Event,
+    per_frame: list,
+    follow: FollowCamera | None = None,
+) -> None:
     """Run frames until the app closes, stop is set or run_s passes; tick the per-frame sinks
     (depth publishers, mask recorders); move the follow camera; log."""
     period_s = cfg['app']['status_period_s']
@@ -478,10 +565,12 @@ def simulate(app, cfg: dict, b2: B2, stats: StepStats, log, stop: threading.Even
         now = time.perf_counter()
         if now - wall0 > period_s:
             sim_now = SimulationManager.get_simulation_time()
-            log.info(f'Simulation time {sim_now:.1f} s, real-time factor '
-                     f'{(sim_now - sim0) / (now - wall0):.2f}, {updates / (now - wall0):.1f} '
-                     f'frames/s, physics callback {stats.take_mean_ms():.3f} ms, sport mode '
-                     f'{b2.sport.phase.value}')
+            log.info(
+                f'Simulation time {sim_now:.1f} s, real-time factor '
+                f'{(sim_now - sim0) / (now - wall0):.2f}, {updates / (now - wall0):.1f} '
+                f'frames/s, physics callback {stats.take_mean_ms():.3f} ms, sport mode '
+                f'{b2.sport.phase.value}'
+            )
             wall0, sim0, updates = now, sim_now, 0
         if deadline is not None and now - started > deadline:
             log.info(f'Ran for {deadline} s: stopping')
@@ -507,10 +596,12 @@ def run(app, cfg: dict, stop: threading.Event) -> None:
     try:
         stage = omni.usd.get_context().get_stage()
         here = Path(__file__).resolve().parent
-        world_cfg = yaml.safe_load((here / 'config/worlds' / f'{cfg["world"]["name"]}.yaml')
-                                   .read_text())
-        truth = world.build(stage, world_cfg, Path(cfg['world']['assets_dir']),
-                            cfg['world'].get('seed'))
+        world_cfg = yaml.safe_load(
+            (here / 'config/worlds' / f'{cfg["world"]["name"]}.yaml').read_text()
+        )
+        truth = world.build(
+            stage, world_cfg, Path(cfg['world']['assets_dir']), cfg['world'].get('seed')
+        )
         for problem in world.check_placement(stage, world_cfg):
             log.warning(problem)
         # Exposed like a camera: ACES tone mapping at the world's film ISO.
@@ -529,8 +620,11 @@ def run(app, cfg: dict, stop: threading.Event) -> None:
         start = r['start_xy']
         # The USD's legs hang straight (feet 0.73 m below the trunk) until the first physics
         # frames put the B2 in its stand pose: spawned clear of the ground.
-        world._xform(prim, [start[0], start[1], float(r['start_height']) + SPAWN_CLEARANCE_M],
-                     (0.0, 0.0, float(np.degrees(r['start_yaw']))))
+        world._xform(
+            prim,
+            [start[0], start[1], float(r['start_height']) + SPAWN_CLEARANCE_M],
+            (0.0, 0.0, float(np.degrees(r['start_yaw']))),
+        )
         app.update()
         root = find_articulation_root(stage, ROBOT_PRIM)
         b2 = B2(node, cfg, root)
@@ -538,10 +632,19 @@ def run(app, cfg: dict, stop: threading.Event) -> None:
         lidar = cfg['sensors']['lidar']
         if lidar['enabled']:
             body, T = robot.frame_in_body(urdf, lidar['frame'])
-            T = T @ np.block([[np.eye(3), np.reshape(lidar.get('mount_offset_m', [0, 0, 0]),
-                                                     (3, 1))], [np.zeros((1, 3)), np.ones((1, 1))]])
-            sensors.add_lidar(stage, f'{find_body(stage, ROBOT_PRIM, body)}/lidar', T, lidar,
-                              Path(cfg['world']['assets_dir']))
+            T = T @ np.block(
+                [
+                    [np.eye(3), np.reshape(lidar.get('mount_offset_m', [0, 0, 0]), (3, 1))],
+                    [np.zeros((1, 3)), np.ones((1, 1))],
+                ]
+            )
+            sensors.add_lidar(
+                stage,
+                f'{find_body(stage, ROBOT_PRIM, body)}/lidar',
+                T,
+                lidar,
+                Path(cfg['world']['assets_dir']),
+            )
         masks_cfg = cfg['app']['ground_truth_masks']
         masks = Path(os.environ['GT_MASKS']) if os.getenv('GT_MASKS') else None
         if masks is not None:
@@ -553,41 +656,80 @@ def run(app, cfg: dict, stop: threading.Event) -> None:
             body, T = robot.frame_in_body(urdf, camera['frame'])
             if 'optical' in camera:
                 # The colour optical frame its driver hangs on the URDF frame.
-                T = T @ robot.pose_matrix(camera['optical']['xyz_m'],
-                                          np.radians(camera['optical']['rpy_deg']))
+                T = T @ robot.pose_matrix(
+                    camera['optical']['xyz_m'], np.radians(camera['optical']['rpy_deg'])
+                )
             render_product = sensors.add_camera(
-                stage, f'{find_body(stage, ROBOT_PRIM, body)}/{camera["name"]}', T, camera,
-                render_hz)
+                stage,
+                f'{find_body(stage, ROBOT_PRIM, body)}/{camera["name"]}',
+                T,
+                camera,
+                render_hz,
+            )
             if camera['depth']:
                 noise = {**cfg['sensors']['depth_noise'], **camera.get('depth_noise', {})}
-                per_frame.append(sensors.DepthPublisher(node, render_product, camera, noise,
-                                                        (cfg['world'].get('seed') or 0) + k))
+                per_frame.append(
+                    sensors.DepthPublisher(
+                        node, render_product, camera, noise, (cfg['world'].get('seed') or 0) + k
+                    )
+                )
             if masks is not None and camera['name'] in masks_cfg['cameras']:
                 # The B2's cameras sit on its trunk, so T is the optical frame in the trunk.
-                per_frame.append(sensors.MaskRecorder(
-                    render_product, camera['name'], T, lambda: trunk_matrix(b2),
-                    [ladder['id'] for ladder in truth], ROBOT_PRIM, masks, masks_cfg, writer))
+                per_frame.append(
+                    sensors.MaskRecorder(
+                        render_product,
+                        camera['name'],
+                        T,
+                        lambda: trunk_matrix(b2),
+                        [ladder['id'] for ladder in truth],
+                        ROBOT_PRIM,
+                        masks,
+                        masks_cfg,
+                        writer,
+                    )
+                )
         # Colour cameras: sensor grain and motion blur (RTX post-processing, every camera).
         colour = cfg['sensors']['colour']
         settings.set('/rtx/post/tvNoise/enabled', float(colour['grain_amount']) > 0)
         settings.set('/rtx/post/tvNoise/enableFilmGrain', True)
         settings.set('/rtx/post/tvNoise/grainAmount', float(colour['grain_amount']))
-        for effect in ('Scanlines', 'ScrollBug', 'Vignetting', 'VignettingFlickering',
-                       'WaveDistortion', 'VerticalLines', 'GhostFlickering', 'RandomSplotches'):
+        for effect in (
+            'Scanlines',
+            'ScrollBug',
+            'Vignetting',
+            'VignettingFlickering',
+            'WaveDistortion',
+            'VerticalLines',
+            'GhostFlickering',
+            'RandomSplotches',
+        ):
             settings.set(f'/rtx/post/tvNoise/enable{effect}', False)
         settings.set('/rtx/post/motionblur/enabled', bool(colour['motion_blur']))
         for shot in world_cfg.get('showcase', []) if cfg['app']['showcase'] else []:
             T = np.eye(4)
             T[:3, :3], T[:3, 3] = showcase_rotation(shot['eye'], shot['target']), shot['eye']
-            sensors.add_camera(stage, f'/World/Showcase/{shot["name"]}', T,
-                               {'name': shot['name'], 'namespace': f'/sim/showcase/{shot["name"]}',
-                                'depth': False, 'width_px': 1920, 'height_px': 1080,
-                                'fx_px': 1400.0, 'near_m': 0.05, 'far_m': 200.0,
-                                'rate_hz': 1.0}, render_hz)
+            sensors.add_camera(
+                stage,
+                f'/World/Showcase/{shot["name"]}',
+                T,
+                {
+                    'name': shot['name'],
+                    'namespace': f'/sim/showcase/{shot["name"]}',
+                    'depth': False,
+                    'width_px': 1920,
+                    'height_px': 1080,
+                    'fx_px': 1400.0,
+                    'near_m': 0.05,
+                    'far_m': 200.0,
+                    'rate_hz': 1.0,
+                },
+                render_hz,
+            )
         follow_cfg = cfg['app']['follow_camera']
         frames = Path(os.environ['FOLLOW_FRAMES']) if os.getenv('FOLLOW_FRAMES') else None
-        follow = (FollowCamera(stage, follow_cfg, render_hz, frames) if follow_cfg['enabled']
-                  else None)
+        follow = (
+            FollowCamera(stage, follow_cfg, render_hz, frames) if follow_cfg['enabled'] else None
+        )
         pub_clock = node.create_publisher(Clock, '/clock', QOS_CLOCK)
         stats = StepStats()
 
@@ -603,18 +745,23 @@ def run(app, cfg: dict, stop: threading.Event) -> None:
         loop_runner = _loop.acquire_loop_interface()
         loop_runner.set_manual_step_size(1.0 / render_hz)
         loop_runner.set_manual_mode(True)
-        settings.set('/app/runLoops/main/rateLimitFrequency',
-                     render_hz * float(cfg['app']['real_time_factor']))
+        settings.set(
+            '/app/runLoops/main/rateLimitFrequency',
+            render_hz * float(cfg['app']['real_time_factor']),
+        )
         settings.set('/app/runLoops/main/rateLimitEnabled', bool(cfg['app']['real_time']))
         settings.set('/persistent/simulation/minFrameRate', 1)
-        SimulationManager.register_callback(on_physics_step,
-                                            event=SimulationEvent.PHYSICS_POST_STEP)
+        SimulationManager.register_callback(
+            on_physics_step, event=SimulationEvent.PHYSICS_POST_STEP
+        )
         spin_thread.start()
         app_utils.play()
         for _ in range(3):
             app.update()
-        log.info(f'Running world {world_cfg["name"]}: physics {physics_hz} Hz, render '
-                 f'{render_hz} Hz, articulation {root}, {len(truth)} ladders')
+        log.info(
+            f'Running world {world_cfg["name"]}: physics {physics_hz} Hz, render '
+            f'{render_hz} Hz, articulation {root}, {len(truth)} ladders'
+        )
         if os.getenv('GUI_SHOTS'):
             # The B2 stands (its views built) before the first shot.
             b2.ensure()
@@ -646,17 +793,20 @@ def gui_shots(app, world_cfg: dict, truth: list[dict], out: Path, log) -> None:
     import omni.kit.renderer_capture
     from omni.kit.viewport.utility import get_active_viewport
     from omni.kit.viewport.utility.camera_state import ViewportCameraState
-    from pxr import Gf
-
     from omni.physx import get_physx_scene_query_interface
+    from pxr import Gf
 
     query = get_physx_scene_query_interface()
 
     def clear(eye: np.ndarray, target: np.ndarray, own: str) -> bool:
         ray = eye - target
         hits = []
-        query.raycast_all(carb.Float3(*target), carb.Float3(*(ray / np.linalg.norm(ray))),
-                          float(np.linalg.norm(ray)), lambda h: hits.append(h.collision) or True)
+        query.raycast_all(
+            carb.Float3(*target),
+            carb.Float3(*(ray / np.linalg.norm(ray))),
+            float(np.linalg.norm(ray)),
+            lambda h: hits.append(h.collision) or True,
+        )
         return all(h.startswith(own) for h in hits)
 
     views = []
@@ -685,15 +835,17 @@ def gui_shots(app, world_cfg: dict, truth: list[dict], out: Path, log) -> None:
                 views.append((f'{ladder["id"]}_label', eye.tolist(), target.tolist(), ladder['id']))
                 break
     for shot in world_cfg.get('showcase', []):
-        nearest = min(truth, default=None, key=lambda lad: math.dist(lad['xyz'][:2],
-                                                                     shot['target'][:2]))
+        nearest = min(
+            truth, default=None, key=lambda lad: math.dist(lad['xyz'][:2], shot['target'][:2])
+        )
         views.append((shot['name'], shot['eye'], shot['target'], nearest and nearest['id']))
     out.mkdir(parents=True, exist_ok=True)
     viewport = get_active_viewport()
     capture = omni.kit.renderer_capture.acquire_renderer_capture_interface()
     for name, eye, target, selected in views:
         omni.usd.get_context().get_selection().set_selected_prim_paths(
-            [f'/World/Ladders/{selected}'] if selected else [], True)
+            [f'/World/Ladders/{selected}'] if selected else [], True
+        )
         camera = ViewportCameraState(viewport.camera_path, viewport)
         camera.set_position_world(Gf.Vec3d(*eye), True)
         camera.set_target_world(Gf.Vec3d(*target), True)

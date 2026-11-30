@@ -1,7 +1,6 @@
 """The step test's session checks, without ROS."""
 
 import pytest
-
 from sighthound_dataset.remote import checked_walks
 
 

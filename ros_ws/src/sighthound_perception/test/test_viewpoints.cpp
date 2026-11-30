@@ -297,8 +297,6 @@ TEST(FillStations, ACornerLadderGetsAThirdViewAsFarFromTheOthersAsIsFree)
     ASSERT_EQ(chosen.size(), 2U);  // the side and the back take 135 deg, near and outer
     const auto added = fillStations(free, chosen, Stance::kUpright, 5, FillRule{});
     ASSERT_EQ(added.size(), 1U);
-    EXPECT_TRUE(added[0].fill);
-    EXPECT_FALSE(added[0].one_viewpoint);
     EXPECT_NEAR(std::abs(added[0].bearing), std::numbers::pi, 1e-6);  // the farthest spot
     EXPECT_EQ(added[0].postures.size(), 3U);
     // Enough already: nothing added.
@@ -318,7 +316,6 @@ TEST(FillStations, ALoneSpotTurnsEitherSide)
     ASSERT_EQ(added.size(), 2U);
     for (const Station & s : added)
     {
-        EXPECT_TRUE(s.one_viewpoint);
         EXPECT_NEAR(s.x, chosen[0].x, 1e-9);
         EXPECT_NEAR(
             std::abs(std::remainder(s.yaw - chosen[0].yaw, 2.0 * std::numbers::pi)), 0.3, 1e-9);

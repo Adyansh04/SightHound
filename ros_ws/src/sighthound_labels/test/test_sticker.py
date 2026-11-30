@@ -5,14 +5,17 @@ band to 90, centre below), copied here so the test does not depend on the simula
 from __future__ import annotations
 
 import functools
+import importlib
+import importlib.util
 import shutil
+import sys
 from dataclasses import replace
+from unittest import mock
 
 import cv2
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
-
 from sighthound_labels.fields import FieldValue
 from sighthound_labels.sticker import (
     StickerReading,
@@ -22,6 +25,8 @@ from sighthound_labels.sticker import (
     frame_geometry,
     read_sticker,
 )
+from sighthound_labels.sticker_discs import hue_diff
+from sighthound_labels.tesseract import TesseractError, read_words
 
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 COLOURS = {2026: (230, 120, 20), 2027: (40, 120, 200), 2028: (40, 150, 60)}
@@ -238,13 +243,58 @@ def test_colour_alone_is_a_single_year_and_a_month_alone_gives_no_next_due():
 
 def test_frame_geometry_projects_up_and_the_box():
     frame = {
+        'box_px': [500.0, 100.0, 780.0, 620.0],
         'intrinsics': {'fx': 900.0, 'fy': 900.0, 'cx': 640.0, 'cy': 360.0},
         # Camera 3 m south of the ladder looking north: z forward = +y, x right = +x.
         'camera_pose_map': [[1, 0, 0, 0], [0, 0, 1, -3], [0, -1, 0, 1], [0, 0, 0, 1]],
     }
     roi, up = frame_geometry(frame, {'pose': [0, 0, 1, 0], 'size': [1.0, 0.6, 2.0]})
     assert up == pytest.approx((0.0, -1.0), abs=1e-6)
-    assert roi is not None and roi[0] < 640 < roi[2] and roi[1] < 360 < roi[3]
+    assert roi == (480, 80, 800, 640)
+    assert frame_geometry({}, {'pose': [0, 0, 1, 0]})[0] is None
+
+
+def test_hue_diff_is_circular_and_works_on_arrays():
+    hues = np.array([0.0, 10.0, 170.0, 90.0])
+    assert hue_diff(hues, 175.0).tolist() == [5.0, 15.0, 5.0, 85.0]
+    assert hue_diff(3.0, 178.0) == 5.0
+
+
+def test_a_lying_ladder_gives_no_month_or_digits_but_keeps_the_colour():
+    frame, up = render(90, 6, 2027, 25, seed=1)
+    upright = read_sticker(frame, None, up, SETTINGS)
+    assert upright.month == 6
+    lying = read_sticker(frame, None, up, SETTINGS, lying=True)
+    assert lying.month is None and lying.year_digits is None
+    assert lying.month_reason == 'ladder lies'
+    assert lying.year_colour == 2027
+
+
+def test_tesseract_failures_are_raised_not_read_as_no_text(monkeypatch):
+    import subprocess
+
+    image = np.zeros((20, 40), np.uint8)
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError('tesseract')
+
+    monkeypatch.setattr(subprocess, 'run', missing)
+    with pytest.raises(TesseractError):
+        read_words(image, 'eng')
+
+    def failed(*args, **kwargs):
+        return subprocess.CompletedProcess(args, 1, b'', b'no deu data')
+
+    monkeypatch.setattr(subprocess, 'run', failed)
+    with pytest.raises(TesseractError, match='no deu data'):
+        read_words(image, 'deu')
+
+    def malformed(*args, **kwargs):
+        tsv = b'header\n' + b'\t'.join([b'5'] + [b'0'] * 9 + [b'x', b'ab']) + b'\n'
+        return subprocess.CompletedProcess(args, 0, tsv, b'')
+
+    monkeypatch.setattr(subprocess, 'run', malformed)
+    assert read_words(image, 'eng') == []
 
 
 def test_the_config_block_mirrors_the_defaults():
@@ -261,26 +311,104 @@ def test_the_config_block_mirrors_the_defaults():
     assert {f.name for f in dataclasses.fields(StickerSettings)} == set(block)
 
 
-def test_read_object_writes_next_due_and_its_log(tmp_path):
-    import json
+@pytest.fixture
+def reader(monkeypatch):
+    """The reader module, with stand-ins for the OCR and barcode libraries when not installed."""
+    for name in ('rapidocr', 'zxingcpp'):
+        if importlib.util.find_spec(name) is None:
+            monkeypatch.setitem(sys.modules, name, mock.MagicMock())
+    monkeypatch.delitem(sys.modules, 'sighthound_labels.reader', raising=False)
+    return importlib.import_module('sighthound_labels.reader')
 
-    reader = pytest.importorskip('sighthound_labels.reader')
+
+def test_read_object_writes_next_due_and_its_log(tmp_path, reader):
+    import json
 
     class Engines:
         cfg = {'sticker': {}}
         sticker = SETTINGS
+        unavailable: dict = {}
 
-        def read(self, image, frame):
+        def mark_unavailable(self, engine, error):
+            self.unavailable[engine] = str(error)
+
+        def read(self, image, frame, box_px=None):
             return [], [], []
 
     frames = []
     for i, month in enumerate((6, 6)):
         image, _ = render(90, month, 2027, 0, seed=i)
         cv2.imwrite(str(tmp_path / f'{i:03d}.jpg'), image)
-        frames.append({'id': f'L1-{i:03d}', 'file': f'{i:03d}.jpg'})
+        height, width = image.shape[:2]
+        frames.append(
+            {
+                'id': f'L1-{i:03d}',
+                'file': f'{i:03d}.jpg',
+                'box_px': [0.0, 0.0, float(width), float(height)],
+            }
+        )
+    frames.append({'id': 'L1-009', 'file': '000.jpg'})
     (tmp_path / 'index.json').write_text(json.dumps({'frames': frames}))
     fields = reader.read_object(tmp_path, tmp_path / 'verdict.json', Engines())
     assert fields['next_due']['value'] == '06/2027'
     assert fields['due_month']['status'] == 'confirmed'
     log = json.loads((tmp_path / 'label_log.json').read_text())
     assert log['sticker']['L1-000']['disc']['radius_px'] > 30
+    # A frame with no box for the ladder is not searched: the disc in it may be another's.
+    assert log['sticker']['L1-009'] == {'reason': 'ladder not in view'}
+    assert not list(tmp_path.glob('*.partial'))
+
+    (tmp_path / 'index.json').write_text(json.dumps({'frames': frames[:2], 'flags': ['lying']}))
+    fields = reader.read_object(tmp_path, tmp_path / 'verdict.json', Engines())
+    assert 'due_month' not in fields
+
+
+def test_text_and_barcodes_outside_the_ladders_box_are_not_counted(monkeypatch, reader):
+    class Result:
+        boxes = [
+            np.array([[100, 100], [220, 100], [220, 140], [100, 140]]),
+            np.array([[900, 100], [1020, 100], [1020, 140], [900, 140]]),
+        ]
+        txts = ['Serien-Nr. 105502', 'Serien-Nr. 777']
+        scores = [0.9, 0.9]
+
+    class Corner:
+        def __init__(self, x, y):
+            self.x, self.y = x, y
+
+    class Code:
+        def __init__(self, text, x):
+            self.text, self.valid = text, True
+            self.position = type(
+                'P', (), {'top_left': Corner(x, 50), 'bottom_right': Corner(x + 40, 90)}
+            )()
+
+    monkeypatch.setattr(
+        reader.zxingcpp, 'read_barcodes', lambda image: [Code('4006381333931', 120), Code('x', 950)]
+    )
+    monkeypatch.setattr(reader, 'read_upright', lambda crop, lang: 'tess')
+    engines = reader.Engines.__new__(reader.Engines)
+    engines.cfg = {
+        'box_margin': 0.15,
+        'min_text_px': 20.0,
+        'min_score': 0.6,
+        'upscale': 1.0,
+        'clahe_clip': 2.0,
+        'tesseract_lang': 'deu',
+    }
+    engines.unavailable = {}
+    engines.rapid = lambda image: Result()
+    image = np.full((300, 1200, 3), 255, np.uint8)
+    readings, barcodes, log = engines.read(image, 'L1-001', [50.0, 50.0, 300.0, 200.0])
+    assert [e['counted'] for e in log] == [True, False]
+    assert [e['on_ladder'] for e in log] == [True, False]
+    assert readings[0].lines == ('Serien-Nr. 105502',)
+    assert barcodes == [('4006381333931', 'L1-001')]
+
+
+def test_a_missing_tesseract_is_recorded_once(reader):
+    engines = reader.Engines.__new__(reader.Engines)
+    engines.unavailable = {}
+    engines.mark_unavailable('tesseract', TesseractError('no binary'))
+    engines.mark_unavailable('tesseract', TesseractError('no binary'))
+    assert engines.unavailable == {'tesseract': 'no binary'}

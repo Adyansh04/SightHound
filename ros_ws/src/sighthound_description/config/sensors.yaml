@@ -1,6 +1,6 @@
 # The B2's sensors: which, where (URDF frames) and what they publish, as the real drivers do. The
 # simulator (sim/simulator.py) and the stack read this file, so a topic, frame, intrinsic or mount
-# changes here and nowhere else. The venue's B2 as found on 28 Nov 2026: an RS-Helios 5515, the
+# changes here and nowhere else. The venue's B2 as found: an RS-Helios 5515, the
 # B2's own front and rear optical cameras, and a RealSense D455 on top of the lidar, its mount read
 # from photos. Lengths in metres, angles in degrees.
 sensors:
@@ -14,14 +14,14 @@ sensors:
     # elevation_deg [52.0, -7.0].
     model: rs_helios_5515
     # Each beam's elevation, top first, as the venue's Helios measured them (median per ring in the
-    # robot's bag of 28 Nov 2026): 1.3 deg apart round the horizon, about 3 deg at the bottom. Two
+    # robot's bag): 1.3 deg apart round the horizon, about 3 deg at the bottom. Two
     # values spread the beams evenly between them instead.
     elevation_deg: [14.87, 12.96, 10.86, 8.83, 6.92, 5.42, 3.95, 2.65, 1.32, 0.0, -1.32, -2.65,
                     -3.93, -5.09, -6.48, -7.85, -9.79, -12.75, -15.75, -18.78, -21.63, -24.66,
                     -27.36, -30.42, -33.24, -36.3, -39.12, -42.41, -45.27, -48.19, -50.99, -52.77]
     # The RTX profile, local (scripts/fetch_assets.py); without it Isaac fetches it at start-up.
     usd: isaac/Isaac/Sensors/HESAI/XT32_SD10/HESAI_XT32_SD10.usd
-    # The topic as the robot's rslidar_sdk publishes it (bag of 28 Nov 2026). The robot stamps the
+    # The topic as the robot's rslidar_sdk publishes it (from a bag). The robot stamps the
     # cloud in lidar_link, its origin 0.726 m above the floor, about where the URDF has lidar_link;
     # the simulator stamps it in frame_id, its emitter's frame below, which the stack reads the
     # same way through TF.
@@ -35,7 +35,7 @@ sensors:
   # The robot's cameras: the B2's optical cameras (f_oc_link and r_oc_link, level) and the D455
   # on the lidar (head_link, level), as realsense2_camera names them. The B2's own depth cameras
   # (f_dc_link and r_dc_link) are left out, here and in the simulator: Unitree exposes no stream
-  # of them (B2 docs and the robot's DDS graph, 28 Nov 2026). Depth goes out as 16UC1 in
+  # of them (B2 docs and the robot's DDS graph). Depth goes out as 16UC1 in
   # millimetres with a stereo error: sigma = z^2 * subpixel_px / (fx_px * baseline_m), holes at
   # depth edges and outside [min_m, max_m]; a camera's own depth_noise overrides the profile's
   # keys it names. `robot` is how the robot reads the camera (sighthound_bringup's
@@ -45,7 +45,7 @@ sensors:
   # its driver publishes; fx_px stays the simulator's pinhole.
   cameras:
     # The B2's optical cameras: 1280 x 720 at 15 Hz (Unitree's B2 docs). The front one is
-    # calibrated on the robot (28 Nov 2026: 27 views of the Zivid board, plumb_bob, RMS 0.15 px):
+    # calibrated on the robot (27 views of the Zivid board, plumb_bob, RMS 0.15 px):
     # f 498 px, about 106 x 72 degrees, the image shrunk by its lens 2.6 % at the side edges and
     # 12 % in the corners. The rear one is not calibrated yet: 666 px from Unitree's 110 degrees.
     - {name: front_optical, frame: f_oc_link, namespace: /camera/front_optical, depth: false,
@@ -56,8 +56,8 @@ sensors:
     - {name: rear_optical, frame: r_oc_link, namespace: /camera/rear_optical, depth: false,
        width_px: 1280, height_px: 720, fx_px: 666.0, near_m: 0.05, far_m: 100.0, rate_hz: 15.0,
        robot: {b2_stream: {address: 230.1.1.1, port: 1721}}}
-    # The D455 on the Orin's USB (8086:0b5c) as the organisers' realsense2_camera runs it (bag of
-    # 28 Nov 2026): namespace /camera_depth/head, frames head_link (the depth
+    # The D455 on the Orin's USB (8086:0b5c) as the vendor's realsense2_camera runs it (from a
+    # bag): namespace /camera_depth/head, frames head_link (the depth
     # origin), head_color_optical_frame 59.1 mm to its right; colour fx 643.6 px at 1280 x 720
     # (89.7 deg), a 95 mm baseline, depth from about 0.4 m. Our driver runs with
     # align_depth.enable (sighthound_bringup's robot_sensors.yaml), as the simulator publishes depth

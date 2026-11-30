@@ -48,23 +48,31 @@ holds.
 After each view `<ladder>/index.json` is rewritten from all the ladder's sidecars and its newest
 `/ladders` entry: per frame the side it shows (the camera's bearing against the ladder's long
 side, as the stations are named), the ladder's box in pixels and the share of each height band in
-view, and the flags the review reads (`lying`, `not_confirmed`, `possibly_two`,
-`fit_not_converged`, `height_lower_bound`), and the library model the localizer matched by
-shape (`matched_model`: name, error, margin and its pose in the map; null while it names none,
-and a change rewrites the index). Frames whose box covers under 5 % of the image are
-left out; the `front_optical` frame showing most of the ladder is marked as the overview. When a
-later fit moves a ladder's box on `/ladders` (`index_refresh_m`, `index_refresh_rad`), its index
-is rewritten at once, so the boxes and bands follow the refined fit. `found.json` beside the
-ladders' folders lists every ladder on `/ladders` with its box, so the protocol has a row, not
-inspected, for one the patrol never reached.
+view, the flags the review reads (`lying`, `not_confirmed`, `possibly_two`,
+`fit_not_converged`, `height_lower_bound`, `one_viewpoint`), the views no station served (`gaps`:
+side, top in view, reason), and the library model the localizer matched by shape
+(`matched_model`: name, error, margin and its pose in the map; null while it names none).
+Frames whose box covers under 5 % of the image are left out. A box part nearer than
+`index_near_plane_m` to the camera is cut off, so a close view stays in the index with a partial
+box. A code is listed under the ladder only when it lies at it: placed within
+`index_code_box_margin_m` of the ladder's box, or, with no depth at the code, centred in the
+frame's box grown by `index_code_px_margin`; the sidecar keeps every code. The frame of
+`index_overview_camera` showing most of the ladder is marked as the overview.
+The index is rewritten at once when a later fit moves the ladder's box on `/ladders`
+(`index_refresh_m`, `index_refresh_rad`) or changes its flags, gaps or matched model, so the
+review reads the newest. When the sharpest frame of a burst shows no readable code, the sharpest
+frame that does is the one saved, so its sidecar describes the frame it names. `found.json`
+beside the ladders' folders lists every ladder on `/ladders` with its box and gaps, so the protocol
+has a row, not inspected, for one the patrol never reached. Every file is written in one rename.
+The result's message names a camera that gave no frames or no `camera_info`.
 
 ## Configuration
 
 `config/evidence_recorder.yaml`: the cameras (by sensor profile name; the launch file looks up
 their namespaces in `sighthound_description`'s `config/sensors.yaml`), the burst, JPEG quality,
 where evidence goes, the label codes with the limits that make one readable (pixels per cell
-and skew, from the Phase 0 label sweep in simulation), and the image index's height bands and
-the box share a listed frame needs.
+and skew, from the Phase 0 label sweep in simulation), and the image index's height bands, near plane,
+the box share a listed frame needs, the code margins and the overview camera.
 
 ## Tests
 

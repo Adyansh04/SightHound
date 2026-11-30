@@ -14,6 +14,12 @@
 namespace sighthound_navigation
 {
 
+/// The distance up to which IsGoalNear counts a goal as near by default, in metres.
+inline constexpr double kNearDistanceM = 1.0;
+
+/// What IsGoalBehind counts as close behind by default.
+inline constexpr BehindLimits kBehind{};
+
 /**
  * @brief The robot's pose and the goal's position, both in the global frame.
  */
@@ -99,10 +105,14 @@ public:
     {
         return {
             BT::InputPort<geometry_msgs::msg::PoseStamped>("goal", "The goal"),
-            BT::InputPort<double>("max_distance", 1.2, "Goals further off are walked to, m"),
-            BT::InputPort<double>("min_distance", 0.25, "Goals nearer need no backing, m"),
             BT::InputPort<double>(
-                "min_bearing", 2.0, "How far off the heading a goal is behind, rad"),
+                "max_distance", kBehind.max_distance_m, "Goals further off are walked to, m"),
+            BT::InputPort<double>(
+                "min_distance", kBehind.min_distance_m, "Goals nearer need no backing, m"),
+            BT::InputPort<double>(
+                "min_bearing",
+                kBehind.min_bearing_rad,
+                "How far off the heading a goal is behind, rad"),
             BT::InputPort<std::string>("global_frame", "Global frame"),
             BT::InputPort<std::string>("robot_base_frame", "Robot base frame"),
             BT::OutputPort<double>("back_distance", "Distance to back, m, negative"),
@@ -143,7 +153,7 @@ public:
     {
         return {
             BT::InputPort<geometry_msgs::msg::PoseStamped>("goal", "The goal"),
-            BT::InputPort<double>("max_distance", 1.0, "Goals within this are near, m"),
+            BT::InputPort<double>("max_distance", kNearDistanceM, "Goals within this are near, m"),
             BT::InputPort<std::string>("global_frame", "Global frame"),
             BT::InputPort<std::string>("robot_base_frame", "Robot base frame"),
         };

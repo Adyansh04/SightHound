@@ -7,23 +7,34 @@
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <span>
+#include <stdexcept>
+#include <string>
 
 #include "sighthound_localization/odom_math.hpp"
 
 using sighthound_localization::composePose;
 using sighthound_localization::GroundSplit;
 using sighthound_localization::heightFromFeet;
+using sighthound_localization::ImpliedRates;
+using sighthound_localization::impliedRates;
 using sighthound_localization::invertPose;
+using sighthound_localization::isJump;
 using sighthound_localization::isStale;
+using sighthound_localization::kMinTwistDtS;
 using sighthound_localization::OdometrySource;
 using sighthound_localization::parseOdometrySource;
+using sighthound_localization::PlanarPose;
 using sighthound_localization::PlanarTwist;
 using sighthound_localization::Pose3d;
 using sighthound_localization::Quaternion;
 using sighthound_localization::quaternionToYaw;
+using sighthound_localization::rangeError;
+using sighthound_localization::SourceWatchdog;
 using sighthound_localization::splitGroundProjection;
 using sighthound_localization::tiltFromVertical;
 using sighthound_localization::toBodyTwist;
@@ -37,21 +48,14 @@ constexpr double kTol = 1e-12;
 
 TEST(ParseOdometrySource, AcceptsEveryKnownName)
 {
-    OdometrySource source = OdometrySource::kSportMode;
-    ASSERT_TRUE(parseOdometrySource("ground_truth", source));
-    EXPECT_EQ(source, OdometrySource::kGroundTruth);
-
-    ASSERT_TRUE(parseOdometrySource("fast_lio", source));
-    EXPECT_EQ(source, OdometrySource::kFastLio);
-
-    ASSERT_TRUE(parseOdometrySource("sport_mode", source));
-    EXPECT_EQ(source, OdometrySource::kSportMode);
+    EXPECT_EQ(parseOdometrySource("ground_truth"), OdometrySource::kGroundTruth);
+    EXPECT_EQ(parseOdometrySource("fast_lio"), OdometrySource::kFastLio);
+    EXPECT_EQ(parseOdometrySource("sport_mode"), OdometrySource::kSportMode);
 }
 
-TEST(ParseOdometrySource, RejectsAnythingElseAndLeavesTheOutputAlone)
+TEST(ParseOdometrySource, RejectsAnythingElse)
 {
     // A typo or a retired source name must fail, not fall back to a working source.
-    OdometrySource source = OdometrySource::kGroundTruth;
     for (const char * name :
          {"",
           "sim",
@@ -63,8 +67,7 @@ TEST(ParseOdometrySource, RejectsAnythingElseAndLeavesTheOutputAlone)
           "sportmodestate",
           "sim_sportmode"})
     {
-        EXPECT_FALSE(parseOdometrySource(name, source)) << "accepted " << name;
-        EXPECT_EQ(source, OdometrySource::kGroundTruth);
+        EXPECT_FALSE(parseOdometrySource(name).has_value()) << "accepted " << name;
     }
 }
 
@@ -154,10 +157,114 @@ TEST(IsStale, TreatsTheBoundaryAsFresh)
     EXPECT_TRUE(isStale(0.2000001, 0.2));
 }
 
-TEST(IsStale, NonPositiveTimeoutDisablesTheCheck)
+TEST(IsStale, ANanElapsedTimeIsStale)
 {
-    EXPECT_FALSE(isStale(1e6, 0.0));
-    EXPECT_FALSE(isStale(1e6, -1.0));
+    EXPECT_TRUE(isStale(std::numeric_limits<double>::quiet_NaN(), 0.2));
+}
+
+TEST(SourceWatchdog, RefusesABudgetThatCouldNeverTrip)
+{
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW(SourceWatchdog(0.0, 2.0), std::invalid_argument);
+    EXPECT_THROW(SourceWatchdog(0.5, -1.0), std::invalid_argument);
+    EXPECT_THROW(SourceWatchdog(nan, 2.0), std::invalid_argument);
+    EXPECT_THROW(
+        SourceWatchdog(0.5, std::numeric_limits<double>::infinity()), std::invalid_argument);
+}
+
+TEST(SourceWatchdog, IsStaleUntilTheFirstSample)
+{
+    const SourceWatchdog watchdog(0.5, 2.0);
+    EXPECT_TRUE(watchdog.stale(0.0, 0.0));
+}
+
+TEST(SourceWatchdog, TheSourceBudgetRunsOnRosTimeNotWallTime)
+{
+    // A simulator at a real-time factor of 0.1: a 10 Hz source stamp advances every 1 s of wall
+    // time and 0.1 s of ROS time. Judged on wall time with the 0.5 s budget it would be stale.
+    SourceWatchdog watchdog(0.5, 2.0);
+    double ros_s = 100.0;
+    double wall_s = 0.0;
+    watchdog.onSample(1, ros_s, wall_s);
+    for (std::int64_t stamp = 2; stamp < 20; ++stamp)
+    {
+        ros_s += 0.1;
+        wall_s += 1.0;
+        EXPECT_FALSE(watchdog.stale(ros_s, wall_s)) << "stamp " << stamp;
+        watchdog.onSample(stamp, ros_s, wall_s);
+    }
+}
+
+TEST(SourceWatchdog, TheWallBudgetTripsWhenTheRosClockStops)
+{
+    SourceWatchdog watchdog(0.5, 2.0);
+    watchdog.onSample(1, 100.0, 0.0);
+    EXPECT_FALSE(watchdog.stale(100.0, 1.9));
+    EXPECT_TRUE(watchdog.stale(100.0, 2.1));
+}
+
+TEST(SourceWatchdog, TheSourceBudgetTripsOnRosTime)
+{
+    SourceWatchdog watchdog(0.5, 2.0);
+    watchdog.onSample(1, 100.0, 0.0);
+    EXPECT_FALSE(watchdog.stale(100.4, 0.1));
+    EXPECT_TRUE(watchdog.stale(100.6, 0.1));
+}
+
+TEST(SourceWatchdog, ARepeatedStampDoesNotRestartTheBudgets)
+{
+    SourceWatchdog watchdog(0.5, 2.0);
+    watchdog.onSample(7, 100.0, 0.0);
+    watchdog.onSample(7, 100.4, 0.4);
+    EXPECT_TRUE(watchdog.stale(100.6, 0.6));
+}
+
+TEST(SourceWatchdog, ANewStampIsPublishedOnce)
+{
+    SourceWatchdog watchdog(0.5, 2.0);
+    EXPECT_FALSE(watchdog.hasNewStamp());
+    watchdog.onSample(1, 0.0, 0.0);
+    EXPECT_TRUE(watchdog.hasNewStamp());
+    watchdog.markPublished();
+    watchdog.onSample(1, 0.02, 0.02);
+    EXPECT_FALSE(watchdog.hasNewStamp()) << "a repeated stamp is nothing new";
+    watchdog.onSample(2, 0.1, 0.1);
+    EXPECT_TRUE(watchdog.hasNewStamp());
+}
+
+TEST(JumpFilter, AcceptsAGaitAndRejectsADivergedMatch)
+{
+    const PlanarPose from{0.0, 0.0, 0.0};
+    // 0.04 m in 0.1 s: 0.4 m/s.
+    EXPECT_FALSE(isJump(impliedRates(from, {0.04, 0.0, 0.0}, 0.1), 2.0, 4.0));
+    // 1 m in 0.1 s: 10 m/s.
+    EXPECT_TRUE(isJump(impliedRates(from, {1.0, 0.0, 0.0}, 0.1), 2.0, 4.0));
+    // 3.0 to -3.0 rad is 0.28 rad across the wrap, 2.8 rad/s: no jump.
+    EXPECT_FALSE(isJump(impliedRates({0.0, 0.0, 3.0}, {0.0, 0.0, -3.0}, 0.1), 2.0, 4.0));
+    // 1 rad in 0.1 s: 10 rad/s.
+    EXPECT_TRUE(isJump(impliedRates(from, {0.0, 0.0, 1.0}, 0.1), 2.0, 4.0));
+}
+
+TEST(JumpFilter, ANanPoseIsAJump)
+{
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_TRUE(isJump(impliedRates({0.0, 0.0, 0.0}, {nan, 0.0, 0.0}, 0.1), 2.0, 4.0));
+}
+
+TEST(JumpFilter, ATinyIntervalIsFlooredNotDividedBy)
+{
+    // 1 cm in 1 ns would be 1e7 m/s unfloored; floored at 5 ms it is 2 m/s.
+    const ImpliedRates rates = impliedRates({0.0, 0.0, 0.0}, {0.01, 0.0, 0.0}, 1e-9);
+    EXPECT_NEAR(rates.speed_mps, 0.01 / kMinTwistDtS, 1e-9);
+}
+
+TEST(RangeError, NamesTheParameterOutsideItsRangeOrNan)
+{
+    EXPECT_EQ(rangeError("a", 0.5, 0.0, 1.0), std::nullopt);
+    const auto error = rangeError("wall_timeout_ms", 0.0, 1.0, 600000.0);
+    ASSERT_TRUE(error.has_value());
+    EXPECT_NE(error->find("wall_timeout_ms"), std::string::npos);
+    EXPECT_TRUE(rangeError("a", std::numeric_limits<double>::quiet_NaN(), 0.0, 1.0).has_value());
 }
 
 namespace

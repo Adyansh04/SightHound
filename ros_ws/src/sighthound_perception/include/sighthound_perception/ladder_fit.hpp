@@ -14,18 +14,12 @@
 #include <span>
 #include <vector>
 
+#include "sighthound_perception/footprint.hpp"
+#include "sighthound_perception/geometry.hpp"
 #include "sighthound_perception/stance.hpp"
 
 namespace sighthound_perception
 {
-
-/// A point, m: in the map frame unless a function says otherwise.
-struct Point3
-{
-    float x = 0.0F;
-    float y = 0.0F;
-    float z = 0.0F;
-};
 
 /// The fit's thresholds; ladder_localizer.yaml holds the values and how they were tuned.
 struct FitParams
@@ -95,16 +89,6 @@ struct MaskTop
     bool cut_by_frame = false;  ///< The mask touches the image's top edge: the top is not seen.
 };
 
-/// A rotated rectangle on the floor: the ladder's footprint.
-struct Footprint
-{
-    double x = 0.0;       ///< Centre, map, m.
-    double y = 0.0;       ///< Centre, map, m.
-    double length = 0.0;  ///< Long side, m.
-    double width = 0.0;   ///< Short side, m.
-    double yaw = 0.0;     ///< Heading of the long side, rad, in (-pi, pi].
-};
-
 /// What the views so far say about the ladder.
 struct LadderEstimate
 {
@@ -139,18 +123,6 @@ struct LadderEstimate
  */
 [[nodiscard]] std::optional<Footprint> trimmedFootprint(
     std::span<const std::array<double, 2>> xy, const FitParams & params);
-
-/**
- * @brief A footprint stretched along its long side to cover another box's reach along that side.
- * @details For the keepout of a ladder whose fit has not converged: the first views may miss a
- *          long lying ladder's ends, never its sides, so the footprint keeps its width and heading
- *          and takes the other box's extent along its length.
- *
- * @param[in] fit   The footprint to stretch.
- * @param[in] other The other box (the world model's, of any heading).
- * @return The footprint, longer at either end where @p other reaches further along its long side.
- */
-[[nodiscard]] Footprint stretchAlong(const Footprint & fit, const Footprint & other);
 
 /**
  * @brief The top over the footprint centre: each view's mask-top ray at its closest approach to
@@ -234,12 +206,6 @@ public:
 
     /// The fit's doubts about the ladder: kFlagNotConfirmed and kFlagPossiblyTwo bits, 0 for none.
     [[nodiscard]] std::uint8_t flags() const;
-
-    /// The prior the fit started from.
-    [[nodiscard]] const Prior & prior() const
-    {
-        return prior_;
-    }
 
 private:
     Prior prior_;

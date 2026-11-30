@@ -1,13 +1,14 @@
 # NervROS on the B2 (sighthound): the agent beside the stack, on its ROS graph. Paths are relative to
-# this file. NervROS: ros_ws/src/nervros (the private fork's `sighthound` branch).
+# this file. NervROS: ros_ws/src/nervros (the `sighthound` branch of Adyansh04/nervros). A world's
+# named places and keep-out zones come from its file in sim/config/worlds/ (sim/zones.py).
 
 [robot]
 name = "Unitree B2 quadruped (simulated), on a construction site"
 persona = "site.md"
 
 [ros]
-# The stack's domain (tests/sim/run.sh).
-domain_id = 46
+# The stack's domain: ROS_DOMAIN_ID in .env.sim, .env.robot and .env.orin, and compose.yaml's default.
+domain_id = 0
 interfaces = [
     "/opt/ros/jazzy",
     "../../../sighthound_msgs",
@@ -150,44 +151,6 @@ heartbeat_timeout_s = 2.0
 [mission.checks]
 turn = { skill = "TurnInPlace", degrees = "degrees" }
 
-# site_flat (sim/config/worlds/site_flat.yaml): the map's origin is where the robot started, the
-# world's origin facing +x. Each place keeps about 1 m from the ladders, columns and props.
-[[place]]
-name = "start"
-aliases = ["where you started", "home", "the start"]
-pose = { x = 0.0, y = 0.0, yaw = 0.0 }
-
-[[place]]
-name = "timber_stack"
-aliases = ["the timber stack", "the timber"]
-# 1.3 m south of what lies low by the timber, facing it: nearer, the 1.2 m robot was boxed in.
-pose = { x = 6.0, y = 3.8, yaw = 1.06 }
-
-[[place]]
-name = "north_opening"
-aliases = ["the north opening", "the north doorway"]
-pose = { x = 11.0, y = 6.4, yaw = 1.571 }
-
-[[place]]
-name = "scaffold_tower"
-aliases = ["the scaffold tower", "the scaffold"]
-pose = { x = 16.0, y = 5.0, yaw = 0.0 }
-
-[[place]]
-name = "east_opening"
-aliases = ["the open east side", "the east side"]
-pose = { x = 19.0, y = 0.5, yaw = 0.0 }
-
-[[place]]
-name = "big_bags"
-aliases = ["the big bags", "the material bags"]
-pose = { x = 17.0, y = -3.8, yaw = -1.571 }
-
-[[place]]
-name = "block_pallets"
-aliases = ["the block pallets", "the cement bags"]
-pose = { x = 3.5, y = -5.0, yaw = -1.571 }
-
 [[tool]]
 name = "find_objects"
 kind = "service"
@@ -229,11 +192,13 @@ ros_name = "/inspection/events"
 type = "sighthound_msgs/msg/InspectionEvent"
 description = """One message per view InspectLadder saved: the ladder, the evidence ids of its frames (L3-007, one per camera), the station and posture, and the label codes seen (type, id or text, whether readable, where in the map). kind 1 marks a ladder logged without inspection."""
 
+# What the raw ROS tools may reach. Topics and parameters are left out (an empty list omits the
+# tool): only the adapter commands motion, so the agent publishes no /cmd_vel or posture command
+# and sets no adapter parameter. Goals go to Nav2's navigate_to_pose; the executor's and the
+# adapter's actions are denied by the policy rules above.
 [ros_tools]
-service_call = ["*"]
-action_send = ["*"]
-publish = ["*"]
-param_set = ["*:*"]
+service_call = ["/canopy/*", "/ladders/*"]
+action_send = ["/navigate_to_pose"]
 
 [nav2]
 # The site boundary and keep-out zones go to Nav2's keepout filters (sighthound_navigation's
@@ -252,10 +217,10 @@ nodes = ["canopy", "detector_front_optical", "detector_top_depth", "nervros_exec
 file = "models.toml"
 
 # The ladder review: checklist, verdict rules and prompts in review/ (NervROS's review module is
-# generic). Runs are where the evidence recorder writes them.
+# generic). Runs are where the evidence recorder writes them (data/runs of the repository).
 [review]
 noun = "ladder"
-runs = "/sighthound/data/runs"
+runs = "../../../../../data/runs"
 index = "evidence/{object}/index.json"
 checklist = "review/checklist.toml"
 rules = "review/rules.toml"
@@ -278,7 +243,7 @@ objects = { topic = "/ladders", type = "sighthound_msgs/msg/LadderArray", list =
 found = "evidence/found.json"
 # The simulator's ladders as glTF (assets/ladders/build.py --models): each found ladder is drawn as
 # its closest model at the fitted pose, its defective parts red.
-models = "/sighthound/data/assets/ladders/models"
+models = "../../../../../data/assets/ladders/models"
 markers = "/inspection/markers"
 verdicts = "/inspection/verdicts"
 

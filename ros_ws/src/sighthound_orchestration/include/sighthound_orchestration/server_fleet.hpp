@@ -75,8 +75,6 @@ public:
      * @param discovery How long after the fleet was made servers are still being discovered.
      */
     [[nodiscard]] std::vector<std::string> unreached(std::chrono::duration<double> discovery) const;
-    /// The action names followed, in the order given.
-    [[nodiscard]] std::vector<std::string> names() const;
 
     /// How many servers are followed.
     [[nodiscard]] std::size_t size() const

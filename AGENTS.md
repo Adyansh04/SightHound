@@ -25,8 +25,8 @@ The stack, in layers:
    rules decide.
 8. Output: the JSON protocol, live events, the report.
 
-Modules come into this repository one at a time from the team's pre-hack work: each with its
-config, tests and README, built and tested here, one pull request each.
+A module joins the repository with its config, tests and README, built and tested here, one
+pull request each.
 
 ## Environment
 
@@ -81,7 +81,7 @@ The robot:
 - Only the adapter commands motion, with velocity limits and a watchdog: motion stops when
   commands stop.
 - Posture changes (attitude, body height) only while the robot stands still; ramp, never snap.
-- Nothing runs on the real robot without the team lead's word and an e-stop holder beside it.
+- Nothing runs on the real robot without the operator's go-ahead and an e-stop holder beside it.
   Lowest speed first.
 
 The verdicts:

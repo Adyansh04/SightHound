@@ -11,6 +11,9 @@ ladders:
     local_topic: "/ladders/local"
     vlm_topic: "/ladders/vlm_stance"
     approach_service: "/canopy/get_approach_pose"
+    # s: canopy's reply to an approach request is waited for this long, then the caller is told it
+    # failed (canopy plans in under a second).
+    approach_timeout_s: 10.0
     # The standoff that puts a ladder's top at the top of the look-up posture's view
     # (tests/sim/ladder_scan.py's rule): the front colour camera (URDF f_oc_link) 0.54 m above
     # the floor standing and 0.39 m ahead of the trunk's centre; its highest ray 0.62 rad above
@@ -23,14 +26,14 @@ ladders:
     min_standoff_m: 2.0
     max_standoff_m: 6.0
     # A confirmed ladder object shorter than this along every axis is not listed, m: a fragment
-    # canopy confirmed apart from its ladder, or a false detection. In the site_flat runs of
-    # 15 Nov every such object (0.24 to 0.48 m at most) was one or the other; the sites' ladders
+    # canopy confirmed apart from its ladder, or a false detection. In the simulated runs
+    # every such object (0.24 to 0.48 m at most) was one or the other; the sites' ladders
     # measure 1.36 m or more along their longest axis.
     min_extent_m: 0.5
     # Two tracks of the same library model (the localizer's match) are one ladder when their centres
     # are closer than this share of the narrower footprint's width and their headings agree modulo
-    # pi within duplicate_yaw_rad (rad): the lower id stays, the other is left out of /ladders. 28
-    # Nov venue runs: one 0.6 m wide HACA ladder tracked twice 0.11 and 0.16 m apart, headings
+    # pi within duplicate_yaw_rad (rad): the lower id stays, the other is left out of /ladders. In
+    # venue runs one 0.6 m wide ladder was tracked twice 0.11 and 0.16 m apart, headings
     # equal or a half turn apart; two real ladders cannot stand closer than their width (0.6 m),
     # so 0.5 (0.3 m) separates them with room.
     duplicate_centre_fraction: 0.5
@@ -54,10 +57,12 @@ ladders:
     # much round it is left out until the robot has left the box, m.
     keepout_clear_m: 0.1
     keepout_period_s: 1.0
+    # A ladder left out of the keepout (its stance flickered to upright) keeps what the guard knows
+    # of it for this long, s, so it is not taken for a box that came onto the robot when it returns.
+    keepout_forget_s: 5.0
     # The stations round a ladder (/ladders/viewpoints): 8 bearings at near_gap_m from its footprint
-    # (feet, rungs and labels: tags decode at 0.8-1.5 m from the camera's height, Phase 0; at 1.0 m
-    # L9's AprilTag in site_flat sat about 1.4 m from the camera and read in 1 of 3 inspect gates,
-    # at 0.8 m it read, 17 Nov) and at
+    # (feet, rungs and labels: tags decode at 0.8-1.5 m from the camera's height; a tag at 1.0 m
+    # stood about 1.4 m from the camera and read in 1 of 3 inspections, at 0.8 m it read) and at
     # the standoff rule's top-in-view distance. A station is free when the robot's footprint
     # there, robot_length_m x robot_width_m along the station's heading (Nav2's 1.2 x 0.6 m
     # footprint plus 0.05 m each side; Nav2 keeps the robot clear when it walks there), holds no
@@ -65,18 +70,18 @@ ladders:
     # view_margin_m outside the footprint (past the ladder's own inscribed zone) crosses none above
     # view_max_cost. Fewer free stations than min_stations: the ladder cannot be PASS. Where the
     # footprint is free at every heading too, the robot can turn on the spot (Nav2's spin refuses
-    # a turn that touches an obstacle, and a walk ends with any heading; 20 Nov, site_edges: one
-    # station 0.06 m from a column left the robot 20 deg off its ladder): each view takes such a
+    # a turn that touches an obstacle, and a walk ends with any heading: a station 0.06 m from a
+    # column left the robot 20 deg off its ladder): each view takes such a
     # station first, one without that room only where none has it.
     near_gap_m: 0.8
     # m: a second ring of stations for the near views, further back, taken where the first ring is
-    # blocked: round site_flat's ladders 8 of 16 candidates touched a column, a wall or another
-    # ladder (20 Nov), and a near view from 0.4 m further still sees the feet and rungs.
+    # blocked: round the simulated site's ladders 8 of 16 candidates touched a column, a wall or
+    # another ladder, and a near view from 0.4 m further still sees the feet and rungs.
     outer_gap_m: 1.2
     # Round a ladder whose box no converged local fit has settled (canopy's own, or a fit still
     # moving), the near stations keep this much further back, m. 0.3 m put an AprilTag label at
-    # about 1.5 m from the camera, the edge of its read range (L9 in site_flat read at 3.04 px a
-    # cell in one inspect gate, missed in the next, 17 Nov).
+    # about 1.5 m from the camera, the edge of its read range (a tag at 3.04 px a cell read in
+    # one inspection and was missed in the next).
     unsure_gap_m: 0.15
     robot_length_m: 1.3
     robot_width_m: 0.7
@@ -89,14 +94,14 @@ ladders:
     # cost, which Nav2's NavFn does not cross), unknown cells as unknown_is_free says. The walk
     # starts from every free cell within reach_start_m (a robot backed against a wall stands in
     # its inflation); a candidate counts as reached when a cell within reach_tolerance_m is. A
-    # candidate it cannot walk to is dropped as "no way in", where a walk there used to fail after
-    # Nav2's retries (up to about 3 min, 20 Nov); the shortest walk picks the first station.
+    # candidate it cannot walk to is dropped as "no way in", since a walk there fails only after
+    # Nav2's retries (up to about 3 min); the shortest walk picks the first station.
     reach_check: true
     reach_max_cost: 98
     reach_start_m: 0.5
     reach_tolerance_m: 0.2
     # A ladder in a corner, whose views' 45 deg windows find fewer than fill_to free stations
-    # (L1 in site_edges had one, 20 Nov), still gets fill_to: its missing views take the free
+    # (one ladder had a single free station), still gets fill_to: its missing views take the free
     # candidates farthest from the stations so far, whatever their bearing, one fill_spacing_m
     # (m) from them preferred (0.4 m is the near and outer rings' gap: views that far apart are
     # different photos); a lone free spot gives its views at fill_heading_rad (rad, about 17
@@ -119,12 +124,16 @@ ladders:
     label_swing_rad: 0.35
     # m above the floor: a label lower than this is viewed nose down (look_down), else level and
     # nose up. The D455 sits about 0.77 m up with a 29 deg half field down: a fallen ladder's tag
-    # (0.2 to 0.5 m) and the two-step's (0.44 m) are out of its view 0.5 m away unless it looks down.
+    # (0.2 to 0.5 m) and the two-step's (0.44 m) are out of its view 0.5 m away unless it
+    # looks down.
     label_look_down_below_m: 0.55
+    # A label whose normal (from the model's manifest) is shorter than this is not placed: no close
+    # view of it is planned.
+    label_normal_min: 0.5
     view_margin_m: 0.5
     # m: where the sight line from view_margin_m on to this far outside the box crosses a lethal
-    # cell (a wall close by the ladder: site_edges' L12, 0.3 m from the south wall, took a station
-    # outside the hall, 20 Nov), the station is a view's last choice, not blocked: nearer the box
+    # cell (a wall close by the ladder: one 0.3 m from a wall took a station outside the
+    # hall), the station is a view's last choice, not blocked: nearer the box
     # than this lie the ladder's own points, and an unsettled box can sit off them by more (a
     # leaning ladder lost every station to it the same night).
     view_own_m: 0.2
@@ -134,6 +143,9 @@ ladders:
     # well as the two at its middle. From a near station the front camera (70 deg) sees about
     # 1.5 m of a ladder on the floor, so views every 1.0 m overlap; a 3 m ladder gets 6 stations.
     lying_step_m: 1.0
+    # Stations closer than this to one another count as one spot, m: a plan whose first choices
+    # all sit at one spot is flagged one_viewpoint, which the review turns into NEEDS_REVIEW.
+    one_viewpoint_m: 0.05
     # ids_file, where the ids (L1, L2, ...) are kept, one "<canopy object> <id>" line each, so a
     # restarted index keeps every ladder's id and its evidence folder, is not set here: the launch
     # file sets it to <world_dir>/ladder_ids.txt, and a value here, given for this node by name,

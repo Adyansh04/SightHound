@@ -8,7 +8,7 @@ bt_navigator:
     robot_base_frame: base_footprint
     # Matches AMCL. A mismatch surfaces as an intermittent TF flake rather than an error.
     transform_tolerance: 1.0
-    # controller_server gets its odometry through a remap in nav2.launch.py instead.
+    # controller_server gets its odometry through a remap in navigation.launch.py instead.
     odom_topic: /odom
     # Through poses: NervROS's route walk, one goal through several places.
     navigators: ["navigate_to_pose", "navigate_through_poses"]
@@ -18,7 +18,7 @@ bt_navigator:
       plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
     navigate_through_poses:
       plugin: "nav2_bt_navigator::NavigateThroughPosesNavigator"
-    # The tree paths are set by nav2.launch.py. Never write a find-pkg-share substitution in
+    # The tree paths are set by navigation.launch.py. Never write a find-pkg-share substitution in
     # this file, even in a comment: ParameterFile(allow_substs=True) expands comments too.
     bt_loop_duration: 10
     default_server_timeout: 20
@@ -89,7 +89,7 @@ controller_server:
       # rad: turn in place when the path leaves the heading by more than 1.2 (69 deg), until
       # within 0.3 (17 deg); smaller errors are steered out while walking. A disengage band of
       # 0.15 rad sat inside the gait's coast on a turn, so the shim turned back and forth; at 0.8,
-      # most of a run's quick turn reversals came as a walk turned onto its path (16 Nov).
+      # most of a run's quick turn reversals came as a walk turned onto its path.
       angular_dist_threshold: 1.2
       angular_disengage_threshold: 0.3
       forward_sampling_distance: 0.6
@@ -100,7 +100,7 @@ controller_server:
       closed_loop: false
       # rad/s, under the adapter's vyaw_max_rps (0.6): switching from walking to a turn on the
       # spot, the simulated gait yawed at 1.3 rad/s for a 0.5 command and the controller reversed
-      # within 0.5 s (site_flat, 16 Nov). Slower turns overshoot less.
+      # within 0.5 s. Slower turns overshoot less.
       rotate_to_heading_angular_vel: 0.4
       # rad/s^2, for the shim's and RPP's turns: a turn slows over its last 0.13 rad. At 10 (no
       # slowing) a walk ended 12 to 29 deg past its goal heading, as the gait lags the stop; at
@@ -137,21 +137,21 @@ controller_server:
       transform_tolerance: 1.0
 
     # The last metre: RotationShim around holonomic DWB, which steps sideways where the path
-    # does. Tuned on the 6-goal benchmark (tests/sim/nav_gate.py, static map, 19 Nov) where this
+    # does. Tuned on the 6-goal benchmark (tests/sim/nav_gate.py, static map) where this
     # pair alone ended within 0.3 to 4.6 deg of the goal heading; RPP ended up to 11 deg off.
     Align:
       plugin: "nav2_rotation_shim_controller::RotationShimController"
       primary_controller: "dwb_core::DWBLocalPlanner"
       # rad: past pi, so the shim never turns toward the path: DWB steps sideways to a goal off
       # the heading instead. At 1.2 it turned 90-120 deg to face the 0.2 m left after a backing
-      # and turned back (18-20 s for a goal 0.6-1.0 m behind, 22 Nov); past pi the 6-goal
+      # and turned back (18-20 s for a goal 0.6-1.0 m behind); past pi the 6-goal
       # benchmark took 288.6 s against 301.1 s, heading error max 9.0 against 13.4 deg.
       angular_dist_threshold: 3.2
       angular_disengage_threshold: 0.3
       forward_sampling_distance: 0.6
       # DWB's own RotateToGoal (stateful) makes the last turn: the shim's took over only inside the
       # goal's 0.2 m, the gait crept out of it turning in place, DWB pulled it back, and they swapped
-      # for 40-70 s (22 Nov benches); without it the benches had no such hunt, ending within the
+      # for 40-70 s; without it the benchmark had no such hunt, ending within the
       # goal checker's heading tolerance rather than on the heading.
       rotate_to_goal_heading: false
       closed_loop: false
@@ -329,10 +329,10 @@ local_costmap:
           # Attitude error times range is height error; past 3 m floor returns start crossing
           # min_obstacle_height. See the README.
           obstacle_max_range: 3.0
-          # m from the lidar: the robot's own head and legs stay off the costmap if the body box
-          # misses them. Nearer obstacles, up to 0.34 m beyond the front edge, are the collision
+          # m from the lidar: the robot's own head and legs, and cables lying round it, stay off
+          # the costmap. Nearer obstacles, up to 0.74 m beyond the front edge, are the collision
           # monitor's (no minimum range).
-          obstacle_min_range: 0.6
+          obstacle_min_range: 1.0
         # Clearing only, with the floor: a source raytraces only to its own points inside its height
         # band, so with `lidar` alone no ray reached the floor and marks near the robot below the
         # LiDAR never cleared.
@@ -435,7 +435,7 @@ global_costmap:
           raytrace_max_range: 6.0
           raytrace_min_range: 0.0
           obstacle_max_range: 3.0
-          obstacle_min_range: 0.6
+          obstacle_min_range: 1.0
         lidar_clear:
           topic: /lidar/points
           data_type: "PointCloud2"
@@ -455,7 +455,7 @@ global_costmap:
         plugin: "nav2_costmap_2d::InflationLayer"
         # Gentler and wider than the local costmap's, so the planner keeps the 1.2 m body centred
         # between obstacles: paths that brushed ladders at the inflation's edge had the controller
-        # stop on "collision ahead" for minutes between two of them (site_flat, 15 Nov).
+        # stop on "collision ahead" for minutes between two of them.
         cost_scaling_factor: 2.5
         # m: past the footprint's circumscribed radius (0.67 m).
         inflation_radius: 1.1
@@ -524,8 +524,8 @@ collision_monitor:
     body:
       # The costmaps' footprint, m (the B2's 1.1 x 0.5 m body with 5 cm round it). Any larger and
       # the controllers, which plan with the footprint, park the robot with points inside the
-      # polygon; points inside at rest stop every motion, backing out too (it stood 8 min by the
-      # site_flat timber, 20 Nov).
+      # polygon; points inside at rest stop every motion, backing out too (it stood 8 min by a
+      # timber beam).
       type: polygon
       points: "[[0.60, 0.30], [0.60, -0.30], [-0.60, -0.30], [-0.60, 0.30]]"
       action_type: approach

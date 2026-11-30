@@ -10,27 +10,10 @@
 #include <string>
 #include <vector>
 
-#include "sighthound_perception/ladder_fit.hpp"
+#include "sighthound_perception/footprint.hpp"
 
 namespace sighthound_perception
 {
-
-/**
- * @brief Whether a rotated rectangle on the floor holds a point.
- * @param[in] rect The rectangle.
- * @param[in] x    The point, map, m.
- * @param[in] y    The point, map, m.
- * @return True inside or on its edge.
- */
-[[nodiscard]] bool contains(const Footprint & rect, double x, double y);
-
-/**
- * @brief Whether two rotated rectangles on the floor overlap (separating axes).
- * @param[in] a One rectangle.
- * @param[in] b The other.
- * @return True when they share any area or touch.
- */
-[[nodiscard]] bool overlaps(const Footprint & a, const Footprint & b);
 
 /**
  * @class KeepoutGuard
@@ -46,6 +29,14 @@ class KeepoutGuard
 {
 public:
     /**
+     * @brief A guard that forgets a ladder only after it has been left out for a while.
+     * @param[in] forget_after_s How long a ladder may be absent from keepOnly() before its box
+     *                           and exemption are forgotten, s: a ladder whose stance flickers
+     *                           keeps what the guard knows of it.
+     */
+    explicit KeepoutGuard(double forget_after_s) : forget_after_s_(forget_after_s) {}
+
+    /**
      * @brief The points of a ladder's keepout to publish.
      * @param[in] id     The ladder's id on /ladders.
      * @param[in] box    Its keepout box, margin included.
@@ -60,14 +51,17 @@ public:
         const std::optional<Footprint> & robot);
 
     /**
-     * @brief Forgets every ladder but these, such as one now known to stand.
-     * @param[in] ids The ladders still covered.
+     * @brief Forgets the ladders that have been absent from @p ids for the forget time.
+     * @param[in] ids   The ladders covered now.
+     * @param[in] now_s The time now, s.
      */
-    void keepOnly(const std::vector<std::string> & ids);
+    void keepOnly(const std::vector<std::string> & ids, double now_s);
 
 private:
-    std::map<std::string, Footprint> last_box_;  ///< The box published last, per ladder.
-    std::map<std::string, Footprint> exempt_;    ///< The robot's footprint when its box came on.
+    std::map<std::string, Footprint> last_box_;   ///< The box published last, per ladder.
+    std::map<std::string, Footprint> exempt_;     ///< The robot's footprint when its box came on.
+    std::map<std::string, double> absent_since_;  ///< Per ladder not covered, since when, s.
+    double forget_after_s_;
 };
 
 }  // namespace sighthound_perception

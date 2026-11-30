@@ -2,7 +2,7 @@
 # ladder_localizer (on its local fit): r = height / longest floor side. Upright at
 # r >= upright_ratio; lying at r <= lying_ratio when no taller than lying_max_height_m and at least
 # lying_min_length_m long (a half-seen standing ladder is low and short: unknown, never lying);
-# unknown otherwise, and the patrol visits it. Tuned in the simulator (Phase 0, 16 Nov 2026): never
+# unknown otherwise, and the patrol visits it. Tuned in the simulator: never
 # wrong over 44 of canopy's boxes in four runs and about 1000 local fits from the B2's own sensors
 # and SAM 3.1's masks, lying ladders flat, on their side and folded included.
 /**:

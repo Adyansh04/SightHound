@@ -18,9 +18,16 @@ semantic_masks:
     period_s: 0.3
     # Every 4th pixel: 212 x 120 cells of an 848 x 480 image, a few centimetres a cell at 2 m.
     stride_px: 4
+    # m: the D455's nearest depth.
     min_range_m: 0.4
     # m: past this the stereo depth is too coarse to place a class on the floor.
     max_range_m: 3.0
+    # s: a request SAM 3.1 has not answered by then is given up, so a restarted server does not
+    # leave a camera waiting; a frame takes about 0.15 s.
+    segment_timeout_s: 10.0
+    # Depth images kept per camera to find the one with a colour image's stamp: at 15 Hz about half
+    # a second, more than the pipeline's delay.
+    depth_history: 8
     segment_service: "/segment_objects"
     color_topic: "color/image_raw"
     depth_topic: "aligned_depth_to_color/image_raw"

@@ -1,6 +1,6 @@
 """Tests of the ladder dataset's stations, by the inspection's rule, on synthetic maps.
 
-    python3 -m pytest tests/sim/test_ladder_dataset.py   # in the stack container (rclpy imports)
+python3 -m pytest tests/sim/test_ladder_dataset.py   # in the stack container (rclpy imports)
 """
 
 from __future__ import annotations
@@ -9,15 +9,18 @@ import math
 
 import numpy as np
 import pytest
-from nav_msgs.msg import OccupancyGrid
-
 from ladder_dataset import OFF_MAP, MapLookup, gt_stations, station_rule, true_box_px
+from nav_msgs.msg import OccupancyGrid
 
 RULE = station_rule()
 STEP_M = 0.025
 #: A step ladder at the origin, 0.9 m deep along x, 0.5 m wide, 2 m tall, climbed from +x.
-UPRIGHT = {'id': 'L1', 'face_deg': 0.0, 'box_m': [[-0.45, -0.25, 0.0], [0.45, 0.25, 2.0]],
-           'footprint': {'xy': [0.0, 0.0], 'yaw_deg': 0.0, 'length_m': 0.9, 'width_m': 0.5}}
+UPRIGHT = {
+    'id': 'L1',
+    'face_deg': 0.0,
+    'box_m': [[-0.45, -0.25, 0.0], [0.45, 0.25, 2.0]],
+    'footprint': {'xy': [0.0, 0.0], 'yaw_deg': 0.0, 'length_m': 0.9, 'width_m': 0.5},
+}
 
 
 def open_floor(points: np.ndarray) -> np.ndarray:
@@ -49,8 +52,12 @@ def test_wall_behind_drops_the_back_station_only() -> None:
 
 
 def test_lying_ladder_gets_both_long_sides() -> None:
-    lying = dict(UPRIGHT, face_deg=None, box_m=[[-1.0, -0.25, 0.0], [1.0, 0.25, 0.15]],
-                 footprint={'xy': [0.0, 0.0], 'yaw_deg': 0.0, 'length_m': 2.0, 'width_m': 0.5})
+    lying = dict(
+        UPRIGHT,
+        face_deg=None,
+        box_m=[[-1.0, -0.25, 0.0], [1.0, 0.25, 0.15]],
+        footprint={'xy': [0.0, 0.0], 'yaw_deg': 0.0, 'length_m': 2.0, 'width_m': 0.5},
+    )
     stations, _ = gt_stations(lying, open_floor, RULE, STEP_M)
     assert [s['role'] for s in stations] == ['left', 'right']
     assert [s['postures'] for s in stations] == [['neutral', 'look_down']] * 2
@@ -62,8 +69,15 @@ def camera_looking_along_x(x_m: float) -> dict:
     world_from_camera = np.eye(4)
     world_from_camera[:3, :3] = [[0, 0, 1], [-1, 0, 0], [0, -1, 0]]
     world_from_camera[:3, 3] = [x_m, 0.0, 1.0]
-    return {'fx': 400.0, 'fy': 400.0, 'cx': 320.0, 'cy': 240.0, 'width': 640, 'height': 480,
-            'world_from_camera': world_from_camera.tolist()}
+    return {
+        'fx': 400.0,
+        'fy': 400.0,
+        'cx': 320.0,
+        'cy': 240.0,
+        'width': 640,
+        'height': 480,
+        'world_from_camera': world_from_camera.tolist(),
+    }
 
 
 def test_true_box_is_clipped_to_the_image_close_up_and_none_out_of_view() -> None:

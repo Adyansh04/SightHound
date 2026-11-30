@@ -7,7 +7,9 @@ A world file (config/worlds/<name>.yaml) lists:
 - ``props``: third-party USD models (assets/manifest.yaml), placed and made static colliders
   (``approximation: keep`` leaves the colliders a model brings, as a building's; ``light_scale``
   multiplies the intensity of the lights it brings, the dome apart; ``static`` makes its rigid
-  bodies kinematic; ``mounted`` exempts it from the floating check);
+  bodies kinematic; ``mounted`` exempts it from the floating check); a prop or ladder whose file is
+  missing
+  stops the build unless it has ``required: false``;
 - ``ladders``: the ladder USDs the Blender factory builds (assets/ladders), each with its true
   condition, published as ground truth on ``/sim/ladders``;
 - ``light``: an HDRI dome and a sun.
@@ -27,15 +29,18 @@ import struct
 from pathlib import Path
 
 import numpy as np
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, Vt
-
 from footprint import footprint
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, Vt
 
 log = logging.getLogger('sim.world')
 
 #: Texture maps of a material, by the shader input they feed and their colour space.
-MAPS = {'diffuse': ('diffuseColor', 'sRGB'), 'roughness': ('roughness', 'raw'),
-        'normal': ('normal', 'raw'), 'metallic': ('metallic', 'raw')}
+MAPS = {
+    'diffuse': ('diffuseColor', 'sRGB'),
+    'roughness': ('roughness', 'raw'),
+    'normal': ('normal', 'raw'),
+    'metallic': ('metallic', 'raw'),
+}
 
 
 def _fix_textures(root: Usd.Prim, usd: Path) -> None:
@@ -148,14 +153,16 @@ def box_mesh(stage: Usd.Stage, path: str, size, tile_m: float) -> Usd.Prim:
     mesh.CreateNormalsAttr(Vt.Vec3fArray([Gf.Vec3f(*n) for n in normals]))
     mesh.SetNormalsInterpolation('faceVarying')
     mesh.CreateSubdivisionSchemeAttr('none')
-    primvar = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar('st', Sdf.ValueTypeNames.TexCoord2fArray,
-                                                      UsdGeom.Tokens.faceVarying)
+    primvar = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
+        'st', Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.faceVarying
+    )
     primvar.Set(Vt.Vec2fArray([Gf.Vec2f(*uv) for uv in uvs]))
     return mesh.GetPrim()
 
 
-def heightfield_mesh(stage: Usd.Stage, path: str, heights: np.ndarray, cell_m: float,
-                     origin_xy, tile_m: float) -> Usd.Prim:
+def heightfield_mesh(
+    stage: Usd.Stage, path: str, heights: np.ndarray, cell_m: float, origin_xy, tile_m: float
+) -> Usd.Prim:
     """Define a terrain mesh over a height grid, UVs repeating every tile_m metres."""
     rows, cols = heights.shape
     ys, xs = np.mgrid[0:rows, 0:cols]
@@ -166,13 +173,15 @@ def heightfield_mesh(stage: Usd.Stage, path: str, heights: np.ndarray, cell_m: f
     quads = np.stack([idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1]], axis=-1)
     mesh = UsdGeom.Mesh.Define(stage, Sdf.Path(path))
     mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(points.astype(np.float32)))
-    mesh.CreateFaceVertexCountsAttr(Vt.IntArray.FromNumpy(np.full(quads.shape[0] * quads.shape[1],
-                                                                  4, dtype=np.int32)))
+    mesh.CreateFaceVertexCountsAttr(
+        Vt.IntArray.FromNumpy(np.full(quads.shape[0] * quads.shape[1], 4, dtype=np.int32))
+    )
     mesh.CreateFaceVertexIndicesAttr(Vt.IntArray.FromNumpy(quads.reshape(-1).astype(np.int32)))
     mesh.CreateSubdivisionSchemeAttr('none')
     uv = np.stack([x / tile_m, y / tile_m], axis=-1).reshape(-1, 2).astype(np.float32)
-    primvar = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar('st', Sdf.ValueTypeNames.TexCoord2fArray,
-                                                      UsdGeom.Tokens.vertex)
+    primvar = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar(
+        'st', Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex
+    )
     primvar.Set(Vt.Vec2fArray.FromNumpy(uv))
     return mesh.GetPrim()
 
@@ -221,14 +230,21 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
     approximation = 'convexHull'
     if ground['type'] == 'slab':
         prim = box_mesh(stage, '/World/Ground', [*ground['size'], 0.3], ground.get('tile_m', 2.0))
-        _xform(prim, [ground.get('centre', [0, 0])[0], ground.get('centre', [0, 0])[1],
-                      float(ground.get('slab_top_m', level_m)) - 0.15])
+        _xform(
+            prim,
+            [
+                ground.get('centre', [0, 0])[0],
+                ground.get('centre', [0, 0])[1],
+                float(ground.get('slab_top_m', level_m)) - 0.15,
+            ],
+        )
     else:
         import terrain
 
         heights, cell_m, origin = terrain.generate(ground)
-        prim = heightfield_mesh(stage, '/World/Ground', heights, cell_m, origin,
-                                ground.get('tile_m', 2.0))
+        prim = heightfield_mesh(
+            stage, '/World/Ground', heights, cell_m, origin, ground.get('tile_m', 2.0)
+        )
         ground_at = _sampler(heights, cell_m, origin)
         approximation = 'none'
     _bind(prim, mats[ground['material']])
@@ -237,8 +253,9 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
     api = UsdPhysics.MaterialAPI.Apply(physics.GetPrim())
     api.CreateStaticFrictionAttr(float(ground.get('friction', 0.9)))
     api.CreateDynamicFrictionAttr(float(ground.get('friction', 0.9)))
-    UsdShade.MaterialBindingAPI.Apply(prim).Bind(physics, UsdShade.Tokens.weakerThanDescendants,
-                                                 'physics')
+    UsdShade.MaterialBindingAPI.Apply(prim).Bind(
+        physics, UsdShade.Tokens.weakerThanDescendants, 'physics'
+    )
     for box in cfg.get('boxes', []):
         size = np.asarray(box['size'], dtype=float)
         centre = np.asarray(box['centre'], dtype=float)
@@ -247,10 +264,16 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
             # A box standing on the ground reaches down to the lowest ground under it: on uneven
             # ground a gap would show under its lower side.
             yaw = math.radians(box.get('rpy', (0, 0, 0))[2])
-            u, v = np.meshgrid(np.linspace(-0.5, 0.5, 9) * size[0], np.linspace(-0.5, 0.5, 9) * size[1])
-            low = min(ground_at(centre[0] + a * math.cos(yaw) - b * math.sin(yaw),
-                                centre[1] + a * math.sin(yaw) + b * math.cos(yaw))
-                      for a, b in zip(u.ravel(), v.ravel()))
+            u, v = np.meshgrid(
+                np.linspace(-0.5, 0.5, 9) * size[0], np.linspace(-0.5, 0.5, 9) * size[1]
+            )
+            low = min(
+                ground_at(
+                    centre[0] + a * math.cos(yaw) - b * math.sin(yaw),
+                    centre[1] + a * math.sin(yaw) + b * math.cos(yaw),
+                )
+                for a, b in zip(u.ravel(), v.ravel())
+            )
             size[2] += ground_m - low
             centre[2] -= (ground_m - low) / 2
         centre[2] += ground_m
@@ -278,7 +301,9 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
     for prop in cfg.get('props', []):
         usd = assets / prop['usd']
         if not usd.is_file():
-            log.warning('Prop %s missing (%s): skipped', prop['name'], usd)
+            if prop.get('required', True):
+                raise FileNotFoundError(f'Prop {prop["name"]} missing: {usd}')
+            log.warning('Optional prop %s missing (%s): skipped', prop['name'], usd)
             continue
         prim = stage.DefinePrim(Sdf.Path(f'/World/Props/{prop["name"]}'), 'Xform')
         prim.GetReferences().AddReference(str(usd))
@@ -323,7 +348,9 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
             xyz[:2] += rng.uniform(-jitter['xy_m'], jitter['xy_m'], 2)
             rpy[2] += rng.uniform(-jitter['yaw_deg'], jitter['yaw_deg'])
         if not usd.is_file():
-            log.warning('Ladder %s missing (%s): skipped', ladder['id'], usd)
+            if ladder.get('required', True):
+                raise FileNotFoundError(f'Ladder {ladder["id"]} missing: {usd}')
+            log.warning('Optional ladder %s missing (%s): skipped', ladder['id'], usd)
             continue
         face = climb_bearing_deg(rpy)
         xyz[2] += ground_at(*xyz[:2])
@@ -338,8 +365,11 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
         _bind_label(stage, prim, ladder, assets)
         label = _label_pose(prim) if ladder.get('label', 'valid') != 'missing' else None
         purposes = [UsdGeom.Tokens.default_, UsdGeom.Tokens.render]
-        box = UsdGeom.BBoxCache(Usd.TimeCode.Default(), purposes).ComputeWorldBound(prim) \
+        box = (
+            UsdGeom.BBoxCache(Usd.TimeCode.Default(), purposes)
+            .ComputeWorldBound(prim)
             .ComputeAlignedRange()
+        )
         # The footprint from the ladder's own vertices in the world (its label left out): bounds
         # composed through the assets' up-axis fixes came out too large.
         xforms = UsdGeom.XformCache(Usd.TimeCode.Default())
@@ -350,24 +380,42 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
                 points = np.asarray(UsdGeom.Mesh(part).GetPointsAttr().Get() or [], dtype=float)
                 if len(points):
                     parts.append(points @ m[:3, :3] + m[3, :3])
-        corners = (np.concatenate(parts)[:, :2] if parts else
-                   np.array([[x, y] for x in (box.GetMin()[0], box.GetMax()[0])
-                             for y in (box.GetMin()[1], box.GetMax()[1])]))
-        truth.append({
-            'id': ladder['id'], 'type': ladder['type'], 'usd': ladder['usd'],
-            'xyz': [round(float(v), 3) for v in xyz], 'yaw_deg': round(float(rpy[2]), 1),
-            'face_deg': face,
-            'placement': ladder.get('placement', ''), 'defects': ladder.get('defects', []),
-            'label': ladder.get('label', 'valid'), 'marker': ladder.get('marker', 'none'),
-            'plate': ladder.get('plate'),
-            'expected': ladder.get('expected', 'PASS'),
-            'label_xyz': label and label[0], 'label_facing_deg': label and label[1],
-            # The world-aligned box around the ladder, m: [min x y z, max x y z].
-            'box_m': [[round(float(v), 3) for v in box.GetMin()],
-                      [round(float(v), 3) for v in box.GetMax()]],
-            # The ladder's own box seen from above: centre, sides and the long side's heading.
-            'footprint': footprint(corners),
-        })
+        corners = (
+            np.concatenate(parts)[:, :2]
+            if parts
+            else np.array(
+                [
+                    [x, y]
+                    for x in (box.GetMin()[0], box.GetMax()[0])
+                    for y in (box.GetMin()[1], box.GetMax()[1])
+                ]
+            )
+        )
+        truth.append(
+            {
+                'id': ladder['id'],
+                'type': ladder['type'],
+                'usd': ladder['usd'],
+                'xyz': [round(float(v), 3) for v in xyz],
+                'yaw_deg': round(float(rpy[2]), 1),
+                'face_deg': face,
+                'placement': ladder.get('placement', ''),
+                'defects': ladder.get('defects', []),
+                'label': ladder.get('label', 'valid'),
+                'marker': ladder.get('marker', 'none'),
+                'plate': ladder.get('plate'),
+                'expected': ladder.get('expected', 'PASS'),
+                'label_xyz': label and label[0],
+                'label_facing_deg': label and label[1],
+                # The world-aligned box around the ladder, m: [min x y z, max x y z].
+                'box_m': [
+                    [round(float(v), 3) for v in box.GetMin()],
+                    [round(float(v), 3) for v in box.GetMax()],
+                ],
+                # The ladder's own box seen from above: centre, sides and the long side's heading.
+                'footprint': footprint(corners),
+            }
+        )
     light = cfg['light']
     dome = UsdLux.DomeLight.Define(stage, Sdf.Path('/World/Light/Dome'))
     dome.CreateIntensityAttr(float(light['dome_intensity']))
@@ -392,9 +440,14 @@ def build(stage: Usd.Stage, cfg: dict, assets: Path, seed: int | None) -> list[d
         rect.CreateIntensityAttr(float(lamp['intensity']))
         rect.CreateColorAttr(Gf.Vec3f(*lamp.get('colour', (1.0, 0.95, 0.85))))
         _xform(rect.GetPrim(), lamp['xyz'], lamp['rpy_deg'])
-    log.info('World %s: %d boxes, %d tubes, %d props, %d ladders', cfg['name'],
-             len(cfg.get('boxes', [])), len(cfg.get('tubes', [])), len(cfg.get('props', [])),
-             len(truth))
+    log.info(
+        'World %s: %d boxes, %d tubes, %d props, %d ladders',
+        cfg['name'],
+        len(cfg.get('boxes', [])),
+        len(cfg.get('tubes', [])),
+        len(cfg.get('props', [])),
+        len(truth),
+    )
     return truth
 
 
@@ -426,8 +479,9 @@ def check_placement(stage: Usd.Stage, cfg: dict, tolerance_m: float = 0.01) -> l
     boxes = []
     # A building prop (a scanned room, collision `approximation: none` or `keep`) holds the
     # ladders: its bounding box says nothing about where its walls are.
-    buildings = {p['name'] for p in cfg.get('props', [])
-                 if p.get('approximation') in ('none', 'keep')}
+    buildings = {
+        p['name'] for p in cfg.get('props', []) if p.get('approximation') in ('none', 'keep')
+    }
     for group, path in (('Site', '/World/Site'), ('Props', '/World/Props')):
         for prim in children(path):
             if group == 'Props' and prim.GetName() in buildings:
@@ -437,15 +491,24 @@ def check_placement(stage: Usd.Stage, cfg: dict, tolerance_m: float = 0.01) -> l
                 continue
             # Row vectors: world = local @ m[:3, :3] + m[3, :3]; a row's length is that axis' scale.
             scale = np.linalg.norm(np.array(box.GetMatrix())[:3, :3], axis=1)
-            boxes.append((group, prim.GetName(), np.array(box.GetInverseMatrix()), scale,
-                          np.array(box.GetRange().GetMin()), np.array(box.GetRange().GetMax())))
+            boxes.append(
+                (
+                    group,
+                    prim.GetName(),
+                    np.array(box.GetInverseMatrix()),
+                    scale,
+                    np.array(box.GetRange().GetMin()),
+                    np.array(box.GetRange().GetMax()),
+                )
+            )
     problems = []
     # Props hung on a wall (`mounted: true`) or set on furniture float by design.
     mounted = {p['name'] for p in cfg.get('props', []) if p.get('mounted')}
     rng = np.random.default_rng(0)
     entries = {lad['id']: lad for lad in cfg.get('ladders', [])}
-    items = ([('Ladder', p) for p in children('/World/Ladders')]
-             + [('Prop', p) for p in children('/World/Props')])
+    items = [('Ladder', p) for p in children('/World/Ladders')] + [
+        ('Prop', p) for p in children('/World/Props')
+    ]
     for kind, item in items:
         # A building has floors of its own at other heights (a sunken courtyard): not checked.
         if kind == 'Prop' and item.GetName() in buildings:
@@ -477,8 +540,13 @@ def check_placement(stage: Usd.Stage, cfg: dict, tolerance_m: float = 0.01) -> l
                 continue
             # Prop bounding boxes are loose: props reaching into props are not reported.
             if kind == 'Ladder' or group == 'Site':
-                inside = np.minimum(pts @ inverse[:3, :3] + inverse[3, :3] - lo,
-                                    hi - (pts @ inverse[:3, :3] + inverse[3, :3])) * scale
+                inside = (
+                    np.minimum(
+                        pts @ inverse[:3, :3] + inverse[3, :3] - lo,
+                        hi - (pts @ inverse[:3, :3] + inverse[3, :3]),
+                    )
+                    * scale
+                )
                 depth = inside.min(axis=1).max()
                 if depth > tolerance_m:
                     problems.append(f'{kind} {name} reaches {depth * 100:.0f} cm into {obstacle}')
@@ -493,10 +561,15 @@ def check_placement(stage: Usd.Stage, cfg: dict, tolerance_m: float = 0.01) -> l
         if lift > 0.03 and support > 0.03 and name not in mounted:
             problems.append(f'{kind} {name} floats {lift * 100:.0f} cm above the ground')
         r, p = np.radians(entries.get(name, {}).get('rpy', (0.0, 0.0, 0.0))[:2])
-        if (kind == 'Ladder' and 0.5 < np.cos(r) * np.cos(p) < np.cos(np.radians(5.0))
-                and gap > 0.03):
-            problems.append(f'Ladder {name} leans on nothing: its upper half is {gap * 100:.0f} cm '
-                            'from the nearest structure or prop')
+        if (
+            kind == 'Ladder'
+            and 0.5 < np.cos(r) * np.cos(p) < np.cos(np.radians(5.0))
+            and gap > 0.03
+        ):
+            problems.append(
+                f'Ladder {name} leans on nothing: its upper half is {gap * 100:.0f} cm '
+                'from the nearest structure or prop'
+            )
     return problems
 
 
@@ -511,8 +584,9 @@ def _surface_points(mesh: UsdGeom.Mesh, rng, spacing_m: float = 0.02) -> np.ndar
     # Fan triangles: (first, k, k + 1) of each face.
     starts = np.concatenate([[0], np.cumsum(counts)[:-1]])
     tri_face = np.repeat(np.arange(len(counts)), np.maximum(counts - 2, 0))
-    k = np.arange(len(tri_face)) - np.repeat(np.cumsum(np.maximum(counts - 2, 0))
-                                               - np.maximum(counts - 2, 0), np.maximum(counts - 2, 0))
+    k = np.arange(len(tri_face)) - np.repeat(
+        np.cumsum(np.maximum(counts - 2, 0)) - np.maximum(counts - 2, 0), np.maximum(counts - 2, 0)
+    )
     a = points[indices[starts[tri_face]]]
     b = points[indices[starts[tri_face] + k + 1]]
     c = points[indices[starts[tri_face] + k + 2]]
@@ -534,10 +608,6 @@ def _ground_tilt_deg(ground_at, x: float, y: float) -> np.ndarray:
     return np.array([math.degrees(math.atan(gy)), -math.degrees(math.atan(gx))])
 
 
-def _flat(_x: float, _y: float) -> float:
-    return 0.0
-
-
 def _level(height_m: float):
     """Return a ground height function for ground at one height (m)."""
     return lambda _x, _y: height_m
@@ -552,8 +622,12 @@ def _sampler(heights: np.ndarray, cell: float, origin):
         fy = np.clip((y - origin[1]) / cell, 0, rows - 1.001)
         i, j = int(fy), int(fx)
         u, v = fx - j, fy - i
-        return float((1 - u) * (1 - v) * heights[i, j] + u * (1 - v) * heights[i, j + 1]
-                     + (1 - u) * v * heights[i + 1, j] + u * v * heights[i + 1, j + 1])
+        return float(
+            (1 - u) * (1 - v) * heights[i, j]
+            + u * (1 - v) * heights[i, j + 1]
+            + (1 - u) * v * heights[i + 1, j]
+            + u * v * heights[i + 1, j + 1]
+        )
 
     return at
 
@@ -576,11 +650,16 @@ def _bind_label(stage: Usd.Stage, ladder_prim: Usd.Prim, ladder: dict, assets: P
     The Blender factory names them ``label*``; the texture is ``labels/<id>_<marker>_<state>.png``
     (assets/markers/make.py), so a different marker or label state is a YAML change. A missing
     label hides the meshes. The label takes its texture's size (10 px per mm) about its centre,
-    moved along its long side by the entry's ``label_shift_m`` (up the part when positive), and the
-    texture's transparent parts are cut out (a plate's sticker and number on the rail).
+    moved along its long side by the entry's ``label_shift_m`` (up the part when positive) and
+    scaled
+    by its ``label_scale``; the texture's transparent parts are cut out (a plate's sticker and
+    number on the rail).
     """
-    labels = [p for p in Usd.PrimRange(ladder_prim) if p.GetName().startswith('label')
-              and p.IsA(UsdGeom.Mesh)]
+    labels = [
+        p
+        for p in Usd.PrimRange(ladder_prim)
+        if p.GetName().startswith('label') and p.IsA(UsdGeom.Mesh)
+    ]
     state = ladder.get('label', 'valid')
     for prim in labels:
         if state == 'missing':
@@ -590,18 +669,26 @@ def _bind_label(stage: Usd.Stage, ladder_prim: Usd.Prim, ladder: dict, assets: P
         if not texture.is_file():
             log.warning('Label texture missing (%s): label left as built', texture)
             continue
-        _fit_label(prim, texture, float(ladder.get('label_shift_m', 0.0)))
+        _fit_label(
+            prim,
+            texture,
+            float(ladder.get('label_shift_m', 0.0)),
+            float(ladder.get('label_scale', 1.0)),
+        )
         _texture(stage, prim, texture, f'label_{ladder["id"]}')
     # The maker's type plate on a stile (``print_plate*``): <id>_typeplate_valid.png when the
     # entry has a ``type_plate``, else hidden.
-    plates = [p for p in Usd.PrimRange(ladder_prim) if p.GetName().startswith('print_plate')
-              and p.IsA(UsdGeom.Mesh)]
+    plates = [
+        p
+        for p in Usd.PrimRange(ladder_prim)
+        if p.GetName().startswith('print_plate') and p.IsA(UsdGeom.Mesh)
+    ]
     for prim in plates:
         texture = assets / 'labels' / f'{ladder["id"]}_typeplate_valid.png'
         if not ladder.get('type_plate') or not texture.is_file():
             UsdGeom.Imageable(prim).MakeInvisible()
             continue
-        _fit_label(prim, texture, 0.0)
+        _fit_label(prim, texture, 0.0, float(ladder.get('label_scale', 1.0)))
         _texture(stage, prim, texture, f'plate_{ladder["id"]}')
 
 
@@ -619,13 +706,16 @@ def _texture(stage: Usd.Stage, prim: Usd.Prim, texture: Path, folder: str) -> No
     tex.CreateInput('file', Sdf.ValueTypeNames.Asset).Set(str(texture))
     tex.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('sRGB')
     tex.CreateInput('st', Sdf.ValueTypeNames.Float2).ConnectToSource(
-        reader.ConnectableAPI(), 'result')
+        reader.ConnectableAPI(), 'result'
+    )
     shader.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(
-        tex.CreateOutput('rgb', Sdf.ValueTypeNames.Float3))
+        tex.CreateOutput('rgb', Sdf.ValueTypeNames.Float3)
+    )
     shader.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(0.45)
     # A texture without alpha reads as opaque.
     shader.CreateInput('opacity', Sdf.ValueTypeNames.Float).ConnectToSource(
-        tex.CreateOutput('a', Sdf.ValueTypeNames.Float))
+        tex.CreateOutput('a', Sdf.ValueTypeNames.Float)
+    )
     shader.CreateInput('opacityThreshold', Sdf.ValueTypeNames.Float).Set(0.5)
     UsdShade.MaterialBindingAPI.Apply(prim).Bind(mat, UsdShade.Tokens.strongerThanDescendants)
 
@@ -634,9 +724,10 @@ def _texture(stage: Usd.Stage, prim: Usd.Prim, texture: Path, folder: str) -> No
 LABEL_PX_PER_M = 10000.0
 
 
-def _fit_label(prim: Usd.Prim, texture: Path, shift_m: float) -> None:
+def _fit_label(prim: Usd.Prim, texture: Path, shift_m: float, scale: float = 1.0) -> None:
     """Resize a label quad about its centre to its texture's size, the long side along the long
-    side at LABEL_PX_PER_M, and move it `shift_m` along its long side (positive up). A quad
+    side at LABEL_PX_PER_M times `scale` (the entry's ``label_scale``: a printed label made
+    bigger than life for a demo), and move it `shift_m` along its long side (positive up). A quad
     already that size and place is left as it is."""
     with texture.open('rb') as f:
         width_px, height_px = struct.unpack('>II', f.read(24)[16:24])
@@ -649,17 +740,23 @@ def _fit_label(prim: Usd.Prim, texture: Path, shift_m: float) -> None:
     centre = points.mean(axis=0)
     edges = [points[order[1]] - points[order[0]], points[order[3]] - points[order[0]]]
     world = [float(np.linalg.norm(e @ m)) for e in edges]
-    target = sorted((width_px / LABEL_PX_PER_M, height_px / LABEL_PX_PER_M))
+    target = sorted((scale * width_px / LABEL_PX_PER_M, scale * height_px / LABEL_PX_PER_M))
     long_first = world[0] >= world[1]
-    gains = [target[1] / world[0], target[0] / world[1]] if long_first else \
-        [target[0] / world[0], target[1] / world[1]]
+    gains = (
+        [target[1] / world[0], target[0] / world[1]]
+        if long_first
+        else [target[0] / world[0], target[1] / world[1]]
+    )
     if all(abs(g - 1.0) < 1e-3 for g in gains) and shift_m == 0.0:
         return
     units = [e / np.linalg.norm(e) for e in edges]
     offsets = points - centre
     along = [offsets @ u for u in units]
-    fitted = centre + offsets + sum((g - 1.0) * a[:, None] * u
-                                    for g, a, u in zip(gains, along, units, strict=True))
+    fitted = (
+        centre
+        + offsets
+        + sum((g - 1.0) * a[:, None] * u for g, a, u in zip(gains, along, units, strict=True))
+    )
     if shift_m:
         long_unit = units[0] if long_first else units[1]
         up = long_unit @ m
@@ -685,8 +782,10 @@ def _label_pose(ladder_prim: Usd.Prim) -> tuple[list[float], float] | None:
         a, b, c = points[np.asarray(mesh.GetFaceVertexIndicesAttr().Get()[:3])]
         # The quad's winding gives its front: the side the label is printed on.
         normal = np.cross(b - a, c - a)
-        return ([round(float(v), 3) for v in points.mean(axis=0)],
-                round(math.degrees(math.atan2(normal[1], normal[0])), 1))
+        return (
+            [round(float(v), 3) for v in points.mean(axis=0)],
+            round(math.degrees(math.atan2(normal[1], normal[0])), 1),
+        )
     return None
 
 
@@ -699,9 +798,13 @@ def climb_bearing_deg(rpy_deg) -> float | None:
     """
     r, p, y = np.radians(rpy_deg)
     # The ladder's local z in the world: Rz(y) Ry(p) Rx(r) e_z.
-    up = np.array([np.cos(y) * np.sin(p) * np.cos(r) + np.sin(y) * np.sin(r),
-                   np.sin(y) * np.sin(p) * np.cos(r) - np.cos(y) * np.sin(r),
-                   np.cos(p) * np.cos(r)])
+    up = np.array(
+        [
+            np.cos(y) * np.sin(p) * np.cos(r) + np.sin(y) * np.sin(r),
+            np.sin(y) * np.sin(p) * np.cos(r) - np.cos(y) * np.sin(r),
+            np.cos(p) * np.cos(r),
+        ]
+    )
     if up[2] < 0.5:
         return None
     if np.hypot(up[0], up[1]) > np.sin(np.radians(5.0)):
@@ -712,8 +815,3 @@ def climb_bearing_deg(rpy_deg) -> float | None:
 def truth_json(truth: list[dict]) -> str:
     """Return the ladders' ground truth as the JSON /sim/ladders carries."""
     return json.dumps({'frame_id': 'world', 'ladders': truth})
-
-
-def yaw_quat_wxyz(yaw_rad: float) -> np.ndarray:
-    """Return the quaternion (w, x, y, z) of a rotation about z."""
-    return np.array([math.cos(yaw_rad / 2.0), 0.0, 0.0, math.sin(yaw_rad / 2.0)])

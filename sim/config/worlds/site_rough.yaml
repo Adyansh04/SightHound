@@ -101,7 +101,7 @@ props:
 ladder_jitter: {xy_m: 0.4, yaw_deg: 15.0}
 ladders:
   - {id: R1, type: leaning_alu_12, usd: ladders/leaning_alu_12.usd, xyz: [-5.0, 11.29, 0.0], rpy: [0, 18, 90],
-     placement: leaning on the scaffold, feet on soil, jitter: false, defects: [], label: valid,
+     placement: 'leaning on the scaffold, feet on soil', jitter: false, defects: [], label: valid,
      marker: apriltag, expected: PASS}
   - {id: R2, type: step_alu_5, usd: ladders/step_alu_5.usd, xyz: [8.0, 4.6, 0.0], rpy: [0, 0, 10],
      placement: open on a mound's slope, align: terrain, defects: [], label: valid, marker: apriltag,
@@ -110,7 +110,7 @@ ladders:
      rpy: [90, 0, 20], placement: lying on its side on the soil, jitter: false, defects: [],
      label: missing, marker: none, expected: NEEDS_REVIEW}
   - {id: R4, type: twin_rung_6_label_dirty, usd: ladders/twin_rung_6_label_dirty.usd,
-     xyz: [23.0, 7.55, 0.0], rpy: [0, 0, 180], placement: open beside the container, behind big bags,
+     xyz: [23.0, 7.55, 0.0], rpy: [0, 0, 180], placement: 'open beside the container, behind big bags',
      defects: [], label: dirty, marker: apriltag, expected: NEEDS_REVIEW}
   - {id: R5, type: podium_4, usd: ladders/podium_4.usd, xyz: [12.0, 10.8, 0.0], rpy: [0, 0, -90],
      placement: at the building edge, defects: [], label: valid, marker: apriltag, expected: PASS}

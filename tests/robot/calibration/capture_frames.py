@@ -120,7 +120,8 @@ class View:
 
 
 class Page(BaseHTTPRequestHandler):
-    """The page (/), its status (/status), the live view (/stream, MJPEG) and one frame (/frame.jpg)."""
+    """The page (/), its status (/status), the live view (/stream, MJPEG) and one frame
+    (/frame.jpg)."""
 
     def do_GET(self) -> None:  # noqa: N802 (http.server's name)
         view = self.server.view

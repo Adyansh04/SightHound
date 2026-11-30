@@ -25,7 +25,8 @@ evidence_recorder:
     # Laplacian) is kept. 5 frames at 15 Hz is a third of a second of standing still.
     burst_frames: 5
     # The burst's sharpest frames searched for a label, at most: when the sharpest shows a code
-    # unreadable (glare, the gait's sway), the next ones may read it.
+    # unreadable (glare, the gait's sway), the next ones may read it, and the frame that reads it
+    # is the one saved.
     code_frames: 3
     frame_timeout_s: 3.0
     jpeg_quality: 90
@@ -55,8 +56,20 @@ evidence_recorder:
     index_bottom_m: 0.4
     index_top_m: 0.4
     index_min_box_share: 0.05
+    # A ladder box is cut where it comes closer to the camera than this, m, so a close view keeps
+    # the part of the box in front of the lens (a corner behind it would project mirrored).
+    index_near_plane_m: 0.05
+    # A code is listed under a ladder only when it lies at it: placed no further than this outside
+    # the ladder's box (m), or, with no depth at the code, centred inside the frame's box grown by
+    # this share of its size. A neighbour's tag in the same view is another object's label. The
+    # sidecar keeps every code. 0.5 m covers a tag on a stile or on the floor beside the foot.
+    index_code_box_margin_m: 0.5
+    index_code_px_margin: 0.15
+    # The camera whose frame showing most of the ladder is the index's overview.
+    index_overview_camera: "front_optical"
     # A ladder whose box on /ladders moved further than this (centre or size, m) or turned more
-    # (rad) since its index was written gets the index rewritten, so the projected boxes and bands
-    # follow the refined fit: a refit at a later station moves a box 0.1 to 0.3 m.
+    # (rad) since its index was written, or whose flags, view gaps or matched model changed, gets
+    # the index rewritten, so the projected boxes, bands and flags follow the refined fit: a refit
+    # at a later station moves a box 0.1 to 0.3 m.
     index_refresh_m: 0.05
     index_refresh_rad: 0.05

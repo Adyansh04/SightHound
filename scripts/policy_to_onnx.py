@@ -45,8 +45,10 @@ def main() -> None:
     error = float(np.max(np.abs(actual - expected)))
     if error > TOLERANCE:
         raise ValueError(f'ONNX differs from TorchScript by {error:.2e} (allowed {TOLERANCE})')
-    print(f'Wrote {dst}: {NUM_OBSERVATIONS} observations to {NUM_ACTIONS} actions, '
-          f'largest difference {error:.1e}')
+    print(
+        f'Wrote {dst}: {NUM_OBSERVATIONS} observations to {NUM_ACTIONS} actions, '
+        f'largest difference {error:.1e}'
+    )
 
 
 if __name__ == '__main__':

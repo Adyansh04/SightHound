@@ -58,10 +58,24 @@ constexpr double kMaxTurnDeg = 180.0;
 constexpr double kNothingLeftDeg = 3.0;
 /// A ladder point nearer than this, m, gives too unsteady a heading: TurnTo uses `yaw` then.
 constexpr double kMinFaceM = 0.3;
+/// The ports' defaults that size a spin's time allowance: the yaw rate the gait holds, rad/s, and
+/// the seconds the turn gets to start and settle.
+constexpr double kYawRateRadps = 0.4;
+constexpr double kSlackS = 8.0;
+/// Floor under the yaw rate, so a zero, negative or NaN port cannot make the allowance infinite
+/// or negative, rad/s.
+constexpr double kMinYawRateRadps = 0.05;
+
+/// The time Nav2's spin may take to turn @p turn_rad, from @p leaf's `yaw_rate` and `slack_s`.
+rclcpp::Duration spinAllowance(const BT::TreeNode & leaf, double turn_rad)
+{
+    const double rate =
+        std::max(kMinYawRateRadps, leaf.getInput<double>("yaw_rate").value_or(kYawRateRadps));
+    const double slack = std::max(0.0, leaf.getInput<double>("slack_s").value_or(kSlackS));
+    return rclcpp::Duration::from_seconds(slack + (std::abs(turn_rad) / rate));
+}
 
 }  // namespace
-
-// --- TurnBy -------------------------------------------------------------------------------
 
 TurnBy::TurnBy(const std::string & name, const BT::NodeConfig & config, RosContext context)
     : RosActionNode(name, config, std::move(context), "/spin")
@@ -73,10 +87,10 @@ BT::PortsList TurnBy::providedPorts()
         BT::InputPort<double>("degrees", "How far to turn, from -180 to 180; positive is left."),
         BT::InputPort<double>(
             "yaw_rate",
-            0.4,
+            kYawRateRadps,
             "Yaw rate, rad/s, the gait holds while turning. Sizes the time allowance."),
         BT::InputPort<double>(
-            "slack_s", 8.0, "Seconds the allowance adds for the turn to start and settle."),
+            "slack_s", kSlackS, "Seconds the allowance adds for the turn to start and settle."),
     });
 }
 
@@ -92,9 +106,7 @@ bool TurnBy::fillGoal(Goal & goal)
     const double radians =
         std::copysign(std::abs(*degrees) - done_deg_, *degrees) * std::numbers::pi / 180.0;
     goal.target_yaw = static_cast<float>(radians);
-    const double rate = std::max(0.05, getInput<double>("yaw_rate").value_or(0.4));
-    const double slack = std::max(0.0, getInput<double>("slack_s").value_or(8.0));
-    goal.time_allowance = rclcpp::Duration::from_seconds(slack + (std::abs(radians) / rate));
+    goal.time_allowance = spinAllowance(*this, radians);
     goal_deg_ = 0.0;
     return true;
 }
@@ -154,8 +166,6 @@ BT::NodeStatus TurnBy::judgeResult(const WrappedResult & result)
     return BT::NodeStatus::FAILURE;
 }
 
-// --- TurnTo -------------------------------------------------------------------------------
-
 TurnTo::TurnTo(const std::string & name, const BT::NodeConfig & config, RosContext context)
     : RosActionNode(name, config, std::move(context), "/spin")
 {
@@ -181,11 +191,11 @@ BT::PortsList TurnTo::providedPorts()
         BT::InputPort<std::string>("base_frame", "base_footprint", "The robot's base frame."),
         BT::InputPort<double>(
             "yaw_rate",
-            0.4,
+            kYawRateRadps,
             "Yaw rate, rad/s, the gait holds while turning: below what the spin asks for, since "
             "the controller caps it. Sizes the spin's time allowance."),
         BT::InputPort<double>(
-            "slack_s", 8.0, "Seconds the allowance adds for the turn to start and settle."),
+            "slack_s", kSlackS, "Seconds the allowance adds for the turn to start and settle."),
     });
 }
 
@@ -243,10 +253,7 @@ bool TurnTo::fillGoal(Goal & goal)
         name().c_str(),
         aim_.c_str(),
         *turn * 180.0 / std::numbers::pi);
-    // Floored so a zero, negative or NaN port cannot make the allowance infinite or negative.
-    const double rate = std::max(0.05, getInput<double>("yaw_rate").value_or(0.4));
-    const double slack = std::max(0.0, getInput<double>("slack_s").value_or(8.0));
-    goal.time_allowance = rclcpp::Duration::from_seconds(slack + (std::abs(*turn) / rate));
+    goal.time_allowance = spinAllowance(*this, *turn);
     return true;
 }
 

@@ -1,7 +1,6 @@
 """A ladder's size from points, the back-projection and the PLY, without ROS."""
 
 import numpy as np
-
 from sighthound_dataset.ladder_cloud import back_project, measure, quat_matrix, voxel, write_ply
 
 

@@ -154,15 +154,4 @@ std::vector<std::string> ServerFleet::settle(std::chrono::duration<double> timeo
     return still;
 }
 
-std::vector<std::string> ServerFleet::names() const
-{
-    std::vector<std::string> out;
-    out.reserve(servers_.size());
-    for (const auto & server : servers_)
-    {
-        out.push_back(server->name);
-    }
-    return out;
-}
-
 }  // namespace sighthound_orchestration

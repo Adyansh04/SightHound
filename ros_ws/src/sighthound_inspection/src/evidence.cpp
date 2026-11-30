@@ -27,18 +27,38 @@
 
 namespace sighthound_inspection
 {
+std::optional<std::string> writeFileAtomically(
+    const std::filesystem::path & path, std::span<const char> bytes)
+{
+    std::filesystem::path partial = path;
+    partial += ".partial";
+    {
+        std::ofstream out(partial, std::ios::binary | std::ios::trunc);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        // Close first: a write error can surface only at the flush.
+        out.close();
+        if (!out)
+        {
+            return std::format("could not write {}", partial.string());
+        }
+    }
+    std::error_code error;
+    std::filesystem::rename(partial, path, error);
+    if (error)
+    {
+        return std::format("could not replace {}: {}", path.string(), error.message());
+    }
+    return std::nullopt;
+}
+
 namespace
 {
 
 void write(const std::filesystem::path & path, std::span<const char> bytes)
 {
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-    // Close first: a write error can surface only at the flush.
-    out.close();
-    if (!out)
+    if (const auto error = writeFileAtomically(path, bytes))
     {
-        throw std::runtime_error(std::format("could not write {}", path.string()));
+        throw std::runtime_error(*error);
     }
 }
 

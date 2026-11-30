@@ -3,21 +3,20 @@
 from __future__ import annotations
 
 import math
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from footprint import footprint  # noqa: E402
+from footprint import footprint
 
 
 def corners(cx: float, cy: float, length: float, width: float, yaw_deg: float) -> np.ndarray:
     """Return a box's eight corners seen from above (each corner twice, top and bottom)."""
     c, s = math.cos(math.radians(yaw_deg)), math.sin(math.radians(yaw_deg))
-    xy = [(cx + a * c - b * s, cy + a * s + b * c)
-          for a in (-length / 2, length / 2) for b in (-width / 2, width / 2)]
+    xy = [
+        (cx + a * c - b * s, cy + a * s + b * c)
+        for a in (-length / 2, length / 2)
+        for b in (-width / 2, width / 2)
+    ]
     return np.array(xy * 2)
 
 

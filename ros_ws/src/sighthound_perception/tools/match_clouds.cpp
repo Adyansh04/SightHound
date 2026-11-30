@@ -7,7 +7,8 @@
  *
  * A cloud is `<id>.xyz` (float32 x, y, z per point, map, m) with `<id>.json` beside it: `floor`
  * (m), `lying` (bool), `views` ([[origin x, y, z, axis x, y, z, half field of view rad, range m],
- * ...]) and `truth` (the world's model name, or null). The footprint is the local fit's, from the points below its low band.
+ * ...]) and `truth` (the world's model name, or null). The footprint is the local fit's, from the
+ * points below its low band.
  */
 
 #include <algorithm>
@@ -120,7 +121,7 @@ int main(int argc, char ** argv)
         const MatchParams params;
         std::vector<std::string> skipped;
         const std::vector<LibraryModel> library =
-            sighthound_perception::loadLibrary(args[1], params, skipped);
+            sighthound_perception::loadLibrary(args[1], params.voxel_m, params.reach_m, skipped);
         std::cout << std::format("{} models ({} skipped)\n", library.size(), skipped.size());
         std::vector<std::filesystem::path> clouds;
         for (const auto & entry : std::filesystem::directory_iterator(args[2]))

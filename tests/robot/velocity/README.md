@@ -20,7 +20,7 @@ there at most (0.4 m/s forward for 3 s), plus its stopping distance.
   resume it (`sighthound_adapter`'s README). Each step also waits for Enter on the laptop, and
   Ctrl-C there stops sending.
 - Code synced and built on the Orin (`scripts/robot_sync.sh b2`, then `scripts/robot_stack.sh
-  build`); Unitree's `ai` controller selected; the organisers' FSM not running.
+  build`); Unitree's `ai` controller selected; the vendor's FSM not running.
 
 ## Steps
 

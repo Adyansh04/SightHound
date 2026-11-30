@@ -22,10 +22,21 @@ struct SplatRule
     float max_m = 8.0;   ///< And farther ones, m.
 };
 
+/// The farthest depth a 16-bit millimetre image holds, m.
+inline constexpr double kMaxImageDepthM = 65.5;
+
+/**
+ * @brief Checks the rule once, where it is loaded.
+ * @param[in] rule The rule.
+ * @throws std::invalid_argument Naming the first value out of its range, and the value.
+ */
+void validate(const SplatRule & rule);
+
 /**
  * @brief Draws points into a depth image: each a small square at its pixel, the nearest kept.
  *
- * @param[in] points Points in the camera's optical frame (z forward, x right, y down), m.
+ * @param[in] points Points in the camera's optical frame (z forward, x right, y down), m; one
+ *                   whose x, y or z is not finite is left out.
  * @param[in] camera The camera.
  * @param[in] rule   Splat size and depth limits.
  * @return Row-major depth along the optical axis (z), m; NaN where no point fell.

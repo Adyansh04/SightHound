@@ -18,11 +18,7 @@ def quat_rotate_inverse(quat_wxyz: np.ndarray, v: np.ndarray) -> np.ndarray:
     """Return a world vector in the body frame of the rotation quat (w, x, y, z)."""
     w, x, y, z = quat_wxyz
     q_vec = np.array([x, y, z])
-    return (
-        v * (2.0 * w * w - 1.0)
-        - np.cross(q_vec, v) * w * 2.0
-        + q_vec * (2.0 * float(q_vec @ v))
-    )
+    return v * (2.0 * w * w - 1.0) - np.cross(q_vec, v) * w * 2.0 + q_vec * (2.0 * float(q_vec @ v))
 
 
 def observation(
@@ -46,14 +42,16 @@ def observation(
         dq: Joint velocities, rad/s.
         last_action: The policy's previous action.
     """
-    obs = np.concatenate([
-        gyro_body * cfg['ang_vel_scale'],
-        quat_rotate_inverse(quat_wxyz, np.array([0.0, 0.0, -1.0])),
-        command,
-        (q - np.asarray(cfg['default_q'])) * cfg['dof_pos_scale'],
-        dq * cfg['dof_vel_scale'],
-        last_action,
-    ]).astype(np.float32)
+    obs = np.concatenate(
+        [
+            gyro_body * cfg['ang_vel_scale'],
+            quat_rotate_inverse(quat_wxyz, np.array([0.0, 0.0, -1.0])),
+            command,
+            (q - np.asarray(cfg['default_q'])) * cfg['dof_pos_scale'],
+            dq * cfg['dof_vel_scale'],
+            last_action,
+        ]
+    ).astype(np.float32)
     return np.clip(obs, -cfg['clip_obs'], cfg['clip_obs'])
 
 

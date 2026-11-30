@@ -46,7 +46,9 @@ from std_msgs.msg import UInt32
 from std_srvs.srv import Trigger
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ladder_scan import Scan, turn_by, yaw_of  # noqa: E402
+from gatekit.geometry import yaw_of  # noqa: E402
+from gatekit.ladders import category  # noqa: E402
+from ladder_scan import Scan, turn_by  # noqa: E402
 from nav_gate import Trace, turn_once  # noqa: E402
 
 PROFILE = Path('ros_ws/src/sighthound_description/config/sensors.yaml')
@@ -54,9 +56,11 @@ PROFILE = Path('ros_ws/src/sighthound_description/config/sensors.yaml')
 #: height -0.10 to +0.05 m), in order; LOOK_AROUND names them, comma-separated. Nose down tilts
 #: the top RealSense toward the floor near the robot, nose up toward ladder tops; the level view is
 #: taken on arrival, and the B2 goes back to level before it walks on.
-POSTURES = {'up': {'pitch_rad': -0.3, 'height_offset_m': 0.05},
-            'down': {'pitch_rad': 0.3, 'height_offset_m': -0.10},
-            'level': {'preset': 'neutral'}}
+POSTURES = {
+    'up': {'pitch_rad': -0.3, 'height_offset_m': 0.05},
+    'down': {'pitch_rad': 0.3, 'height_offset_m': -0.10},
+    'level': {'preset': 'neutral'},
+}
 LOOK_AROUND = [name for name in os.environ.get('LOOK_AROUND', 'up,down').split(',') if name]
 #: After a posture settles, this long for canopy's keyframe: its settle_s (1.0 s) and a frame,
 #: simulated seconds.
@@ -88,7 +92,7 @@ STATIONS_MAX = int(os.environ.get('GATE_STATIONS', '3'))
 #: The patrol's mission for one ladder: its fit, then its inspection (which runs even when the
 #: fit's walk fails, as an agent would send it). stations_max is written as a decimal, as NervROS
 #: writes numbers: "3" would make the subtree's entry an int against NextStation's double.
-PATROL_MISSION = '''<root BTCPP_format="4" main_tree_to_execute="Mission">
+PATROL_MISSION = """<root BTCPP_format="4" main_tree_to_execute="Mission">
   <BehaviorTree ID="Mission">
     <Sequence name="mission">
       <ForceSuccess name="inspect_even_unfitted">
@@ -100,7 +104,7 @@ PATROL_MISSION = '''<root BTCPP_format="4" main_tree_to_execute="Mission">
     </Sequence>
   </BehaviorTree>
 </root>
-'''
+"""
 #: The longest the patrol of one ladder may take, wall seconds (the two macros' limits).
 PATROL_WALL_S = 1500.0
 #: GoToLadder reached a ladder when the robot faces its centre within this, rad,
@@ -119,32 +123,49 @@ class Gate(Scan):
         self.clean_up = self.create_client(Trigger, '/canopy/clean_up')
         self.save = self.create_client(Trigger, '/canopy/save')
         self.approach = self.create_client(LadderApproach, '/ladders/approach')
-        latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
-                             durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        latched = QoSProfile(
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
         self.objects: list[WorldObject] = []
-        self.create_subscription(WorldObjectArray, '/canopy/objects',
-                                 lambda m: setattr(self, 'objects', list(m.objects)), latched)
+        self.create_subscription(
+            WorldObjectArray,
+            '/canopy/objects',
+            lambda m: setattr(self, 'objects', list(m.objects)),
+            latched,
+        )
         #: canopy object id -> ladder id on /ladders.
         self.ladder_ids: dict[str, str] = {}
         #: Each /ladders entry's stance by canopy object id (sighthound_msgs/Ladder STANCE_*).
         self.stances: dict[str, int] = {}
-        self.create_subscription(LadderArray, '/ladders', lambda m: setattr(
-            self, 'ladder_ids', {lad.object_id: lad.id for lad in m.ladders})
+        self.create_subscription(
+            LadderArray,
+            '/ladders',
+            lambda m: setattr(self, 'ladder_ids', {lad.object_id: lad.id for lad in m.ladders})
             or setattr(self, 'stances', {lad.object_id: lad.stance for lad in m.ladders}),
-            latched)
+            latched,
+        )
         cameras = yaml.safe_load(PROFILE.read_text())['sensors']['cameras']
         #: Every InspectionEvent seen.
         self.events: list[InspectionEvent] = []
-        self.create_subscription(InspectionEvent, '/inspection/events', self.events.append,
-                                 QoSProfile(depth=50, reliability=ReliabilityPolicy.RELIABLE))
+        self.create_subscription(
+            InspectionEvent,
+            '/inspection/events',
+            self.events.append,
+            QoSProfile(depth=50, reliability=ReliabilityPolicy.RELIABLE),
+        )
         #: Frames waiting at each detector, by camera.
         self.queues: dict[str, int] = {}
         # Every camera: lidar depth gives a colour camera a detector. One without never reports,
         # so it does not hold up the wait.
         for camera in (c['name'] for c in cameras):
-            self.create_subscription(UInt32, f'/detector_{camera}/queue',
-                                     lambda m, c=camera: self.queues.__setitem__(c, m.data),
-                                     latched)
+            self.create_subscription(
+                UInt32,
+                f'/detector_{camera}/queue',
+                lambda m, c=camera: self.queues.__setitem__(c, m.data),
+                latched,
+            )
 
     def call(self, client, request, wall_limit_s: float = 30.0):
         """Return a service's answer, or None when it does not answer in time."""
@@ -162,12 +183,19 @@ class Gate(Scan):
         """Walk to a map pose with Nav2; return whether it got there."""
         # As ExploreSite: a goal this near is reached, and the turns give its headings.
         at = self.tf.lookup_transform('map', 'base_footprint', rclpy.time.Time()).transform
-        if math.hypot(pose.pose.position.x - at.translation.x,
-                      pose.pose.position.y - at.translation.y) <= ARRIVED_M:
+        if (
+            math.hypot(
+                pose.pose.position.x - at.translation.x, pose.pose.position.y - at.translation.y
+            )
+            <= ARRIVED_M
+        ):
             return True
         # As ExploreSite: the walk ends at the position, and the turns give the headings.
-        tree = str(Path(get_package_share_directory('sighthound_navigation'))
-                   / 'config' / 'navigate_to_position.xml')
+        tree = str(
+            Path(get_package_share_directory('sighthound_navigation'))
+            / 'config'
+            / 'navigate_to_position.xml'
+        )
         sent = self.nav.send_goal_async(NavigateToPose.Goal(pose=pose, behavior_tree=tree))
         self.spin_until(sent.done, 30.0)
         if not sent.done() or not sent.result().accepted:
@@ -231,11 +259,16 @@ def explore(g: Gate) -> dict:
                 counts['reached'] += 1
                 for heading in answer.headings:
                     counts['postures'] += g.look_around(float(heading))
-            g.call(g.report_viewpoint,
-                   ReportViewpoint.Request(viewpoint_id=answer.viewpoint_id, reached=reached))
-            print(f'{mode} viewpoint {answer.viewpoint_id}: '
-                  f'{"reached" if reached else "unreached"}, {len(answer.headings)} headings, '
-                  f'{g.sim_s - started:.0f} s, queues {g.queues}', flush=True)
+            g.call(
+                g.report_viewpoint,
+                ReportViewpoint.Request(viewpoint_id=answer.viewpoint_id, reached=reached),
+            )
+            print(
+                f'{mode} viewpoint {answer.viewpoint_id}: '
+                f'{"reached" if reached else "unreached"}, {len(answer.headings)} headings, '
+                f'{g.sim_s - started:.0f} s, queues {g.queues}',
+                flush=True,
+            )
     counts['explore_s'] = round(g.sim_s - started, 1)
     return counts
 
@@ -245,10 +278,21 @@ def run_tree(g: Gate, tree: str, wall_limit_s: float) -> int:
     return its exit code, -1 when it overran."""
     # ros2 run, not ros2 launch: a launch exits 0 whatever its nodes do.
     share = Path(get_package_share_directory('sighthound_orchestration'))
-    command = ['ros2', 'run', 'sighthound_orchestration', 'sighthound_bt_executor', '--ros-args',
-               '--params-file', str(share / 'config' / 'sighthound_bt_executor.yaml'),
-               '-p', f'tree_file:={share / "trees" / tree}',
-               '-p', f'library_dir:={share / "trees" / "library"}', '-p', 'use_sim_time:=true']
+    command = [
+        'ros2',
+        'run',
+        'sighthound_orchestration',
+        'sighthound_bt_executor',
+        '--ros-args',
+        '--params-file',
+        str(share / 'config' / 'sighthound_bt_executor.yaml'),
+        '-p',
+        f'tree_file:={share / "trees" / tree}',
+        '-p',
+        f'library_dir:={share / "trees" / "library"}',
+        '-p',
+        'use_sim_time:=true',
+    ]
     with subprocess.Popen(command, stdout=sys.stdout, stderr=subprocess.STDOUT) as process:
         started = time.monotonic()
         while process.poll() is None:
@@ -270,14 +314,18 @@ def go_to_ladders(g: Gate, ladders: list[dict], out: Path) -> list[dict]:
             continue
         # The pose GoToLadder asks for too, in the world.
         answer = g.call(g.approach, LadderApproach.Request(id=ladder_id, standoff=0.0))
-        goal = (g.world_xy(answer.pose.pose.position.x, answer.pose.pose.position.y)
-                if answer is not None and answer.success else None)
+        goal = (
+            g.world_xy(answer.pose.pose.position.x, answer.pose.pose.position.y)
+            if answer is not None and answer.success
+            else None
+        )
         mission = out / f'go_to_{ladder_id}.xml'
         mission.write_text(
             '<root BTCPP_format="4" main_tree_to_execute="Mission">\n'
             '  <BehaviorTree ID="Mission">\n'
             f'    <SubTree ID="GoToLadder" ladder="{ladder_id}" standoff="0.0"/>\n'
-            '  </BehaviorTree>\n</root>\n')
+            '  </BehaviorTree>\n</root>\n'
+        )
         code = run_tree(g, str(mission.resolve()), 600.0)
         g.wait_still()
         p, q = g.truth.pose.pose.position, g.truth.pose.pose.orientation
@@ -285,15 +333,22 @@ def go_to_ladders(g: Gate, ladders: list[dict], out: Path) -> list[dict]:
         centre = (low[:2] + high[:2]) / 2.0
         bearing = math.atan2(centre[1] - p.y, centre[0] - p.x)
         facing = abs(math.remainder(bearing - yaw_of(q), 2.0 * math.pi))
-        visit = {'ladder': entry['id'], 'id': ladder_id, 'exit_code': code,
-                 'standing_off_m': round(box_gap(np.array([p.x, p.y]),
-                                                 by_id[entry['id']]['box_m']), 2),
-                 'facing_error_deg': round(math.degrees(facing), 1),
-                 'stop_error_m': None if goal is None else round(
-                     math.hypot(p.x - goal[0], p.y - goal[1]), 2)}
-        visit['reached'] = (code == 0 and facing <= MAX_FACING_RAD
-                            and visit['stop_error_m'] is not None
-                            and visit['stop_error_m'] <= MAX_STOP_M)
+        visit = {
+            'ladder': entry['id'],
+            'id': ladder_id,
+            'exit_code': code,
+            'standing_off_m': round(box_gap(np.array([p.x, p.y]), by_id[entry['id']]['box_m']), 2),
+            'facing_error_deg': round(math.degrees(facing), 1),
+            'stop_error_m': None
+            if goal is None
+            else round(math.hypot(p.x - goal[0], p.y - goal[1]), 2),
+        }
+        visit['reached'] = (
+            code == 0
+            and facing <= MAX_FACING_RAD
+            and visit['stop_error_m'] is not None
+            and visit['stop_error_m'] <= MAX_STOP_M
+        )
         print(f'GoToLadder {ladder_id} ({entry["id"]}): {visit}', flush=True)
         visits.append(visit)
     return visits
@@ -301,19 +356,6 @@ def go_to_ladders(g: Gate, ladders: list[dict], out: Path) -> list[dict]:
 
 #: sighthound_msgs/Ladder's STANCE_* values.
 STANCES = {0: 'unknown', 1: 'upright', 2: 'lying'}
-
-
-def category(placement: str) -> str:
-    """Return how a ladder stands, from its world entry's placement."""
-    text = placement.lower()
-    # A ladder on its side has fallen too, folded or not.
-    if 'lying' in text or 'on its side' in text:
-        return 'lying'
-    if 'folded' in text:
-        return 'folded'
-    if any(word in text for word in ('leaning', 'against')):
-        return 'leaning'
-    return 'standing'
 
 
 def box_gap(xy: np.ndarray, box: list) -> float:
@@ -341,16 +383,26 @@ def patrol(g: Gate, result: dict, out: Path) -> list[dict]:
         codes = [c for e in events for c in e.codes if c.readable]
         marker = truth[entry['id']].get('marker', 'none')
         stance = STANCES.get(g.stances.get(entry['canopy_id'], 0), 'unknown')
-        visit = {'id': entry['id'], 'ladder': ladder_id, 'category': entry['category'],
-                 'tree_exit_code': code, 'patrol_s': round(g.sim_s - sim0, 1),
-                 'stance_after': stance, 'views': len(events),
-                 'frames': sum(len(e.evidence_ids) for e in events),
-                 'codes': sorted({(c.type, c.id, c.payload) for c in codes}),
-                 'marker': marker, 'label': truth[entry['id']].get('label', 'valid')}
+        visit = {
+            'id': entry['id'],
+            'ladder': ladder_id,
+            'category': entry['category'],
+            'tree_exit_code': code,
+            'patrol_s': round(g.sim_s - sim0, 1),
+            'stance_after': stance,
+            'views': len(events),
+            'frames': sum(len(e.evidence_ids) for e in events),
+            'codes': sorted({(c.type, c.id, c.payload) for c in codes}),
+            'marker': marker,
+            'label': truth[entry['id']].get('label', 'valid'),
+        }
         visit['label_read'] = any(c.type == marker for c in codes)
         visits.append(visit)
-        print(f"patrol {entry['id']} ({ladder_id}): {stance}, {visit['views']} views, codes "
-              f"{visit['codes']}, {visit['patrol_s']} s", flush=True)
+        print(
+            f"patrol {entry['id']} ({ladder_id}): {stance}, {visit['views']} views, codes "
+            f"{visit['codes']}, {visit['patrol_s']} s",
+            flush=True,
+        )
     return visits
 
 
@@ -359,16 +411,26 @@ def score(g: Gate) -> dict:
     nearest first."""
     mapped = []
     for o in g.objects:
-        if (o.label != 'ladder' or o.state == WorldObject.STATE_REMOVED
-                or o.id not in g.ladder_ids):
+        if o.label != 'ladder' or o.state == WorldObject.STATE_REMOVED or o.id not in g.ladder_ids:
             continue
         xy = g.world_xy(o.pose.position.x, o.pose.position.y)
-        mapped.append({'id': o.id, 'xy': xy, 'top_m': o.pose.position.z + o.size.z / 2.0,
-                       'size_m': [round(o.size.x, 2), round(o.size.y, 2), round(o.size.z, 2)],
-                       'observations': o.observations})
-    pairs = sorted(((box_gap(m['xy'], lad['box_m']), i, j)
-                    for i, m in enumerate(mapped) for j, lad in enumerate(g.ladders)),
-                   key=lambda p: p[0])
+        mapped.append(
+            {
+                'id': o.id,
+                'xy': xy,
+                'top_m': o.pose.position.z + o.size.z / 2.0,
+                'size_m': [round(o.size.x, 2), round(o.size.y, 2), round(o.size.z, 2)],
+                'observations': o.observations,
+            }
+        )
+    pairs = sorted(
+        (
+            (box_gap(m['xy'], lad['box_m']), i, j)
+            for i, m in enumerate(mapped)
+            for j, lad in enumerate(g.ladders)
+        ),
+        key=lambda p: p[0],
+    )
     taken_m, taken_l, matches = set(), set(), {}
     for gap, i, j in pairs:
         if gap > MATCH_M or i in taken_m or j in taken_l:
@@ -379,20 +441,38 @@ def score(g: Gate) -> dict:
     ladders = []
     for j, lad in enumerate(g.ladders):
         low, high = np.asarray(lad['box_m'][0]), np.asarray(lad['box_m'][1])
-        entry = {'id': lad['id'], 'type': lad['type'], 'placement': lad['placement'],
-                 'category': category(lad['placement']), 'found': j in matches}
+        entry = {
+            'id': lad['id'],
+            'type': lad['type'],
+            'placement': lad['placement'],
+            'category': category(lad),
+            'found': j in matches,
+        }
         if j in matches:
             m = mapped[matches[j]]
-            entry.update({'canopy_id': m['id'], 'observations': m['observations'],
-                          'position_error_m': round(float(np.linalg.norm(
-                              m['xy'] - (low[:2] + high[:2]) / 2.0)), 2),
-                          'height_error_m': round(float(m['top_m'] - high[2]), 2),
-                          'size_m': m['size_m'],
-                          'stance': STANCES.get(g.stances.get(m['id'], 0), 'unknown')})
+            entry.update(
+                {
+                    'canopy_id': m['id'],
+                    'observations': m['observations'],
+                    'position_error_m': round(
+                        float(np.linalg.norm(m['xy'] - (low[:2] + high[:2]) / 2.0)), 2
+                    ),
+                    'height_error_m': round(float(m['top_m'] - high[2]), 2),
+                    'size_m': m['size_m'],
+                    'stance': STANCES.get(g.stances.get(m['id'], 0), 'unknown'),
+                }
+            )
         ladders.append(entry)
-    false = [{'canopy_id': m['id'], 'world_xy': [round(float(v), 2) for v in m['xy']],
-              'size_m': m['size_m'], 'observations': m['observations']}
-             for i, m in enumerate(mapped) if i not in taken_m]
+    false = [
+        {
+            'canopy_id': m['id'],
+            'world_xy': [round(float(v), 2) for v in m['xy']],
+            'size_m': m['size_m'],
+            'observations': m['observations'],
+        }
+        for i, m in enumerate(mapped)
+        if i not in taken_m
+    ]
     return {'ladders': ladders, 'false_ladders': false}
 
 
@@ -403,8 +483,9 @@ def main() -> None:
     g = Gate()
     # The velocity chain and the truth's motion, for turns that swing and spins in place.
     trace = Trace(g)
-    if not g.spin_until(lambda: g.ladders is not None and g.truth is not None
-                        and g.sim_s is not None, 120.0):
+    if not g.spin_until(
+        lambda: g.ladders is not None and g.truth is not None and g.sim_s is not None, 120.0
+    ):
         sys.exit('No /sim/ladders, ground truth or clock')
     turn_once(g)  # Nav2 active and SLAM's first scans in
     g.align_map()
@@ -419,8 +500,9 @@ def main() -> None:
     else:
         counts = explore(g)
         g.set_posture(POSTURES['level'])
-        drained = g.spin_until(lambda: g.queues and all(v == 0 for v in g.queues.values()),
-                               DRAIN_S * 2.0)
+        drained = g.spin_until(
+            lambda: g.queues and all(v == 0 for v in g.queues.values()), DRAIN_S * 2.0
+        )
         g.wait_sim(2.0)  # the last masks integrated
         cleaned = g.call(g.clean_up, Trigger.Request())
         saved = g.call(g.save, Trigger.Request())
@@ -430,8 +512,10 @@ def main() -> None:
         result['go_to'] = go_to_ladders(g, [x for x in result['ladders'] if x['found']], out)
     if INSPECT:
         result['patrol'] = patrol(g, result, out)
-    found = {c: [x['found'] for x in result['ladders'] if x['category'] == c]
-             for c in ('standing', 'leaning', 'lying', 'folded')}
+    found = {
+        c: [x['found'] for x in result['ladders'] if x['category'] == c]
+        for c in ('standing', 'leaning', 'lying', 'folded')
+    }
     placed = [x['position_error_m'] for x in result['ladders'] if x['found']]
     checks = {
         'standing_and_leaning_found': all(found['standing'] + found['leaning']),
@@ -439,33 +523,49 @@ def main() -> None:
         f'positions_within_{MAX_POSITION_M}_m': all(e <= MAX_POSITION_M for e in placed),
         'queues_drained': bool(drained),
         # Fallen or upright: never the wrong one (unknown is safe: the patrol visits it).
-        'no_wrong_stance': all(x['stance'] == 'unknown'
-                               or (x['stance'] == 'lying') == (x['category'] == 'lying')
-                               for x in result['ladders'] if x['found']),
+        'no_wrong_stance': all(
+            x['stance'] == 'unknown' or (x['stance'] == 'lying') == (x['category'] == 'lying')
+            for x in result['ladders']
+            if x['found']
+        ),
     }
     if GO_TO:
         checks['every_found_ladder_reached'] = all(v['reached'] for v in result['go_to'])
     if INSPECT:
         visits = result['patrol']
         checks['no_wrong_stance_after_the_fit'] = all(
-            v['stance_after'] == 'unknown' or (v['stance_after'] == 'lying') == (
-                v['category'] == 'lying') for v in visits)
+            v['stance_after'] == 'unknown'
+            or (v['stance_after'] == 'lying') == (v['category'] == 'lying')
+            for v in visits
+        )
         checks['every_found_ladder_has_views'] = all(v['views'] > 0 for v in visits)
         checks['every_tag_label_read'] = all(
-            v['label_read'] for v in visits
-            if v['marker'] in ('apriltag', 'aruco') and v['label'] != 'missing')
-    report = {'world': os.environ.get('WORLD', ''), 'driver': DRIVER, 'look_around': LOOK_AROUND,
-              **counts,
-              'wall_s': round(time.monotonic() - started, 1),
-              'found': {c: f'{sum(v)}/{len(v)}' for c, v in found.items()},
-              'cleaned': bool(cleaned and cleaned.success),
-              'saved': saved.message if saved else None, **result, 'checks': checks,
-              'pass': all(checks.values())}
+            v['label_read']
+            for v in visits
+            if v['marker'] in ('apriltag', 'aruco') and v['label'] != 'missing'
+        )
+    report = {
+        'world': os.environ.get('WORLD', ''),
+        'driver': DRIVER,
+        'look_around': LOOK_AROUND,
+        **counts,
+        'wall_s': round(time.monotonic() - started, 1),
+        'found': {c: f'{sum(v)}/{len(v)}' for c, v in found.items()},
+        'cleaned': bool(cleaned and cleaned.success),
+        'saved': saved.message if saved else None,
+        **result,
+        'checks': checks,
+        'pass': all(checks.values()),
+    }
     (out / 'semantic_gate.json').write_text(json.dumps(report, indent=1))
     trace.write(out / 'trace.csv')
     # The tree driver counts no viewpoints of its own.
-    print(json.dumps({k: report.get(k) for k in ('found', 'checks', 'pass', 'viewpoints',
-                                                  'explore_s')}), flush=True)
+    print(
+        json.dumps(
+            {k: report.get(k) for k in ('found', 'checks', 'pass', 'viewpoints', 'explore_s')}
+        ),
+        flush=True,
+    )
     sys.exit(0 if report['pass'] else 1)
 
 

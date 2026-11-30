@@ -64,5 +64,18 @@ TEST(OrganisedPoints, OnTheMasksGridWithNanWhereThereIsNoDepth)
     EXPECT_NEAR(points[5][1], 0.0, 1e-6);  // row 1 is pixel row 2, the principal point's
 }
 
+TEST(LabelMask, ABoxStartingLeftOfOrAboveTheImageIsClippedNotReadOutOfRange)
+{
+    // 8 x 8 mask whose box starts at (-4, -4): only its lower right quarter is in the image.
+    const std::vector<std::uint8_t> full(std::size_t{8} * 8, 255);
+    const std::vector<Instance> instances{
+        {.class_id = 1, .score = 0.9F, .x = -4, .y = -4, .width = 8, .height = 8, .mask = full}};
+    const auto labels = labelMask(40, 20, 4, instances);
+    ASSERT_EQ(labels.size(), 50U);
+    EXPECT_EQ(labels[0], 1);   // pixel (0, 0)
+    EXPECT_EQ(labels[1], 0);   // pixel (4, 0) lies outside the box (x from -4 to 4)
+    EXPECT_EQ(labels[10], 0);  // pixel (0, 4)
+}
+
 }  // namespace
 }  // namespace sighthound_perception

@@ -8,7 +8,7 @@ adapter:
       # it (a Go2 report saw FAST-LIO2 fail above about 0.5 m/s). Start refuses more than 0.6.
       vx_max_mps: 0.4
       # m/s: Unitree's Move cap for the B2; the simulated gait strafes too, through sim.yaml's vy
-      # calibration (it stands still sideways below about 0.3 m/s, 19 Nov 2026).
+      # calibration (it stands still sideways below about 0.3 m/s).
       vy_max_mps: 0.4
       # rad/s
       vyaw_max_rps: 0.6
@@ -20,15 +20,14 @@ adapter:
       # turn in place, forward only when starting from a stop. A walking command that falls
       # below vx_min_mps (the collision monitor slowing for an obstacle) stops the robot; Nav2's
       # own floor is 0.1 m/s (min_approach_linear_velocity). The simulated policy barely walks
-      # below 0.1 m/s (sim/config/sim.yaml move_calibration). Lifting steering while walking
-      # made a 0/0.15 rad/s bang-bang that rocked the trunk (yaw-rate wobble 0.20 rad/s rms
-      # against the gait's own 0.08).
+      # below 0.1 m/s (sim/config/sim.yaml move_calibration). Steering is not lifted while
+      # walking: a 0/0.15 rad/s bang-bang rocks the trunk.
       vx_min_mps: 0.1
       vyaw_min_rps: 0.15
       # rad/s: from a stop, a turn in place from this up starts at vyaw_min_rps. RPP turns in
-      # place by ramping from the measured yaw rate: standing, it asked 0.03 rad/s, under
-      # vyaw_zero_below_rps, for 20 s until Nav2 gave up (site_flat benchmark, 20 Nov). Only the
-      # start: a turn's end, through the same small rates, still stops below vyaw_zero_below_rps.
+      # place by ramping from the measured yaw rate, so standing it asks for a few hundredths
+      # of a rad/s, under vyaw_zero_below_rps, which the gait never follows. Only the start: a
+      # turn's end, through the same small rates, still stops below vyaw_zero_below_rps.
       vyaw_start_rps: 0.02
       # s: the watchdog. No fresh cmd_vel for this long stops the robot (StopMove): on the ROS
       # clock (simulated time in the simulator), and on the steady clock with the wall timeout,
@@ -39,6 +38,11 @@ adapter:
     # s: LowState arrives at 500 Hz on the robot (200 Hz in simulation); a longer gap is reported,
     # as FAST-LIO and the posture check lose IMU samples.
     lowstate_gap_s: 0.05
+    # s, steady clock: no LowState or no SportModeState for this long stops the robot (StopMove),
+    # ends a posture goal and refuses motion until both are back. LowState carries the remote's
+    # e-stop, the mode and the speed, so motion without it is blind. Wall time: a simulator's
+    # 200 Hz LowState stays inside it down to a real-time factor of about 0.01.
+    robot_state_timeout_s: 0.5
     # A one-time check of LowState's IMU while the robot stands still at start: its accelerometer
     # must point along the up axis its quaternion implies, at about 9.81 m/s^2. It catches a
     # wrong quaternion order, swapped axes or g units before FAST-LIO and the levelling use them.
@@ -59,8 +63,9 @@ adapter:
       # Ramp rates: rad/s, m/s ("ramp, don't snap").
       angle_rate_rps: 0.4
       height_rate_mps: 0.1
-      # Settled: the measured attitude within this of the target (rad) for settle_hold_s.
-      settle_tolerance_rad: 0.03
+      # Settled: the measured attitude within this of the target (rad) for settle_hold_s. The B2's
+      # trunk returns to within 0.04 rad of its stance after look_down; 0.05 rad leaves margin.
+      settle_tolerance_rad: 0.05
       settle_hold_s: 0.3
       settle_timeout_s: 5.0
       # Standing still: base speed below this (m/s) for still_time_s.
@@ -81,10 +86,9 @@ adapter:
         turn_left: [0.0, 0.0, 0.3, 0.0]
         turn_right: [0.0, 0.0, -0.3, 0.0]
     # Unitree's remote (LowState's packet on the B2, else /wirelesscontroller). Holding every
-    # button of remote.estop, in any
-    # order, stops the robot at once (StopMove) and refuses velocity and posture commands until
-    # remote.resume or ~/resume, as ~/stop does; Unitree's firmware still walks the robot on the
-    # sticks. Buttons R1, R2, F1, F2, A, B, Y only: the B2's firmware acts on L1, L2, START,
+    # button of remote.estop, in any order, stops the robot at once (StopMove) and refuses
+    # velocity, posture, stand up and stand down commands until remote.resume or ~/resume, as
+    # ~/stop does; Unitree's firmware still walks the robot on the sticks. Buttons R1, R2, F1, F2, A, B, Y only: the B2's firmware acts on L1, L2, START,
     # SELECT (pose mode), X (visual walking), the arrows and an R1 double click (classic gait).
     # R1 or R2 with A, B or Y belongs to the recording kit (sighthound_dataset's
     # remote_actions.yaml).

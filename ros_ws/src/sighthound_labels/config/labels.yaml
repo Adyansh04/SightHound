@@ -5,6 +5,10 @@ label_reader:
   min_text_px: 20.0
   # RapidOCR's recognition score below which a box does not count.
   min_score: 0.6
+  # Text and barcodes count only when their centre lies inside the ladder's box in the frame
+  # (index.json's box_px) grown by this share of its size: a neighbour's label in view is another
+  # ladder's. The margin keeps a plate on a stile or a tag at the foot.
+  box_margin: 0.15
   # A counted box is cut out at this scale (Lanczos) before Tesseract reads it.
   upscale: 2.0
   # CLAHE's clip limit for the crop Tesseract reads: shade and glare on the rails.
@@ -72,10 +76,19 @@ label_reader:
     min_year: 2024
     max_year: 2040
     tesseract_lang: "eng"
-    # Year colours, to the year they mean: the simulator's cycle. The venue's stickers are unknown:
-    # replace these, or empty the list to read the year from the digits alone. Colour never makes
-    # a year confirmed on its own.
+    # The sizes tried for a disc, as multiples of the centre blob's size (the mask is dilated by
+    # blur and eroded by thresholds, so the blob is off by up to a factor of two).
+    size_scale_min: 0.8
+    size_scale_max: 2.3
+    size_scale_step: 0.05
+    # The search region is the ladder's box in the frame grown by this, px.
+    roi_margin_px: 20
+    # Up in the image is the projection of a vertical segment this long, m, from the ladder's
+    # centre; the segment's ends must lie this far in front of the camera, m.
+    up_probe_m: 0.3
+    near_plane_m: 0.05
+    # Year colours, to the year they mean, as a list of {year: 2026, rgb: [230, 120, 20]}. Empty:
+    # the year is read from the digits alone, as the venue's colours are unknown. Colour never
+    # makes a year confirmed on its own.
     colour_hue_tol: 10.0
-    year_colours:
-      - {year: 2026, rgb: [230, 120, 20]}
-      - {year: 2027, rgb: [40, 120, 200]}
+    year_colours: []

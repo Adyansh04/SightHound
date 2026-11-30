@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
+#include <stdexcept>
 #include <vector>
 
 #include "sighthound_perception/floor_obstacles.hpp"
@@ -131,6 +132,42 @@ TEST(Persistence, KeepsAVoxelSeenInEnoughOfTheLastImages)
     persistence.add({});
     persistence.add({});
     EXPECT_TRUE(persistence.kept().empty());  // out of the window
+}
+
+TEST(Persistence, ARefusedVoxelSizeStopsTheNodeInsteadOfDividingByZero)
+{
+    EXPECT_THROW(Persistence(0.0, 5, 3), std::invalid_argument);
+    EXPECT_THROW(Persistence(-0.05, 5, 3), std::invalid_argument);
+    EXPECT_THROW(Persistence(std::nan(""), 5, 3), std::invalid_argument);
+    EXPECT_NO_THROW(Persistence(0.05, 0, 3));  // a window of 0 counts as 1
+}
+
+TEST(Persistence, APointPastTheKeyRangeDoesNotMarkAFarawayVoxel)
+{
+    Persistence persistence(0.05, 3, 1);
+    // 2^20 voxels of 5 cm is 52 km: this one used to wrap onto the voxel at 7.6 km of the origin.
+    persistence.add(std::vector{Point3f{60000.0F, 0.0F, 0.0F}, Point3f{1.0F, 0.0F, 0.0F}});
+    EXPECT_EQ(persistence.kept().size(), 1U);
+}
+
+TEST(FloorRule, ValidateRefusesWhatWouldDivideByZeroOrWrap)
+{
+    EXPECT_NO_THROW(validate(FloorRule{.body_m = {0.65, 0.35}}));
+    FloorRule bad;
+    bad.stride_px = 0;
+    EXPECT_THROW(validate(bad), std::invalid_argument);
+    bad = FloorRule{};
+    bad.max_range_m = bad.min_range_m;
+    EXPECT_THROW(validate(bad), std::invalid_argument);
+    bad = FloorRule{};
+    bad.iterations = 0;
+    EXPECT_THROW(validate(bad), std::invalid_argument);
+    bad = FloorRule{};
+    bad.min_inlier_share = 1.5;
+    EXPECT_THROW(validate(bad), std::invalid_argument);
+    bad = FloorRule{};
+    bad.max_height_m = bad.min_height_m;
+    EXPECT_THROW(validate(bad), std::invalid_argument);
 }
 
 }  // namespace

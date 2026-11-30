@@ -2,7 +2,7 @@
 
 How the B2 knows where it is and drives to a goal: the robot adapter, FAST-LIO2 odometry, a 2D
 map (slam_toolbox while mapping, AMCL on a saved map) and Nav2. The same stack runs against the
-simulator and the robot; `docs/ARCHITECTURE.md` has the picture and the packages.
+simulator and the robot; [the architecture](../architecture.md) has the picture and the packages.
 
 ## Contents
 

@@ -1,7 +1,7 @@
-# Where to stand to inspect a ladder: of 16 candidates round its footprint (8 bearings 45 deg apart,
-# 0.8 m from it and at the top-in-view standoff), those the global costmap leaves free with a clear
-# view, chosen for its stance (upright or unknown: front, side, top, back, other side; lying: both
-# long sides), in walking order from the robot.
+# Where to stand to inspect a ladder: of 24 candidates round its footprint (8 bearings 45 deg apart,
+# each at the near gap, at the top-in-view standoff and at the outer gap), those the global
+# costmap leaves free with a clear view, chosen for its stance (upright or unknown: front, side,
+# top, back, other side; lying: both long sides), in walking order from the robot.
 
 # The ladder's id on /ladders ("L3").
 string id

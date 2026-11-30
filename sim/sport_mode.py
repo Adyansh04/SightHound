@@ -30,8 +30,15 @@ HAND_STAND, AUTO_RECOVERY_SET, FREE_WALK, CLASSIC_WALK, FAST_WALK = 1039, 1040, 
 # the Python SDK sends the same ID as FreeEuler {"data": bool}.
 EULER, FREE_HEIGHT, GAIT_HEIGHT, VISION_WALK = 1051, 1052, 1053, 1101
 #: Accepted and remembered, no effect on the simulated gait.
-STORED_SWITCHES = (SWITCH_GAIT, CONTINUOUS_GAIT, FREE_WALK, CLASSIC_WALK, FAST_WALK, FREE_HEIGHT,
-                   GAIT_HEIGHT)
+STORED_SWITCHES = (
+    SWITCH_GAIT,
+    CONTINUOUS_GAIT,
+    FREE_WALK,
+    CLASSIC_WALK,
+    FAST_WALK,
+    FREE_HEIGHT,
+    GAIT_HEIGHT,
+)
 NOT_SUPPORTED = (TRAJECTORY_FOLLOW, MOVE_TO_POS, HAND_STAND, VISION_WALK)
 
 # Response codes: 0 success; -1 "the current state does not allow the call" (Unitree's B2-W doc);
@@ -173,8 +180,9 @@ class SportMode:
             limits = np.asarray(self.cfg['move_limits'], dtype=float)
             if self.speed_level < 0:
                 limits = limits * float(self.cfg['slow_speed_scale'])
-            command = np.array([params.get('x', 0.0), params.get('y', 0.0), params.get('z', 0.0)],
-                               dtype=float)
+            command = np.array(
+                [params.get('x', 0.0), params.get('y', 0.0), params.get('z', 0.0)], dtype=float
+            )
             self.velocity = np.clip(command, -limits, limits)
             self.velocity_t_s = t_s
             if self.phase == Phase.BALANCE and np.any(self.velocity != 0.0):
@@ -257,8 +265,11 @@ class SportMode:
             self.fallen_since_s = state.t_s
             self.error_code = ERROR_FALLEN
         if self.phase == Phase.FALLEN:
-            if (self.auto_recovery and self.fallen_since_s is not None
-                    and state.t_s - self.fallen_since_s > float(self.cfg['auto_recovery_s'])):
+            if (
+                self.auto_recovery
+                and self.fallen_since_s is not None
+                and state.t_s - self.fallen_since_s > float(self.cfg['auto_recovery_s'])
+            ):
                 self.reset_requested = True
             return self._damp(state)
         if self.blend is not None:

@@ -24,9 +24,19 @@ from score_segmentation import run_lengths
 from sensor_msgs.msg import Image
 
 #: Plain names first, then the kinds of ladder on the site, then descriptions.
-PROMPTS = ['ladder', 'stepladder', 'step ladder', 'extension ladder', 'aluminum ladder',
-           'fiberglass ladder', 'orange ladder', 'yellow ladder', 'folded ladder',
-           'ladder lying on the ground', 'metal ladder with rungs']
+PROMPTS = [
+    'ladder',
+    'stepladder',
+    'step ladder',
+    'extension ladder',
+    'aluminum ladder',
+    'fiberglass ladder',
+    'orange ladder',
+    'yellow ladder',
+    'folded ladder',
+    'ladder lying on the ground',
+    'metal ladder with rungs',
+]
 #: Low, so the scorer can try thresholds without asking again.
 MIN_SCORE = 0.2
 TIMEOUT_S = 60.0
@@ -37,10 +47,13 @@ def main() -> None:
     prompts = sys.argv[2:] or PROMPTS
     # Whole lines only: the simulator may be writing the next one.
     text = (root / 'frames.jsonl').read_text()
-    frames = [json.loads(line) for line in text[:text.rfind('\n') + 1].splitlines()]
+    frames = [json.loads(line) for line in text[: text.rfind('\n') + 1].splitlines()]
     out = root / 'predictions.jsonl'
-    done = ({json.loads(line)['frame'] for line in out.read_text().splitlines()}
-            if out.exists() else set())
+    done = (
+        {json.loads(line)['frame'] for line in out.read_text().splitlines()}
+        if out.exists()
+        else set()
+    )
     rclpy.init()
     node = rclpy.create_node('segment_frames')
     client = node.create_client(SegmentObjects, 'segment_objects')
@@ -51,12 +64,18 @@ def main() -> None:
     with out.open('a') as f:
         for n, frame in enumerate(todo, start=1):
             rgb = cv2.cvtColor(cv2.imread(str(root / f'{frame["frame"]}.png')), cv2.COLOR_BGR2RGB)
-            image = Image(height=rgb.shape[0], width=rgb.shape[1], encoding='rgb8',
-                          step=rgb.shape[1] * 3, data=rgb.tobytes())
+            image = Image(
+                height=rgb.shape[0],
+                width=rgb.shape[1],
+                encoding='rgb8',
+                step=rgb.shape[1] * 3,
+                data=rgb.tobytes(),
+            )
             image.header.frame_id = frame['camera']
             started = time.perf_counter()
-            future = client.call_async(SegmentObjects.Request(image=image, prompts=prompts,
-                                                              min_score=MIN_SCORE))
+            future = client.call_async(
+                SegmentObjects.Request(image=image, prompts=prompts, min_score=MIN_SCORE)
+            )
             rclpy.spin_until_future_complete(node, future, timeout_sec=TIMEOUT_S)
             latency_s = time.perf_counter() - started
             result = future.result()
@@ -65,12 +84,25 @@ def main() -> None:
             segments = []
             for s in result.segments:
                 crop = np.frombuffer(s.mask.data, np.uint8).reshape(s.mask.height, s.mask.step)
-                segments.append({'prompt': s.label, 'score': round(float(s.score), 3),
-                                 'roi': [s.roi.x_offset, s.roi.y_offset, s.roi.width,
-                                         s.roi.height],
-                                 'rle': run_lengths(crop[:, :s.mask.width])})
-            f.write(json.dumps({'frame': frame['frame'], 'latency_s': round(latency_s, 4),
-                                'prompts': prompts, 'segments': segments}) + '\n')
+                segments.append(
+                    {
+                        'prompt': s.label,
+                        'score': round(float(s.score), 3),
+                        'roi': [s.roi.x_offset, s.roi.y_offset, s.roi.width, s.roi.height],
+                        'rle': run_lengths(crop[:, : s.mask.width]),
+                    }
+                )
+            f.write(
+                json.dumps(
+                    {
+                        'frame': frame['frame'],
+                        'latency_s': round(latency_s, 4),
+                        'prompts': prompts,
+                        'segments': segments,
+                    }
+                )
+                + '\n'
+            )
             if n % 50 == 0:
                 print(f'{n} / {len(todo)}, last {latency_s * 1000:.0f} ms', flush=True)
     node.destroy_node()

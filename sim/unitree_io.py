@@ -57,14 +57,20 @@ class UnitreeIO:
         #: Guards ``requests``, filled on the rclpy thread and drained by the physics step.
         self.lock = threading.Lock()
         self.requests: collections.deque[tuple[str, Request]] = collections.deque(maxlen=200)
-        node.create_subscription(Request, '/api/sport/request',
-                                 lambda m: self._queue('sport', m), QOS_API)
-        node.create_subscription(Request, '/api/motion_switcher/request',
-                                 lambda m: self._queue('motion_switcher', m), QOS_API)
+        node.create_subscription(
+            Request, '/api/sport/request', lambda m: self._queue('sport', m), QOS_API
+        )
+        node.create_subscription(
+            Request,
+            '/api/motion_switcher/request',
+            lambda m: self._queue('motion_switcher', m),
+            QOS_API,
+        )
         self.responses = {
             'sport': node.create_publisher(Response, '/api/sport/response', QOS_API),
             'motion_switcher': node.create_publisher(
-                Response, '/api/motion_switcher/response', QOS_API),
+                Response, '/api/motion_switcher/response', QOS_API
+            ),
         }
         self.pub_low = node.create_publisher(LowState, '/lowstate', QOS_STATE)
         self.pub_sport = node.create_publisher(SportModeState, '/sportmodestate', QOS_STATE)

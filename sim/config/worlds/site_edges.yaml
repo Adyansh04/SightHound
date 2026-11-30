@@ -116,7 +116,7 @@ ladders:
         0], placement: lying flat on the floor in the open, jitter: false, defects: [], label: expired,
       marker: apriltag, expected: FAIL}
   - {id: L12, type: step_fiberglass_6_unlocked, usd: ladders/step_fiberglass_6_unlocked.usd, xyz: [6.5,
-        -7.3, 0.0], rpy: [0, 0, 0], placement: open by the south wall, rear frame not locked: null, defects: [
+        -7.3, 0.0], rpy: [0, 0, 0], placement: 'open by the south wall, rear frame not locked', defects: [
         spreader_unlocked], label: valid, marker: apriltag, expected: FAIL, jitter: false}
   - {id: L6, type: step_fiberglass_6_spreader_broken, usd: ladders/step_fiberglass_6_spreader_broken.usd,
       xyz: [16.6, -4.3, 0.0], rpy: [0, 0, 90], placement: open behind a big bag, jitter: false, defects: [

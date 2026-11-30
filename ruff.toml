@@ -1,0 +1,19 @@
+# Python style for the repository (AGENTS.md): line length 100, single quotes.
+line-length = 100
+target-version = "py312"
+extend-exclude = ["ros_ws/src/nervros", "ros_ws/src/canopy", "ros_ws/src/vendor", "data"]
+
+[format]
+quote-style = "single"
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "BLE", "N"]
+# Matrices and vectors keep their mathematical names (R, K, T, N); ET is the XML idiom; the
+# polling closures over a loop variable run before the next iteration; zip pairs equal lengths.
+ignore = ["N803", "N806", "N814", "N817", "B023", "B905"]
+
+[lint.per-file-ignores]
+# Gates import their neighbours after extending the path (scripts run from their own folder).
+"tests/sim/*.py" = ["E402"]
+"tests/robot/**/*.py" = ["E402"]
+"tests/eval/*.py" = ["E402"]

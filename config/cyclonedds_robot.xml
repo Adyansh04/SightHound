@@ -8,5 +8,11 @@
         <NetworkInterface name="${ROBOT_NIC}" priority="default" multicast="default"/>
       </Interfaces>
     </General>
+    <!-- One participant per process: the default runs out with the semantic map's nodes beside
+         the stack, as in cyclonedds_sim.xml. -->
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>120</MaxAutoParticipantIndex>
+    </Discovery>
   </Domain>
 </CycloneDDS>
