@@ -37,7 +37,7 @@ show it, and marks what it could not see as uncertain rather than in order. The 
 inspection form in English, ending in "Repair needed". Then Export, English writes the protocol,
 and the video scrolls through its PDF. Real time.
 
-https://github.com/user-attachments/assets/b1c9625e-11ea-4bb9-97f3-a9bff50b6974
+https://github.com/user-attachments/assets/3e4890db-729f-4e94-94b5-a5b66ae72a86
 
 ## Reviewing a standing ladder
 
